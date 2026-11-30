@@ -323,14 +323,35 @@ impl Store {
     }
 
     /// Forgets a pod that no longer exists.
-    pub async fn forget_pod(&self, pool: &str, pod: &str) -> Result<()> {
+    /// Forgets a pod that no longer exists. A session it was serving can never finish on its
+    /// own, so it is marked failed and its team gets the slot back. Returns that session.
+    pub async fn forget_pod(&self, pool: &str, pod: &str) -> Result<Option<String>> {
+        let orphan = self.pod(pod).await?.and_then(|p| p.session);
+        if let Some(id) = &orphan
+            && let Some(s) = self.session(id).await?
+            && matches!(s.state.as_str(), "queued" | "running" | "finishing")
+        {
+            self.update_session(
+                id,
+                &[
+                    ("state", "failed".to_string()),
+                    ("endedMs", now_ms().to_string()),
+                    (
+                        "error",
+                        "the browser or device went away during the session".to_string(),
+                    ),
+                ],
+            )
+            .await?;
+            self.release_team_slot(&s.team).await?;
+        }
         let _: () = redis::pipe()
             .srem(self.keys.ready(pool), pod)
             .srem(self.keys.leased(pool), pod)
             .del(self.keys.pod(pod))
             .query_async(&mut self.c())
             .await?;
-        Ok(())
+        Ok(orphan)
     }
 
     // ---- teams and keys (written by the operator) ----
@@ -479,12 +500,18 @@ impl Store {
         Ok(())
     }
 
-    pub async fn heartbeat_pod(&self, pod: &str) -> Result<()> {
-        let _: () = self
-            .c()
-            .hset(self.keys.pod(pod), "heartbeatMs", now_ms())
-            .await?;
-        Ok(())
+    /// Refreshes a pod's heartbeat. False if Redis no longer knows the pod (it was restarted
+    /// and lost its state); the pod should then register again.
+    pub async fn heartbeat_pod(&self, pod: &str) -> Result<bool> {
+        let known: i64 = redis::Script::new(
+            "if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end \
+             redis.call('HSET', KEYS[1], 'heartbeatMs', ARGV[1]) return 1",
+        )
+        .key(self.keys.pod(pod))
+        .arg(now_ms())
+        .invoke_async(&mut self.c())
+        .await?;
+        Ok(known == 1)
     }
 
     pub async fn pod(&self, pod: &str) -> Result<Option<PodInfo>> {

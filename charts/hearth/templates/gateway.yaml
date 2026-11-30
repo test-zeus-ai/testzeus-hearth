@@ -55,6 +55,7 @@ kind: Service
 metadata:
   name: {{ include "hearth.name" . }}-gateway
   labels: {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
 spec:
   type: {{ .Values.gateway.service.type }}
   selector:

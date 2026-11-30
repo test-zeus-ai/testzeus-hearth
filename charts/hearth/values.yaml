@@ -25,6 +25,15 @@ gateway:
     tls: []
     annotations: {}
 
+metrics:
+  # A Prometheus Operator ServiceMonitor for the gateway's /metrics.
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+  # A Grafana dashboard ConfigMap, picked up by Grafana's sidecar (label grafana_dashboard: "1").
+  dashboard:
+    enabled: false
+
 operator:
   resources:
     requests: { cpu: 50m, memory: 64Mi }

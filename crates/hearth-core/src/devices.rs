@@ -361,6 +361,30 @@ impl Store {
         Ok(self.c().hget(self.keys().session(id), field).await?)
     }
 
+    fn waiting_key(&self) -> String {
+        self.keys().k("waiting")
+    }
+
+    /// Notes that a session is waiting for a browser or device.
+    pub async fn mark_waiting(&self, session: &str) -> Result<()> {
+        let _: () = self.c().zadd(self.waiting_key(), session, now_ms()).await?;
+        Ok(())
+    }
+
+    /// The session stopped waiting. True for exactly one caller.
+    pub async fn unmark_waiting(&self, session: &str) -> Result<bool> {
+        let n: i64 = self.c().zrem(self.waiting_key(), session).await?;
+        Ok(n == 1)
+    }
+
+    /// Sessions that started waiting before `before_ms` (their gateway died mid-queue).
+    pub async fn waiting_since(&self, before_ms: u64) -> Result<Vec<String>> {
+        Ok(self
+            .c()
+            .zrangebyscore(self.waiting_key(), 0, before_ms)
+            .await?)
+    }
+
     pub async fn add_session_artifact(&self, id: &str, prefix: &str, name: &str) -> Result<()> {
         let mut names = self
             .session(id)

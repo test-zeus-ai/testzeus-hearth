@@ -117,10 +117,7 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
     let mut app = Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(ready))
-        .route(
-            "/metrics",
-            get(|State(s): State<AppState>| async move { s.metrics.encode() }),
-        )
+        .route("/metrics", get(metrics_text))
         .route("/playwright/{engine}", get(playwright::connect))
         .route("/cdp/{engine}", get(playwright::connect_cdp))
         .nest("/api", api)
@@ -140,6 +137,15 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
     }
     app.layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .with_state(state)
+}
+
+async fn metrics_text(State(s): State<AppState>) -> impl IntoResponse {
+    let body = format!(
+        "{}{}",
+        metrics::pool_gauges(&s.store).await,
+        s.metrics.encode()
+    );
+    ([(header::CONTENT_TYPE, "text/plain; version=0.0.4")], body)
 }
 
 async fn ready(State(s): State<AppState>) -> impl IntoResponse {

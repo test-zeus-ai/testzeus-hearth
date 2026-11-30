@@ -143,17 +143,7 @@ async fn main() -> Result<()> {
         .with_state(node.clone());
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", node.cfg.port)).await?;
 
-    node.store
-        .register_pod(&PodInfo {
-            name: node.cfg.pod_name.clone(),
-            pool: node.cfg.pool.clone(),
-            addr: format!("{}:{}", node.cfg.pod_ip, node.cfg.port),
-            token: node.token.clone(),
-            state: "ready".into(),
-            session: None,
-            heartbeat_ms: now_ms(),
-        })
-        .await?;
+    register(&node).await?;
     tracing::info!(pod = %node.cfg.pod_name, pool = %node.cfg.pool, protocol = %node.cfg.protocol, "ready for a session");
     tokio::spawn(heartbeat(node.clone()));
     tokio::spawn(on_sigterm(node.clone()));
@@ -166,17 +156,42 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+async fn register(node: &Node) -> Result<()> {
+    node.store
+        .register_pod(&PodInfo {
+            name: node.cfg.pod_name.clone(),
+            pool: node.cfg.pool.clone(),
+            addr: format!("{}:{}", node.cfg.pod_ip, node.cfg.port),
+            token: node.token.clone(),
+            state: "ready".into(),
+            session: None,
+            heartbeat_ms: now_ms(),
+        })
+        .await
+}
+
 /// Keeps the pod's registration fresh, gives up a claim nobody used, and ends idle WebDriver
 /// sessions.
 async fn heartbeat(node: Arc<Node>) {
     let mut claimed_at: Option<u64> = None;
     loop {
         tokio::time::sleep(Duration::from_secs(2)).await;
-        if let Err(e) = node.store.heartbeat_pod(&node.cfg.pod_name).await {
-            tracing::warn!(error = %e, "heartbeat failed");
+        let known = match node.store.heartbeat_pod(&node.cfg.pod_name).await {
+            Ok(k) => k,
+            Err(e) => {
+                tracing::warn!(error = %e, "heartbeat failed");
+                continue;
+            }
+        };
+        let phase = node.phase.lock().await.clone();
+        if !known && phase == session::Phase::Idle {
+            // Redis lost its state (a restart): offer this pod again.
+            tracing::warn!("the farm forgot this pod; registering again");
+            if let Err(e) = register(&node).await {
+                tracing::warn!(error = %e, "registering again failed");
+            }
             continue;
         }
-        let phase = node.phase.lock().await.clone();
         match phase {
             session::Phase::Serving(id) => {
                 if session::idle_for(&node).await > node.cfg.idle_timeout_secs * 1000

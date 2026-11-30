@@ -47,6 +47,9 @@ impl Drop for Pending {
         );
         tokio::spawn(async move {
             let _ = store.leave_queue(&pool, &session).await;
+            if !store.unmark_waiting(&session).await.unwrap_or(false) {
+                return;
+            }
             let _ = store.release_team_slot(&team).await;
             let _ = store
                 .update_session(
@@ -108,6 +111,7 @@ pub async fn allocate(
         armed: true,
     };
     store.save_session(&session).await?;
+    store.mark_waiting(&id).await?;
     store.enqueue(pool.pool, &id).await?;
 
     let started = Instant::now();
@@ -142,6 +146,7 @@ pub async fn allocate(
         .await?
         .ok_or_else(|| anyhow::anyhow!("claimed pod {pod_name} has no record"))?;
     guard.disarm();
+    store.unmark_waiting(&id).await?;
     store
         .update_session(&id, &[("pod", pod_name.clone())])
         .await?;

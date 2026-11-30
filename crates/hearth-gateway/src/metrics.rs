@@ -82,3 +82,39 @@ impl Metrics {
         out
     }
 }
+
+/// Pool gauges read from Redis at scrape time, in the Prometheus text format.
+pub async fn pool_gauges(store: &hearth_core::store::Store) -> String {
+    let mut names: Vec<(String, &'static str)> = Vec::new();
+    if let Ok(pools) = store.pools().await {
+        names.extend(pools.into_iter().map(|p| (p.name, "browser")));
+    }
+    if let Ok(pools) = store.device_pools().await {
+        names.extend(pools.into_iter().map(|p| (p.name, "device")));
+    }
+    let mut out = String::new();
+    for (metric, help) in [
+        (
+            "hearth_pool_ready",
+            "Idle browsers or devices ready for a session",
+        ),
+        ("hearth_pool_busy", "Browsers or devices serving a session"),
+        ("hearth_pool_queued", "Session requests waiting"),
+    ] {
+        out.push_str(&format!("# HELP {metric} {help}.\n# TYPE {metric} gauge\n"));
+        for (name, kind) in &names {
+            let Ok(c) = store.pool_counts(name).await else {
+                continue;
+            };
+            let v = match metric {
+                "hearth_pool_ready" => c.ready,
+                "hearth_pool_busy" => c.leased,
+                _ => c.queued,
+            };
+            out.push_str(&format!(
+                "{metric}{{pool=\"{name}\",kind=\"{kind}\"}} {v}\n"
+            ));
+        }
+    }
+    out
+}

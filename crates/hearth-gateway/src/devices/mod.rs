@@ -426,7 +426,41 @@ pub async fn reaper(state: AppState) {
     }
 }
 
+/// Sessions left waiting by a gateway that died mid-queue: fail them and free their slot.
+async fn reap_abandoned(state: &AppState) -> Result<(), ApiError> {
+    const ABANDONED_MS: u64 = 30 * 60 * 1000;
+    for id in state
+        .store
+        .waiting_since(now_ms().saturating_sub(ABANDONED_MS))
+        .await?
+    {
+        if !state.store.unmark_waiting(&id).await? {
+            continue;
+        }
+        if let Some(s) = state.store.session(&id).await?
+            && s.state == "queued"
+        {
+            state.store.leave_queue(&s.pool, &id).await?;
+            state
+                .store
+                .update_session(
+                    &id,
+                    &[
+                        ("state", "failed".into()),
+                        ("endedMs", now_ms().to_string()),
+                        ("error", "the request was abandoned while waiting".into()),
+                    ],
+                )
+                .await?;
+            state.store.release_team_slot(&s.team).await?;
+            tracing::warn!(session = %id, "failed an abandoned queued session");
+        }
+    }
+    Ok(())
+}
+
 async fn reap_once(state: &AppState) -> Result<(), ApiError> {
+    reap_abandoned(state).await?;
     let pools = state.store.device_pools().await?;
     let shortest = pools
         .iter()
