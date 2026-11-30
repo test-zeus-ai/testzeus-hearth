@@ -2,6 +2,12 @@
 *.swp
 .DS_Store
 node_modules
+/site/build
+__pycache__/
+.venv/
+/examples/*/target/
+/examples/*/bin/
+/examples/*/obj/
 .claude/
 e2e/fixtures/out/
 agent.local.toml

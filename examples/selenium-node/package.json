@@ -1,0 +1,11 @@
+{
+  "name": "hearth-example-selenium-node",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node example.mjs chrome && node example.mjs firefox"
+  },
+  "dependencies": {
+    "selenium-webdriver": "4.38.0"
+  }
+}

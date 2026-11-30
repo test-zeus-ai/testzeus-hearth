@@ -1,0 +1,61 @@
+/* Hearth colours for the docs site, matching the web UI: cream paper and charcoal ink in light,
+   warm charcoal in dark, ember orange for what matters. */
+
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #f7f1e6;
+  --md-default-fg-color: #2a2420;
+  --md-default-fg-color--light: #574c43;
+  --md-default-fg-color--lighter: #74675b;
+  --md-default-fg-color--lightest: #e2d5c0;
+  --md-primary-fg-color: #2a2420;
+  --md-primary-fg-color--light: #574c43;
+  --md-primary-fg-color--dark: #1b1613;
+  --md-primary-bg-color: #f7f1e6;
+  --md-primary-bg-color--light: rgba(247, 241, 230, 0.7);
+  --md-accent-fg-color: #b93f0a;
+  --md-accent-fg-color--transparent: rgba(232, 89, 12, 0.12);
+  --md-typeset-a-color: #b93f0a;
+  --md-code-bg-color: #efe5d4;
+  --md-code-fg-color: #2a2420;
+  --md-footer-bg-color: #2a2420;
+  --md-footer-bg-color--dark: #1b1613;
+  --md-footer-fg-color: #f7f1e6;
+  --md-typeset-color: #2a2420;
+  --md-admonition-bg-color: #fffaf2;
+}
+
+[data-md-color-scheme="slate"] {
+  color-scheme: dark;
+  --md-default-bg-color: #1b1613;
+  --md-default-fg-color: #f4e9da;
+  --md-default-fg-color--light: #d1c1ac;
+  --md-default-fg-color--lighter: #ab9b8b;
+  --md-default-fg-color--lightest: #382e27;
+  --md-primary-fg-color: #241e1a;
+  --md-primary-fg-color--light: #382e27;
+  --md-primary-fg-color--dark: #141110;
+  --md-primary-bg-color: #f4e9da;
+  --md-primary-bg-color--light: rgba(244, 233, 218, 0.7);
+  --md-accent-fg-color: #ff8a3d;
+  --md-accent-fg-color--transparent: rgba(255, 138, 61, 0.14);
+  --md-typeset-a-color: #ff8a3d;
+  --md-code-bg-color: #241e1a;
+  --md-code-fg-color: #f4e9da;
+  --md-footer-bg-color: #141110;
+  --md-footer-bg-color--dark: #0f0c0b;
+  --md-footer-fg-color: #f4e9da;
+  --md-typeset-color: #f4e9da;
+  --md-typeset-table-color: rgba(244, 233, 218, 0.12);
+  --md-typeset-mark-color: rgba(255, 138, 61, 0.3);
+  --md-code-hl-comment-color: #ab9b8b;
+  --md-shadow-z1: 0 0.2rem 0.5rem rgba(0, 0, 0, 0.3);
+  --md-admonition-fg-color: #f4e9da;
+  --md-admonition-bg-color: #241e1a;
+  --md-default-fg-color--light: #d1c1ac;
+}
+
+.md-typeset h1,
+.md-typeset h2 {
+  font-family: Georgia, "Iowan Old Style", serif;
+  font-weight: 600;
+}
