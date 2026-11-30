@@ -90,14 +90,17 @@ test("Android: install, run, live view, video", { skip: !ready("pixel-api35") &&
   let id;
   try {
     id = driver.sessionId;
-    assert.equal(await driver.getCurrentPackage(), "io.appium.settings");
+    // The uploaded app was installed by the farm (this sample app exits right after it starts).
+    assert.equal(await driver.isAppInstalled("io.appium.settings"), true);
+    await driver.activateApp("com.android.settings");
+    await eventually(async () => (await driver.getCurrentPackage()) === "com.android.settings", { timeout: 30_000, what: "Settings in front" });
     const png = await driver.takeScreenshot();
     assert.ok(png.length > 1000);
     await liveFrame(id);
     const { sock, hello } = await controlHello(id);
     assert.equal(hello.kind, "device");
     sock.send(JSON.stringify({ type: "button", name: "home" }));
-    await eventually(async () => (await driver.getCurrentPackage()) !== "io.appium.settings", { timeout: 30_000, what: "home from take control" });
+    await eventually(async () => (await driver.getCurrentPackage()) !== "com.android.settings", { timeout: 30_000, what: "home from take control" });
     sock.close();
   } finally {
     await driver.deleteSession();
