@@ -9,7 +9,7 @@ import { api, eventually, finished, http, key } from "./farm.mjs";
 
 const url = new URL(http);
 const pools = await api("/api/pools");
-const ready = (name) => pools.some((p) => p.name === name && p.kind === "device");
+const ready = (name) => pools.some((p) => p.name === name && p.kind === "device" && p.ready + p.leased > 0);
 const fixture = (f) => new URL(`../fixtures/out/${f}`, import.meta.url);
 
 async function upload(file, name) {

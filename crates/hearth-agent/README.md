@@ -20,7 +20,7 @@ agent never talks to Redis or object storage.
 | --- | --- | --- |
 | Host | macOS or Linux (KVM) | macOS with Xcode and simulator runtimes |
 | Tools | Android SDK (`platform-tools`, `emulator`, `build-tools` for `aapt2`), an AVD | `xcrun simctl`, `plutil` |
-| Appium | Appium 2 with the `uiautomator2` driver | Appium 2 with the `xcuitest` driver |
+| Appium | Appium 2 or 3 with the `uiautomator2` driver | Appium 2 or 3 with the `xcuitest` driver |
 | Other | `ffmpeg` for the live view | a prebuilt WebDriverAgent (recommended) |
 
 ## Running
@@ -122,7 +122,8 @@ Agent → gateway, with `Authorization: Bearer <agent token>`:
      "deviceName": "iPhone 17", "osVersion": "27.2", "state": "ready",
      "appiumUrl": "http://127.0.0.1:4724", "caps": {"appium:udid": "…"}, "session": null}]}
   ```
-  `agentToken` is made at start (32 random bytes, hex) and changes when the agent restarts.
+  The gateway never calls `appiumUrl`: Appium only listens on localhost, and every W3C command
+reaches it through the agent's `/devices/{id}/appium/...` route. `agentToken` is made at start (32 random bytes, hex) and changes when the agent restarts.
 - `GET /internal/agent/apps/{sha256}`: an uploaded app, streamed to disk and checked against the
   hash before use.
 - `PUT /internal/agent/sessions/{session}/artifacts/{name}`: raw body, streamed, with
@@ -134,7 +135,8 @@ Gateway → agent, with `Authorization: Bearer <agentToken>` (anything else gets
 | --- | --- | --- |
 | `POST /devices/{id}/prepare` | `{"session": "…", "app": {"sha256": "…", "name": "app.apk"} \| null}` | `200 {"caps": {…}}`; `409` not ready; `404` unknown device; `400` bad session id; `500` install/recording failed (the device then resets) |
 | `POST /devices/{id}/release` | `{"session": "…"}` | `202`; repeated release of the same session is also `202`; `409` other session |
-| `GET /devices/{id}/stream` | | `multipart/x-mixed-replace; boundary=hearthframe` JPEG parts |
+| `GET /devices/{id}/stream` | | `multipart/x-mixed-replace; boundary=hearthframe` JPEG parts; `?frame=1` returns one JPEG |
+| `ANY /devices/{id}/appium/session...` | W3C command | Forwarded to the device's Appium on localhost while the device has a session; nothing outside `/session` is reachable |
 | `GET /healthz` | | `200 ok` (no token) |
 
 Session ids must match `[A-Za-z0-9_-]{1,128}`.
