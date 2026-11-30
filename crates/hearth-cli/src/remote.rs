@@ -72,14 +72,16 @@ pub fn upload_app(farm: &Farm, file: &Path) -> Result<()> {
         .file_name()
         .and_then(|n| n.to_str())
         .context("the app path has no file name")?;
-    let bytes = std::fs::read(file).with_context(|| format!("cannot read {}", file.display()))?;
+    // Streamed from disk: apps can be large.
+    let body =
+        std::fs::File::open(file).with_context(|| format!("cannot read {}", file.display()))?;
     let mut resp = ureq::post(format!("{}/api/apps", farm.url.trim_end_matches('/')))
         .header("authorization", &format!("Bearer {}", farm.key))
         .header("x-filename", name)
         .config()
         .http_status_as_error(false)
         .build()
-        .send(&bytes[..])
+        .send(body)
         .with_context(|| format!("cannot reach the farm at {}", farm.url))?;
     let body: Value = resp.body_mut().read_json().unwrap_or_default();
     if !resp.status().is_success() {

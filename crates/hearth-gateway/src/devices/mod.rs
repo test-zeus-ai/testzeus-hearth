@@ -120,8 +120,10 @@ pub fn blocked_command(rest: Option<&str>, body: &[u8]) -> Option<&'static str> 
     if rest.starts_with("execute/") {
         let script = serde_json::from_slice::<Value>(body)
             .ok()
-            .and_then(|v| v["script"].as_str().map(|s| s.trim().to_ascii_lowercase()))
+            .and_then(|v| v["script"].as_str().map(|s| s.to_ascii_lowercase()))
             .unwrap_or_default();
+        // Compare without whitespace: Appium accepts "mobile:shell" and "mobile:  shell" too.
+        let script: String = script.chars().filter(|c| !c.is_whitespace()).collect();
         let blocked = [
             "mobile: installapp",
             "mobile: installmultipleapks",
@@ -134,7 +136,10 @@ pub fn blocked_command(rest: Option<&str>, body: &[u8]) -> Option<&'static str> 
             "mobile: installcertificate",
             "mobile: injectemulatorcameraimage",
         ];
-        if blocked.iter().any(|b| script.starts_with(b)) {
+        if blocked
+            .iter()
+            .any(|b| script.starts_with(&b.replace(' ', "")))
+        {
             return Some("this mobile: command is not allowed on the farm");
         }
     }

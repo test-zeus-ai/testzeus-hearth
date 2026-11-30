@@ -102,12 +102,15 @@ const UPSERT: &str = r#"
 local key, ready, leased = KEYS[1], KEYS[2], KEYS[3]
 local id, pool, reported, session = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
 local fields, now = cjson.decode(ARGV[5]), ARGV[6]
+-- Check ownership before writing anything: Redis does not undo writes when a script fails.
+if redis.call('EXISTS', key) == 1 then
+  local kind, owner = redis.call('HGET', key, 'kind'), redis.call('HGET', key, 'host')
+  if kind ~= 'device' or owner ~= fields['host'] then
+    return redis.error_reply('device id belongs to someone else')
+  end
+end
 for k, v in pairs(fields) do redis.call('HSET', key, k, v) end
 redis.call('HSET', key, 'name', id, 'pool', pool, 'heartbeatMs', now, 'kind', 'device')
-local kind, owner = redis.call('HGET', key, 'kind'), redis.call('HGET', key, 'host')
-if redis.call('EXISTS', key) == 1 and (kind ~= 'device' or owner ~= fields['host']) then
-  return redis.error_reply('device id belongs to someone else')
-end
 local cur = redis.call('HGET', key, 'state')
 if cur == 'leased' then
   if reported == 'ready' and session == '' then

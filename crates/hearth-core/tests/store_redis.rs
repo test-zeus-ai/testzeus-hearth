@@ -106,3 +106,60 @@ async fn retiring_a_claimed_pod_fails() {
     );
     assert!(!s.retire_ready("p", "c").await.unwrap());
 }
+
+fn heartbeat(host: &str, id: &str) -> hearth_core::devices::Heartbeat {
+    serde_json::from_value(serde_json::json!({
+        "host": host, "agentUrl": "http://10.0.0.9:4800", "agentToken": "t",
+        "devices": [{"id": id, "pool": "pix", "platform": "android", "state": "ready",
+                     "appiumUrl": "http://127.0.0.1:4723", "caps": {}, "session": null}]
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_host_cannot_take_over_another_hosts_device_or_a_browser_pod() {
+    let Some(s) = store().await else { return };
+    s.record_heartbeat(&heartbeat("mac-1", "mac-1-pix-1"))
+        .await
+        .unwrap();
+    // Same id from another host: refused, and the record is unchanged.
+    assert!(
+        s.record_heartbeat(&heartbeat("mac", "mac-1-pix-1"))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        s.device("mac-1-pix-1").await.unwrap().unwrap().host,
+        "mac-1"
+    );
+    // A browser pod's record can never be overwritten by a heartbeat.
+    s.register_pod(&pod("chromium-abcd")).await.unwrap();
+    assert!(
+        s.record_heartbeat(&heartbeat("chromium", "chromium-abcd"))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        s.pod("chromium-abcd").await.unwrap().unwrap().addr,
+        "10.0.0.1:3000"
+    );
+}
+
+#[tokio::test]
+async fn a_device_that_lost_its_session_is_given_back() {
+    let Some(s) = store().await else { return };
+    s.record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"))
+        .await
+        .unwrap();
+    s.enqueue("pix", "w").await.unwrap();
+    assert_eq!(
+        s.claim("pix", "w", "sess").await.unwrap(),
+        Claim::Pod("mac-2-pix-1".into())
+    );
+    // The agent restarts and reports the device ready with no session.
+    let lost = s
+        .record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"))
+        .await
+        .unwrap();
+    assert_eq!(lost, vec!["sess".to_string()]);
+}

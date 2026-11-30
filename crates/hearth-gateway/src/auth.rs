@@ -123,6 +123,25 @@ pub fn same_origin(headers: &HeaderMap) -> bool {
     }
 }
 
+/// For commands on an existing W3C session: a key, if sent, must be valid; without one the
+/// session id itself is the credential (Selenium and Appium clients often send the key only when
+/// creating the session). Session ids are long and random.
+pub struct SessionCaller(pub Option<Team>);
+
+impl FromRequestParts<AppState> for SessionCaller {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
+        if key_from_parts(parts).is_none() && cookie_value(&parts.headers, COOKIE).is_none() {
+            return Ok(SessionCaller(None));
+        }
+        Team::from_request_parts(parts, state)
+            .await
+            .map(|t| SessionCaller(Some(t)))
+            .map_err(|e| crate::webdriver::w3c_from(e, "invalid session id"))
+    }
+}
+
 /// Like [`Team`], but a failure is a W3C error and is decided before the body is read.
 pub struct W3cTeam(pub Team);
 

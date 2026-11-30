@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::allocate::{Want, allocate};
-use crate::auth::{Team, W3cTeam};
+use crate::auth::{SessionCaller, Team, W3cTeam};
 use crate::devices;
 use crate::error::ApiError;
 use crate::playwright::{NODE_TOKEN_HEADER, log_allocated};
@@ -135,11 +135,11 @@ pub async fn relay(resp: reqwest::Response) -> Response {
 /// Finds a session the caller owns; another team's session looks like a missing one.
 pub async fn owned(
     state: &AppState,
-    team: &Team,
+    team: Option<&Team>,
     id: &str,
 ) -> Result<SessionRecord, Box<Response>> {
     match state.store.session(id).await {
-        Ok(Some(s)) if s.team == team.0 => Ok(s),
+        Ok(Some(s)) if team.is_none_or(|t| s.team == t.0) => Ok(s),
         Ok(_) => Err(Box::new(w3c_error(
             StatusCode::NOT_FOUND,
             "invalid session id",
@@ -152,7 +152,7 @@ pub async fn owned(
 /// `ANY /wd/hub/session/{id}[/...]`.
 pub async fn command(
     State(state): State<AppState>,
-    W3cTeam(team): W3cTeam,
+    SessionCaller(team): SessionCaller,
     Path(params): Path<Vec<(String, String)>>,
     method: Method,
     body: Bytes,
@@ -167,7 +167,7 @@ pub async fn command(
             "bad command path",
         );
     }
-    let session = match owned(&state, &team, &id).await {
+    let session = match owned(&state, team.as_ref(), &id).await {
         Ok(s) => s,
         Err(resp) => return *resp,
     };

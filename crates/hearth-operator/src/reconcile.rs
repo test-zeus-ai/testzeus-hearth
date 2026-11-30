@@ -172,6 +172,15 @@ impl Operator {
                 self.store.forget_pod(&g.name, &registered).await?;
                 self.delete_pod(&pod_name).await;
             } else {
+                if g.pod_tokens
+                    && let Some(hash) = p
+                        .metadata
+                        .annotations
+                        .as_ref()
+                        .and_then(|a| a.get(TOKEN_HASH_ANNOTATION))
+                {
+                    self.store.set_pod_token(hash, &g.name, &pod_name).await?;
+                }
                 alive.insert(registered);
             }
         }
@@ -229,9 +238,14 @@ impl Operator {
             .insert(TEMPLATE_LABEL.into(), hash.to_string());
         if g.pod_tokens {
             let token = hearth_core::auth::random_token(32);
-            self.store
-                .set_pod_token(&hearth_core::auth::hash_key(&token), &g.name, &name)
-                .await?;
+            let hash = hearth_core::auth::hash_key(&token);
+            self.store.set_pod_token(&hash, &g.name, &name).await?;
+            // The hash (never the token) also lives on the pod, so it can be published again if
+            // Redis loses its state.
+            pod.metadata
+                .annotations
+                .get_or_insert_with(Default::default)
+                .insert(TOKEN_HASH_ANNOTATION.into(), hash);
             if let Some(c) = pod.spec.as_mut().and_then(|s| s.containers.first_mut()) {
                 c.env
                     .get_or_insert_with(Vec::new)
@@ -281,6 +295,7 @@ impl Operator {
 }
 
 const TEMPLATE_LABEL: &str = "hearth.dev/template";
+const TOKEN_HASH_ANNOTATION: &str = "hearth.dev/token-sha256";
 /// A pod that has not registered this long after it was created will not.
 const BOOT_DEADLINE_SECS: i64 = 600;
 /// The same for a pod from an older template, which should be replaced quickly.

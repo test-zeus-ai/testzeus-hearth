@@ -44,8 +44,8 @@ spec:
 {{- end }}
 {{- if .Values.browser.networkPolicy.enabled }}
 ---
-# Emulator pods: the gateway drives Appium and the agent; out, they reach the gateway and the
-# public internet only.
+# Emulator pods: only the gateway, and only the agent's port (Appium stays on localhost); out,
+# they reach the gateway and the public internet only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -63,7 +63,6 @@ spec:
               app.kubernetes.io/instance: {{ .Release.Name }}
               app.kubernetes.io/component: gateway
       ports:
-        - { port: 4723, protocol: TCP }
         - { port: 4724, protocol: TCP }
   egress:
     - to:

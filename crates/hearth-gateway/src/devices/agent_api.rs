@@ -91,7 +91,9 @@ async fn check_heartbeat(
 ) -> Result<(), ApiError> {
     let forbidden =
         |code: &'static str, msg: String| ApiError::new(StatusCode::FORBIDDEN, code, msg);
-    if hb.host != token_host && !hb.host.starts_with(&format!("{token_host}-")) {
+    // Only the shared in-cluster token speaks for several hosts (one per emulator pod).
+    let sub_host = token_host == IN_CLUSTER_HOST && hb.host.starts_with(&format!("{token_host}-"));
+    if hb.host != token_host && !sub_host {
         return Err(forbidden(
             "wrong_host",
             format!("this token speaks for host {token_host:?}"),
@@ -132,6 +134,9 @@ async fn check_heartbeat(
     }
     Ok(())
 }
+
+/// The agent token label value of in-cluster emulator pods.
+pub const IN_CLUSTER_HOST: &str = "cluster";
 
 /// An agent URL the gateway may call: http(s), with a host that is not loopback, link-local or a
 /// cloud metadata name.
