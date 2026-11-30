@@ -71,14 +71,18 @@ FROM ubuntu:24.04 AS android
 ARG API_LEVEL=35
 ARG CMDLINE_TOOLS=13114758
 ARG APPIUM_VERSION=3.9.1
+# Appium 3 needs Node 20.19 or newer; Ubuntu's is older.
+ARG NODE_VERSION=22.21.1
 ARG UIAUTOMATOR2_VERSION=8.7.3
 ENV ANDROID_SDK_ROOT=/opt/android-sdk ANDROID_HOME=/opt/android-sdk \
     PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/android-sdk/emulator:$PATH
 RUN apt-get update \
  && apt-get install -y --no-install-recommends openjdk-17-jre-headless unzip curl ca-certificates \
       ffmpeg tini libpulse0 libx11-6 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxtst6 libnss3 \
-      libgl1 libxkbfile1 nodejs npm \
+      libgl1 libxkbfile1 xz-utils \
  && rm -rf /var/lib/apt/lists/* \
+ && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+      | tar -xJ -C /usr/local --strip-components=1 \
  && mkdir -p /opt/android-sdk/cmdline-tools \
  && curl -fsSL -o /tmp/tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS}_latest.zip" \
  && unzip -q /tmp/tools.zip -d /opt/android-sdk/cmdline-tools && mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest \
