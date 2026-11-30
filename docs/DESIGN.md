@@ -33,7 +33,7 @@ reporting dashboards, codegen, AI features.
 video and trace playback, queue and pool status, team keys. Docs live at **hearth.dev**, served by
 GitHub Pages. License: **Apache-2.0**.
 
-## 2. Feature set (parity with what we run internally)
+## 2. Feature set
 
 | Area | 1.0 |
 | --- | --- |
@@ -88,7 +88,7 @@ Plus **hearth** (CLI): `up`, `down`, `status`, `keys`, `agent install`, `upload-
 
 ### 3.1 Why one session per browser pod
 
-Internally we pack 2–3 browser contexts into a long-lived Playwright server pod. That gives
+Many farms pack 2–3 browser contexts into a long-lived Playwright server pod. That gives
 density, but it forced shared-context rules on clients (`contexts()[0]`, no `newContext`), let one
 tenant's crash hit another's session, and needed a per-pod slot counter, breaker and reconcile loop.
 
@@ -239,16 +239,45 @@ viewer).
 
 ## 5. Milestones
 
-1. **M1 — Browsers on k8s.** Gateway, operator, hearth-node, Playwright connect + CDP, queue, team
-   limits, warm pools, video + trace to MinIO, Helm chart, `hearth up` on kind, e2e tests with
-   Playwright clients in Node and Python.
-2. **M2 — Selenium + live view.** W3C proxy for Chromium/Firefox, live view and take-control page,
-   HAR masking, session page.
-3. **M3 — Android.** Android image, DevicePool, Appium W3C endpoint, app upload, snapshot reset,
-   device live view and input.
-4. **M4 — iOS.** hearth-agent for macOS, simulator templates, goldens, MJPEG, rotation, reserved
-   pools.
-5. **M5 — Hardening.** OIDC option, quotas and dashboards, chaos tests, docs site, public release.
+1. **M1 — Playwright browsers on k8s.** Gateway, operator, hearth-node, Playwright connect and CDP,
+   fair queue, team limits, warm pools, video to S3, Helm chart, `hearth up` on kind.
+2. **M2 — Selenium.** W3C `/wd/hub` for Chromium and Firefox (webdriver pools on Debian browsers
+   with matching drivers), idle timeouts, Grid-style status.
+3. **M3 — Live view, take control and the web UI.** MJPEG live view of any session, mouse and
+   keyboard from the browser, sessions list, video playback, pools, queue, team keys.
+4. **M4 — Android.** `hearth-agent` (Android mode) on hosts and in emulator pods, `DevicePool`,
+   Appium through the same `/wd/hub`, app upload by hash, snapshot reset, device live view.
+5. **M5 — iOS.** `hearth-agent` (iOS mode) on Macs: simulators, prebuilt WebDriverAgent, golden
+   clone reset, MJPEG, rotation, iPad landscape default.
+6. **M6 — Hardening.** Metrics and a Grafana dashboard, chaos tests (gateway, Redis, operator and
+   pod loss), security review, CI, multi-arch images, chart release.
+7. **M7 — Documentation and examples.** Docs site at hearth.dev (GitHub Pages), guides per
+   protocol and platform, examples in several languages, a full scenario test matrix.
+
+## 5a. Device agent protocol
+
+Agents run next to devices (a Mac, a Linux box, an emulator pod). They never touch Redis or object
+storage: everything goes through the gateway, so the gateway holds the only credentials.
+
+Agent → gateway (`Authorization: Bearer <agent token>`; tokens are Secrets labelled
+`hearth.dev/agent: <host>`, and an agent may only report device ids that start with `<host>-`):
+
+- `POST /internal/agent/heartbeat` every 3 s:
+  `{host, agentUrl, agentToken, devices: [{id, pool, platform, deviceName, osVersion, state,
+  appiumUrl, caps, session}]}`. `state` is `booting | ready | busy | resetting | failed`. `caps`
+  are device-owned Appium capabilities (udid, WDA ports...) that override what a client sends.
+- `GET /internal/agent/apps/{sha256}`: download an uploaded app.
+- `PUT /internal/agent/sessions/{session}/artifacts/{name}`: upload a session artifact.
+
+Gateway → agent (`Authorization: Bearer <agentToken from the heartbeat>`):
+
+- `POST /devices/{id}/prepare` `{session, app: {sha256, name}?}` → `{caps}`: install the app,
+  start recording; returns extra capabilities (`appium:bundleId`, `appium:appPackage`...).
+- `POST /devices/{id}/release` `{session}` → `202`: stop recording, upload, reset, report ready.
+- `GET /devices/{id}/stream`: MJPEG live view.
+
+Sessions on devices are W3C sessions proxied by the gateway to the device's Appium. The gateway
+ends a session on `DELETE`, or when no command arrives for `newCommandTimeout`.
 
 ## 6. Decisions
 
