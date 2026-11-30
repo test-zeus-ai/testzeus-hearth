@@ -1,0 +1,60 @@
+# pre-commit hooks: `pre-commit install`, then they run on `git commit`.
+# `pre-commit run --all-files` runs every hook once. CI runs the same checks (see ci.yml).
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+        exclude: ^charts/hearth/templates/
+        args: [--allow-multiple-documents, --unsafe] # mkdocs.yml uses !!python/name tags
+      - id: check-json
+        exclude: ^(ui/tsconfig.*\.json|\.devcontainer/devcontainer\.json)$
+      - id: end-of-file-fixer
+        exclude: (^charts/hearth/crds/|/test-results/)
+      - id: trailing-whitespace
+        exclude: \.md$
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        # The installer is POSIX sh and must stay shellcheck-clean; CI checks the same files.
+        files: ^(docs/)?install\.sh$|^scripts/test-install\.sh$
+        args: [--shell=sh]
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all --check
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --workspace --all-targets -- -D warnings
+        language: system
+        types: [rust]
+        pass_filenames: false
+      - id: eslint-ui
+        name: eslint (ui)
+        # Needs `npm ci` in ui/ once.
+        entry: sh -c 'cd ui && npm run --silent lint'
+        language: system
+        files: ^ui/.*\.(ts|tsx|js|mjs)$
+        pass_filenames: false
+      - id: helm-lint
+        name: helm lint
+        entry: helm lint charts/hearth
+        language: system
+        files: ^charts/hearth/
+        pass_filenames: false
+      - id: installer-copy
+        name: docs/install.sh matches install.sh
+        entry: cmp install.sh docs/install.sh
+        language: system
+        files: ^(docs/)?install\.sh$
+        pass_filenames: false
