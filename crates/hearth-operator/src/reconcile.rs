@@ -129,6 +129,8 @@ impl Operator {
     pub async fn reconcile_group(&mut self, g: &Group<'_>) -> Result<Observed> {
         let selector = ListParams::default().labels(&format!("{POOL_LABEL}={}", g.name));
         let hash = template_hash(&g.template);
+        let ready: HashSet<String> = self.store.ready_pods(&g.name).await?.into_iter().collect();
+        let leased: HashSet<String> = self.store.leased_pods(&g.name).await?.into_iter().collect();
         let mut alive = HashSet::new();
         for p in self.pods.list(&selector).await?.items {
             let pod_name = p.metadata.name.clone().unwrap_or_default();
@@ -152,6 +154,20 @@ impl Operator {
             } else if stale && self.store.retire_ready(&g.name, &registered).await? {
                 // An idle pod from an older template (an upgrade): replace it. Busy ones finish first.
                 tracing::info!(pool = %g.name, pod = %pod_name, "replacing an out-of-date idle pod");
+                self.delete_pod(&pod_name).await;
+            } else if !ready.contains(&registered)
+                && !leased.contains(&registered)
+                && age_secs(&p)
+                    > if stale {
+                        STALE_BOOT_SECS
+                    } else {
+                        BOOT_DEADLINE_SECS
+                    }
+            {
+                // Never registered: it failed to boot, or it was made for a farm state that is
+                // gone (an older template, a Redis restart). It can never serve; replace it.
+                tracing::warn!(pool = %g.name, pod = %pod_name, stale, "removing a pod that never became ready");
+                self.store.forget_pod(&g.name, &registered).await?;
                 self.delete_pod(&pod_name).await;
             } else {
                 alive.insert(registered);
@@ -263,6 +279,23 @@ impl Operator {
 }
 
 const TEMPLATE_LABEL: &str = "hearth.dev/template";
+/// A pod that has not registered this long after it was created will not.
+const BOOT_DEADLINE_SECS: i64 = 600;
+/// The same for a pod from an older template, which should be replaced quickly.
+const STALE_BOOT_SECS: i64 = 90;
+
+fn age_secs(p: &Pod) -> i64 {
+    let created = p
+        .metadata
+        .creation_timestamp
+        .as_ref()
+        .map(|t| t.0.as_second());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default();
+    created.map_or(0, |c| now - c)
+}
 
 /// A short, stable hash of a pod template, so pods made from an older one can be found.
 pub fn template_hash(pod: &Pod) -> String {

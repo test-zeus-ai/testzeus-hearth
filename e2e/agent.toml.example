@@ -1,0 +1,34 @@
+# hearth-agent config for the local device tests. Copy to agent.local.toml (gitignored);
+# ./run-devices.sh fills in the token.
+gateway_url = "http://localhost:8080"
+host = "mac-1"
+# How pods in the kind cluster reach this machine.
+agent_url = "http://host.docker.internal:4800"
+listen = "0.0.0.0:4800"
+
+[ports]
+appium = 4790
+wda = 8190
+mjpeg = 9190
+android_system = 8290
+emulator_console = 5590
+
+[ios]
+golden_settle_secs = 20
+
+[[devices]]
+pool = "pixel-api35"
+platform = "android"
+avd = "hearth-pixel"
+
+[[devices]]
+pool = "iphone17-ios27"
+platform = "ios"
+device_type = "iPhone 17"
+runtime = "iOS 27.2"
+
+[[devices]]
+pool = "ipadair11-ios27"
+platform = "ios"
+device_type = "iPad Air 11-inch (M4)"
+runtime = "iOS 27.2"

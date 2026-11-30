@@ -1,0 +1,17 @@
+# Device pools for the local device tests: an agent on this machine serves them.
+agents:
+  - host: mac-1
+devicePools:
+  - name: pixel-api35
+    platform: android
+    deviceName: Pixel
+    osVersion: "15"
+    idleTimeoutSeconds: 90
+  - name: iphone17-ios27
+    platform: ios
+    deviceName: iPhone 17
+    osVersion: "27.2"
+  - name: ipadair11-ios27
+    platform: ios
+    deviceName: iPad Air 11-inch (M4)
+    osVersion: "27.2"
