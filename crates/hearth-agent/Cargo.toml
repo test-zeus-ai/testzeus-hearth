@@ -1,0 +1,35 @@
+[package]
+name = "hearth-agent"
+description = "Runs next to Android emulators and iOS simulators and makes them available to a Hearth farm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "hearth-agent"
+path = "src/main.rs"
+
+[dependencies]
+hearth-core.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+axum.workspace = true
+bytes.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+clap.workspace = true
+sha2.workspace = true
+hex.workspace = true
+async-trait = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
+tokio-util = { version = "0.7", features = ["io"] }
+toml = "0.8"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
