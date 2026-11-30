@@ -66,8 +66,10 @@ impl IosDevice {
         let golden = goldens.get(
             &device_type,
             &runtime,
-            Duration::from_secs(cfg.golden_settle_secs),
-            Duration::from_secs(cfg.boot_timeout_secs),
+            &golden::GoldenSetup {
+                settle: Duration::from_secs(cfg.golden_settle_secs),
+                boot_timeout: Duration::from_secs(cfg.boot_timeout_secs),
+            },
         );
         let meta = DeviceMeta {
             device_name: device_type.name.clone(),
@@ -103,6 +105,7 @@ impl IosDevice {
             "appium:platformVersion": self.os_version,
             "appium:wdaLocalPort": self.ports.wda,
             "appium:mjpegServerPort": self.ports.mjpeg,
+            "appium:isHeadless": true,
             "appium:settings": { "mjpegFixOrientation": true },
         });
         if let Some(dd) = self.cfg.wda_derived_data.as_ref().filter(|d| d.is_dir()) {

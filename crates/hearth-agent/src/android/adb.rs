@@ -10,7 +10,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
 use crate::device::Frames;
-use crate::process::{interrupt, run, wait_until};
+use crate::process::{run, wait_until};
 
 /// Where the session video is written on the device.
 const REMOTE_VIDEO: &str = "/data/local/tmp/hearth-session.mp4";
@@ -137,21 +137,18 @@ impl Adb {
 
     /// Stops the recording, pulls the video and returns its local path.
     pub async fn stop_recording(&self, mut rec: Recording) -> Result<PathBuf> {
-        let _ = self.shell(&format!("kill -2 {}", rec.remote_pid)).await;
-        interrupt(&mut rec.child, Duration::from_secs(15)).await?;
-        // screenrecord finishes the file after the signal; wait for it to go away.
-        let pid = rec.remote_pid.clone();
-        let _ = wait_until(
-            "screenrecord to exit",
-            Duration::from_secs(15),
-            Duration::from_millis(300),
-            || async {
-                self.shell(&format!("kill -0 {pid} 2>/dev/null && echo alive"))
-                    .await
-                    .is_ok_and(|o| !o.contains("alive"))
-            },
-        )
-        .await;
+        // SIGINT makes screenrecord write the MP4 index. The local `adb shell` must not be
+        // stopped first: that hangs up the remote shell and leaves a file without an index.
+        self.shell(&format!("kill -2 {}", rec.remote_pid))
+            .await
+            .context("stopping screenrecord")?;
+        // The local `adb shell` ends once screenrecord has finished the file.
+        if tokio::time::timeout(Duration::from_secs(20), rec.child.wait())
+            .await
+            .is_err()
+        {
+            let _ = rec.child.kill().await;
+        }
         let local = rec.local.to_str().context("video path is not UTF-8")?;
         self.cmd(&["pull", REMOTE_VIDEO, local], Duration::from_secs(300))
             .await
@@ -195,33 +192,19 @@ impl Adb {
             .context("no screenrecord output")?
             .try_into()
             .context("piping screenrecord into ffmpeg")?;
+        // These flags are tested: a larger probe or `-fflags nobuffer` stalls the stream.
         let mut ffmpeg = Command::new("ffmpeg")
             .args([
                 "-loglevel",
                 "error",
-                "-fflags",
-                "nobuffer",
+                "-probesize",
+                "32",
                 "-flags",
                 "low_delay",
             ])
+            .args(["-f", "h264", "-i", "pipe:0", "-vf", "scale=-2:1280"])
             .args([
-                "-probesize",
-                "32",
-                "-analyzeduration",
-                "0",
-                "-f",
-                "h264",
-                "-i",
-                "pipe:0",
-            ])
-            .args([
-                "-vf",
-                "scale=-2:'min(1280,ih)'",
-                "-q:v",
-                "7",
-                "-f",
-                "mpjpeg",
-                "pipe:1",
+                "-pix_fmt", "yuvj420p", "-q:v", "7", "-f", "mpjpeg", "pipe:1",
             ])
             .stdin(h264)
             .stdout(Stdio::piped())

@@ -22,9 +22,15 @@ use crate::appium::Appium;
 use crate::config::{AndroidConfig, PlannedDevice};
 use crate::device::{Device, DeviceMeta, Frames};
 use crate::model::Platform;
-use crate::process::spawn_logged;
+use crate::process::{spawn_logged, wait_until};
 use adb::{Adb, Recording};
 use sdk::Sdk;
+
+/// The UiAutomator2 server packages Appium installs.
+const UIA2_PACKAGES: [&str; 2] = [
+    "io.appium.uiautomator2.server",
+    "io.appium.uiautomator2.server.test",
+];
 
 pub struct AndroidDevice {
     id: String,
@@ -106,16 +112,24 @@ impl AndroidDevice {
             .join(&self.cfg.snapshot))
     }
 
-    async fn start_emulator(&self) -> Result<()> {
+    async fn start_emulator(&self, from_snapshot: bool) -> Result<()> {
         let mut slot = self.emulator.lock().await;
         if let Some(mut old) = slot.take() {
             let _ = self.adb.emu(&["kill"]).await;
+            let _ = tokio::time::timeout(Duration::from_secs(30), old.wait()).await;
             let _ = old.kill().await;
+            let _ = wait_until(
+                "adb to drop the old emulator",
+                Duration::from_secs(30),
+                Duration::from_millis(500),
+                || async { !self.adb.attached().await },
+            )
+            .await;
         }
         if self.adb.attached().await {
             bail!("{} is already in use by another emulator", self.adb.serial);
         }
-        let has_snapshot = self.snapshot_dir()?.is_dir();
+        let has_snapshot = from_snapshot && self.snapshot_dir()?.is_dir();
         let mut args: Vec<String> = vec![
             "-avd".into(),
             self.avd.clone(),
@@ -155,7 +169,32 @@ impl AndroidDevice {
             .create_session(&caps, Duration::from_secs(300))
             .await
             .context("warm-up session")?;
-        self.appium.delete_session(&id).await
+        self.appium.delete_session(&id).await?;
+        // A snapshot taken with the instrumentation still running restores a stale server.
+        for pkg in UIA2_PACKAGES {
+            let _ = self.adb.shell(&format!("am force-stop {pkg}")).await;
+        }
+        Ok(())
+    }
+
+    /// Boots once, from the clean snapshot or cold, and saves a fresh clean snapshot.
+    async fn boot_once(&self, from_snapshot: bool) -> Result<()> {
+        self.start_emulator(from_snapshot).await?;
+        self.adb.wait_booted(self.boot_timeout()).await?;
+        self.refresh_meta().await?;
+        self.appium.ensure_running().await?;
+        self.appium.end_all_sessions().await?;
+        self.warm_up().await?;
+        if self.shared_avd && self.snapshot_dir()?.is_dir() {
+            // Read-only instances share the snapshot that is already there.
+            return Ok(());
+        }
+        self.adb
+            .emu(&["avd", "snapshot", "save", &self.cfg.snapshot])
+            .await
+            .context("saving the clean snapshot")?;
+        tracing::info!(device = %self.id, snapshot = %self.cfg.snapshot, "clean snapshot saved");
+        Ok(())
     }
 
     async fn refresh_meta(&self) -> Result<()> {
@@ -193,22 +232,14 @@ impl Device for AndroidDevice {
     }
 
     async fn boot(&self) -> Result<()> {
-        self.start_emulator().await?;
-        self.adb.wait_booted(self.boot_timeout()).await?;
-        self.refresh_meta().await?;
-        self.appium.ensure_running().await?;
-        self.appium.end_all_sessions().await?;
-        self.warm_up().await?;
-        if self.shared_avd && self.snapshot_dir()?.is_dir() {
-            // Read-only instances share the snapshot that is already there.
-            return Ok(());
+        match self.boot_once(true).await {
+            Ok(()) => Ok(()),
+            Err(e) if !self.shared_avd => {
+                tracing::warn!(device = %self.id, error = format!("{e:#}"), "boot from snapshot failed; cold booting");
+                self.boot_once(false).await
+            }
+            Err(e) => Err(e),
         }
-        self.adb
-            .emu(&["avd", "snapshot", "save", &self.cfg.snapshot])
-            .await
-            .context("saving the clean snapshot")?;
-        tracing::info!(device = %self.id, snapshot = %self.cfg.snapshot, "clean snapshot saved");
-        Ok(())
     }
 
     async fn install_app(&self, app: &Path) -> Result<Map<String, Value>> {

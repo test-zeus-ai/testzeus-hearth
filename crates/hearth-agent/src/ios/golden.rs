@@ -18,9 +18,16 @@ pub struct Golden {
     pub name: String,
     device_type: String,
     runtime: String,
-    settle: Duration,
-    boot_timeout: Duration,
+    setup: GoldenSetup,
     inner: Mutex<GoldenState>,
+}
+
+/// How goldens are made.
+#[derive(Debug, Clone, Default)]
+pub struct GoldenSetup {
+    /// How long a new golden runs before it is shut down.
+    pub settle: Duration,
+    pub boot_timeout: Duration,
 }
 
 #[derive(Default)]
@@ -76,8 +83,8 @@ impl Golden {
         tracing::info!(golden = %self.name, "creating golden; first boot takes a while");
         let udid = simctl::create(&self.name, &self.device_type, &self.runtime).await?;
         let prepared = async {
-            simctl::boot(&udid, self.boot_timeout).await?;
-            tokio::time::sleep(self.settle).await;
+            simctl::boot(&udid, self.setup.boot_timeout).await?;
+            tokio::time::sleep(self.setup.settle).await;
             simctl::shutdown(&udid).await
         };
         if let Err(e) = prepared.await {
@@ -106,8 +113,7 @@ impl Goldens {
         &self,
         device_type: &simctl::DeviceType,
         runtime: &simctl::Runtime,
-        settle: Duration,
-        boot_timeout: Duration,
+        setup: &GoldenSetup,
     ) -> Arc<Golden> {
         let name = golden_name(&device_type.name, &runtime.name);
         let mut map = match self.by_name.lock() {
@@ -120,8 +126,7 @@ impl Goldens {
                     name,
                     device_type: device_type.identifier.clone(),
                     runtime: runtime.identifier.clone(),
-                    settle,
-                    boot_timeout,
+                    setup: setup.clone(),
                     inner: Mutex::new(GoldenState::default()),
                 })
             })
@@ -180,8 +185,7 @@ mod tests {
             name: "hearth-golden-test".into(),
             device_type: "t".into(),
             runtime: "r".into(),
-            settle: Duration::ZERO,
-            boot_timeout: Duration::ZERO,
+            setup: GoldenSetup::default(),
             inner: Mutex::new(GoldenState {
                 udid: Some("U".into()),
                 clones: 1,
