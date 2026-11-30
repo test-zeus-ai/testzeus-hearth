@@ -1,20 +1,34 @@
-//! `hearth`: run a farm on your laptop in one line, and manage keys.
+//! `hearth`: set up a farm in one command (on this machine, AWS or Google Cloud), and use it.
 //!
-//! It drives the tools you already have (kind, helm, kubectl, docker) and prints what it runs.
+//! It drives the tools you already have (kind, helm, kubectl, eksctl, gcloud) and prints every
+//! command it runs; `--dry-run` prints the plan without running it.
 
-use std::process::{Command, Stdio};
-
+mod cloud;
+mod connect;
+mod doctor;
+mod exec;
+mod install;
+mod kube;
+mod local;
+mod profile;
 mod remote;
 
-use anyhow::{Context, Result, bail};
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 
-const LOCAL_PORT: u16 = 8080;
-const NODE_PORT: u16 = 30080;
-const DEFAULT_CHART: &str = "oci://ghcr.io/hearth-dev/charts/hearth";
+use crate::cloud::ExposeArgs;
+use crate::install::ChartArgs;
+use crate::profile::FarmArgs;
 
 #[derive(Debug, Parser)]
-#[command(name = "hearth", version, about = "A browser farm for Kubernetes")]
+#[command(
+    name = "hearth",
+    version,
+    about = "A browser and device farm for Kubernetes",
+    propagate_version = true
+)]
 struct Cli {
     #[command(subcommand)]
     command: Cmd,
@@ -22,376 +36,228 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Cmd {
-    /// Create a local kind cluster with a farm on http://localhost:8080.
-    Up {
-        /// kind cluster name.
-        #[arg(long, default_value = "hearth")]
-        cluster: String,
-        /// Chart to install: a path or an OCI reference.
-        #[arg(long, default_value = DEFAULT_CHART)]
-        chart: String,
-        /// Use images built locally (`docker build --target ...`) instead of pulling them.
+    /// Set up a farm: `local` (kind on this machine), `aws` (EKS) or `gcp` (GKE Autopilot).
+    #[command(subcommand)]
+    Up(Target),
+    /// Remove the farm `hearth up` made (and its cluster, unless --keep-cluster).
+    Down(DownArgs),
+    /// Pools, capacity and queues.
+    Status(FarmArgs),
+    /// Recent sessions of your team.
+    Sessions {
+        /// Only sessions in this state: queued, running, finishing, done, failed.
         #[arg(long)]
-        local_images: bool,
-        /// Local image tag for --local-images.
-        #[arg(long, default_value = "dev")]
-        tag: String,
-        /// Playwright version of the browser image for --local-images.
-        #[arg(long, default_value = "1.64")]
-        playwright: String,
-        /// Extra `--set` values for the chart.
-        #[arg(long = "set")]
-        sets: Vec<String>,
-        /// Extra values files for the chart.
-        #[arg(long = "values", short = 'f')]
-        values: Vec<String>,
+        state: Option<String>,
+        #[arg(long, default_value_t = 30)]
+        limit: u32,
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        farm: FarmArgs,
     },
-    /// Delete the local cluster.
-    Down {
-        #[arg(long, default_value = "hearth")]
-        cluster: String,
+    /// One session: state, error, artifacts, UI link.
+    Session {
+        id: String,
+        #[arg(long)]
+        json: bool,
+        #[command(flatten)]
+        farm: FarmArgs,
     },
+    /// Stop a running session.
+    Stop {
+        id: String,
+        #[command(flatten)]
+        farm: FarmArgs,
+    },
+    /// Download a session's artifacts (video, logs).
+    Artifacts {
+        id: String,
+        /// Where to save them.
+        #[arg(long, short, default_value = ".")]
+        out: PathBuf,
+        #[command(flatten)]
+        farm: FarmArgs,
+    },
+    /// Print a snippet that points a test suite at the farm.
+    Connect {
+        #[arg(long, value_enum, default_value = "playwright")]
+        framework: connect::Framework,
+        #[arg(long, value_enum, default_value = "js")]
+        lang: connect::Lang,
+        /// Browser engine for Playwright: chromium, firefox or webkit.
+        #[arg(long, default_value = "chromium")]
+        engine: String,
+        #[command(flatten)]
+        farm: FarmArgs,
+    },
+    /// Open the web UI in your browser.
+    Open(FarmArgs),
+    /// Check tools, cluster, farm and key, and say what to fix.
+    Doctor(FarmArgs),
     /// Print a team's API key.
     Key {
         #[arg(default_value = "default")]
         team: String,
-        #[arg(long, short, default_value = "hearth")]
-        namespace: String,
     },
-    /// Print the token a device host's agent uses (`agents:` in the chart values).
-    AgentToken {
-        host: String,
-        #[arg(long, short, default_value = "hearth")]
-        namespace: String,
+    /// Manage teams and their keys.
+    #[command(subcommand)]
+    Keys(KeysCmd),
+    /// Print the token a device host's agent uses (hosts are listed under `agents:` in the values).
+    AgentToken { host: String },
+    /// Apps for device sessions.
+    #[command(subcommand)]
+    App(AppCmd),
+}
+
+#[derive(Debug, Subcommand)]
+enum Target {
+    /// A kind cluster on this machine; the farm on http://localhost:8080.
+    Local(local::LocalArgs),
+    /// An EKS cluster made with eksctl, autoscaling, behind a Network Load Balancer.
+    Aws(cloud::aws::AwsArgs),
+    /// A GKE Autopilot cluster, behind a load balancer.
+    Gcp(cloud::gcp::GcpArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct DownArgs {
+    /// Keep the cluster; only remove the farm.
+    #[arg(long)]
+    keep_cluster: bool,
+    #[command(flatten)]
+    expose: ExposeArgs,
+    #[command(flatten)]
+    chart: ChartArgs,
+}
+
+#[derive(Debug, Subcommand)]
+enum KeysCmd {
+    /// Create a team (or change its limit) and print a new key for it.
+    Create {
+        team: String,
+        /// Most sessions the team runs at once; 0 means no limit.
+        #[arg(long, default_value_t = 0)]
+        max_sessions: u32,
+        #[arg(long)]
+        dry_run: bool,
     },
-    /// Show pools, capacity and queues.
-    Status {
-        #[command(flatten)]
-        farm: FarmArgs,
-    },
-    /// Manage apps for device sessions.
-    App {
-        #[command(subcommand)]
-        command: AppCmd,
-    },
+    /// List teams and their limits.
+    List,
 }
 
 #[derive(Debug, Subcommand)]
 enum AppCmd {
     /// Upload an .apk or a zipped simulator .app; prints its hearth:app:<sha256> reference.
     Upload {
-        file: std::path::PathBuf,
+        file: PathBuf,
         #[command(flatten)]
         farm: FarmArgs,
     },
+    /// List your team's apps.
+    List(FarmArgs),
 }
 
-#[derive(Debug, clap::Args)]
-struct FarmArgs {
-    /// The farm's URL.
-    #[arg(long, env = "HEARTH_URL", default_value = "http://localhost:8080")]
-    url: String,
-    /// An API key; defaults to the "default" team's key from the local cluster.
-    #[arg(long, env = "HEARTH_KEY")]
-    key: Option<String>,
-}
-
-impl FarmArgs {
-    fn farm(self) -> Result<remote::Farm> {
-        let key = match self.key {
-            Some(k) => k,
-            None => team_key("default", "hearth")?,
-        };
-        Ok(remote::Farm { url: self.url, key })
-    }
+fn saved() -> Result<profile::Profile> {
+    profile::load()
+        .context("no farm set up from this machine; run `hearth up local` (or aws, gcp) first")
 }
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Cmd::Up {
-            cluster,
-            chart,
-            local_images,
-            tag,
-            playwright,
-            sets,
-            values,
-        } => up(
-            &cluster,
-            &chart,
-            local_images,
-            &tag,
-            &playwright,
-            &sets,
-            &values,
-        ),
-        Cmd::Down { cluster } => run("kind", &["delete", "cluster", "--name", &cluster]),
-        Cmd::Key { team, namespace } => {
-            println!("{}", team_key(&team, &namespace)?);
-            Ok(())
-        }
-        Cmd::AgentToken { host, namespace } => {
+        Cmd::Up(Target::Local(a)) => local::up(&a),
+        Cmd::Up(Target::Aws(a)) => cloud::aws::up(&a),
+        Cmd::Up(Target::Gcp(a)) => cloud::gcp::up(&a),
+        Cmd::Down(d) => down(d),
+        Cmd::Status(f) => remote::status(&f.farm()?),
+        Cmd::Sessions {
+            state,
+            limit,
+            json,
+            farm,
+        } => remote::sessions(&farm.farm()?, state.as_deref(), limit, json),
+        Cmd::Session { id, json, farm } => remote::session(&farm.farm()?, &id, json),
+        Cmd::Stop { id, farm } => remote::stop(&farm.farm()?, &id),
+        Cmd::Artifacts { id, out, farm } => remote::artifacts(&farm.farm()?, &id, &out),
+        Cmd::Connect {
+            framework,
+            lang,
+            engine,
+            farm,
+        } => {
+            let url = farm
+                .url
+                .clone()
+                .or_else(|| profile::load().map(|p| p.url))
+                .unwrap_or_else(|| "http://localhost:8080".into());
             println!(
-                "{}",
-                secret_value(&format!("hearth-agent-{host}"), "token", &namespace, None)?
+                "export HEARTH_KEY=...   # `hearth key` prints it\n\n{}",
+                connect::snippet(&url, framework, lang, &engine)?
             );
             Ok(())
         }
-        Cmd::Status { farm } => remote::status(&farm.farm()?),
-        Cmd::App {
-            command: AppCmd::Upload { file, farm },
-        } => remote::upload_app(&farm.farm()?, &file),
-    }
-}
-
-fn up(
-    cluster: &str,
-    chart: &str,
-    local: bool,
-    tag: &str,
-    pw: &str,
-    sets: &[String],
-    values: &[String],
-) -> Result<()> {
-    for tool in ["kind", "helm", "kubectl"] {
-        if which(tool).is_none() {
-            bail!("`{tool}` is not installed; see https://hearth.dev/docs/install");
+        Cmd::Open(f) => open(f),
+        Cmd::Doctor(f) => doctor::run(f),
+        Cmd::Key { team } => {
+            println!("{}", kube::team_key(&saved()?, &team)?);
+            Ok(())
         }
-    }
-    if !output("kind", &["get", "clusters"])?
-        .lines()
-        .any(|l| l == cluster)
-    {
-        create_cluster(cluster)?;
-    }
-    let context = format!("kind-{cluster}");
-    let mut args: Vec<String> = [
-        "upgrade",
-        "--install",
-        "hearth",
-        chart,
-        "--namespace",
-        "hearth",
-        "--create-namespace",
-        "--kube-context",
-        &context,
-        "--wait",
-        "--timeout",
-        "10m",
-        "--set",
-        "gateway.replicas=1",
-        "--set",
-        "gateway.service.type=NodePort",
-        "--set",
-        &format!("gateway.service.nodePort={NODE_PORT}"),
-        "--set",
-        "gateway.drainSeconds=30",
-    ]
-    .iter()
-    .map(|s| s.to_string())
-    .collect();
-    if local {
-        // Tag each local image by its content, so an upgrade changes the pod templates and the
-        // operator replaces pods running an older build.
-        let gw = load_local(cluster, "hearth-gateway", tag)?;
-        let op = load_local(cluster, "hearth-operator", tag)?;
-        let wd = load_local(cluster, "hearth-browser-webdriver", tag)?;
-        let br = load_local(cluster, "hearth-browser", pw)?;
-        let suffix = |t: &str| t.rsplit('-').next().unwrap_or_default().to_string();
-        for s in [
-            "image.registry=docker.io/library".to_string(),
-            format!("image.tag={gw}"),
-            "image.pullPolicy=IfNotPresent".to_string(),
-            format!(
-                "browser.image=docker.io/library/hearth-browser:{{version}}-{}",
-                suffix(&br)
-            ),
-            format!("browser.webdriverImage=docker.io/library/hearth-browser-webdriver:{wd}"),
-        ] {
-            args.extend(["--set".to_string(), s]);
+        Cmd::Keys(KeysCmd::Create {
+            team,
+            max_sessions,
+            dry_run,
+        }) => {
+            let key =
+                kube::create_team_key(&saved()?, &team, max_sessions, exec::Runner { dry_run })?;
+            if !dry_run {
+                println!(
+                    "Team {team} is ready (the farm picks up new keys within a few seconds).\nKey: {key}"
+                );
+            }
+            Ok(())
         }
-        if op != gw {
-            // Gateway and operator share image.tag; give the operator the same content tag.
-            run(
-                "docker",
-                &[
-                    "tag",
-                    &format!("hearth-operator:{op}"),
-                    &format!("hearth-operator:{gw}"),
-                ],
-            )?;
-            run(
-                "kind",
-                &[
-                    "load",
-                    "docker-image",
-                    &format!("hearth-operator:{gw}"),
-                    "--name",
-                    cluster,
-                ],
-            )?;
+        Cmd::Keys(KeysCmd::List) => {
+            print!("{}", kube::list_teams(&saved()?)?);
+            Ok(())
         }
-    }
-    for f in values {
-        args.extend(["--values".to_string(), f.clone()]);
-    }
-    for s in sets {
-        args.extend(["--set".to_string(), s.clone()]);
-    }
-    // Helm never upgrades CRDs; apply them first so new fields reach the cluster.
-    let crds = format!(
-        "helm show crds {chart} | kubectl --context {context} apply --server-side --force-conflicts -f -"
-    );
-    run("sh", &["-c", &crds])?;
-    run("helm", &args.iter().map(String::as_str).collect::<Vec<_>>())?;
-    let key = team_key_ctx("default", "hearth", Some(&context))?;
-    println!(
-        "\nHearth is up on http://localhost:{LOCAL_PORT}\n\nAPI key (team \"default\"): {key}\n\n\
-         Playwright:\n  const browser = await chromium.connect(\"ws://localhost:{LOCAL_PORT}/playwright/chromium?token={key}\");\n"
-    );
-    Ok(())
-}
-
-/// Tags `repo:tag` as `repo:tag-<content id>`, loads it into kind and returns the new tag.
-fn load_local(cluster: &str, repo: &str, tag: &str) -> Result<String> {
-    let id = output(
-        "docker",
-        &[
-            "image",
-            "inspect",
-            "--format",
-            "{{.Id}}",
-            &format!("{repo}:{tag}"),
-        ],
-    )
-    .with_context(|| format!("build {repo}:{tag} first (see README: Develop)"))?;
-    let short: String = id
-        .trim()
-        .trim_start_matches("sha256:")
-        .chars()
-        .take(12)
-        .collect();
-    let new_tag = format!("{tag}-{short}");
-    run(
-        "docker",
-        &[
-            "tag",
-            &format!("{repo}:{tag}"),
-            &format!("{repo}:{new_tag}"),
-        ],
-    )?;
-    run(
-        "kind",
-        &[
-            "load",
-            "docker-image",
-            &format!("{repo}:{new_tag}"),
-            "--name",
-            cluster,
-        ],
-    )?;
-    Ok(new_tag)
-}
-
-fn create_cluster(name: &str) -> Result<()> {
-    let config = format!(
-        "kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes:\n  - role: control-plane\n    \
-         extraPortMappings:\n      - containerPort: {NODE_PORT}\n        hostPort: {LOCAL_PORT}\n        protocol: TCP\n"
-    );
-    let path = std::env::temp_dir().join(format!("hearth-kind-{name}.yaml"));
-    std::fs::write(&path, config)?;
-    run(
-        "kind",
-        &[
-            "create",
-            "cluster",
-            "--name",
-            name,
-            "--config",
-            path.to_str().unwrap_or_default(),
-        ],
-    )
-}
-
-fn team_key(team: &str, ns: &str) -> Result<String> {
-    team_key_ctx(team, ns, None)
-}
-
-fn team_key_ctx(team: &str, ns: &str, context: Option<&str>) -> Result<String> {
-    secret_value(&format!("hearth-key-{team}"), "key", ns, context)
-        .with_context(|| format!("no key for team {team:?}"))
-}
-
-fn secret_value(secret: &str, field: &str, ns: &str, context: Option<&str>) -> Result<String> {
-    let path = format!("jsonpath={{.data.{field}}}");
-    let mut args = vec!["-n", ns, "get", "secret", secret, "-o", &path];
-    if let Some(c) = context {
-        args.extend(["--context", c]);
-    }
-    let b64 = output("kubectl", &args).with_context(|| format!("cannot read Secret {secret}"))?;
-    decode_base64(b64.trim()).with_context(|| format!("Secret {secret} is not valid base64"))
-}
-
-fn decode_base64(s: &str) -> Option<String> {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut bits = 0u32;
-    let mut n = 0;
-    let mut out = Vec::new();
-    for c in s.bytes().filter(|&c| c != b'=') {
-        bits = (bits << 6) | ALPHABET.iter().position(|&a| a == c)? as u32;
-        n += 6;
-        if n >= 8 {
-            n -= 8;
-            out.push((bits >> n) as u8);
-            bits &= (1 << n) - 1;
+        Cmd::AgentToken { host } => {
+            println!("{}", kube::agent_token(&saved()?, &host)?);
+            Ok(())
         }
+        Cmd::App(AppCmd::Upload { file, farm }) => remote::upload_app(&farm.farm()?, &file),
+        Cmd::App(AppCmd::List(f)) => remote::apps(&f.farm()?),
     }
-    String::from_utf8(out).ok()
 }
 
-fn which(tool: &str) -> Option<()> {
-    Command::new(tool)
-        .arg("version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .ok()
-        .map(|_| ())
-}
-
-fn run(cmd: &str, args: &[&str]) -> Result<()> {
-    eprintln!("$ {cmd} {}", args.join(" "));
-    let status = Command::new(cmd)
-        .args(args)
-        .status()
-        .with_context(|| format!("cannot run {cmd}"))?;
-    if !status.success() {
-        bail!("{cmd} failed ({status})");
+fn down(d: DownArgs) -> Result<()> {
+    let p = saved()?;
+    let mut chart = d.chart;
+    chart.namespace = p.namespace.clone();
+    chart.release = p.release.clone();
+    match p.kind.as_str() {
+        "local" => local::down(&p.cluster, chart.dry_run),
+        "aws" => cloud::aws::down(&p, &chart, &d.expose, d.keep_cluster),
+        "gcp" => cloud::gcp::down(&p, &chart, &d.expose, d.keep_cluster),
+        other => anyhow::bail!(
+            "unknown farm kind {other:?} in {}",
+            profile::path().display()
+        ),
+    }?;
+    if !chart.dry_run && !d.keep_cluster {
+        let _ = std::fs::remove_file(profile::path());
     }
     Ok(())
 }
 
-fn output(cmd: &str, args: &[&str]) -> Result<String> {
-    let out = Command::new(cmd)
-        .args(args)
-        .output()
-        .with_context(|| format!("cannot run {cmd}"))?;
-    if !out.status.success() {
-        bail!(
-            "{cmd} failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::decode_base64;
-
-    #[test]
-    fn decodes_kubectl_base64() {
-        assert_eq!(decode_base64("aHRoX2FiYw==").as_deref(), Some("hth_abc"));
-        assert_eq!(decode_base64("!!"), None);
-    }
+fn open(f: FarmArgs) -> Result<()> {
+    let url = f
+        .url
+        .or_else(|| profile::load().map(|p| p.url))
+        .unwrap_or_else(|| "http://localhost:8080".into());
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    println!("{url}");
+    exec::Runner { dry_run: false }.run(opener, &[&url])
 }

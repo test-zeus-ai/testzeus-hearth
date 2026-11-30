@@ -13,6 +13,9 @@ gateway:
     type: ClusterIP   # NodePort or LoadBalancer to expose it directly
     port: 80
     nodePort: null
+    annotations: {}   # e.g. your cloud's load balancer settings
+    # With a LoadBalancer: only these CIDR ranges may connect (empty = anyone).
+    loadBalancerSourceRanges: []
   # How long a gateway keeps serving open sessions after it is asked to stop.
   drainSeconds: 3600
   resources:

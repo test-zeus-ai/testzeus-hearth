@@ -302,7 +302,9 @@ impl Device for AndroidDevice {
                 let _ = self.adb.shell(&format!("am force-stop {pkg}")).await;
             }
             self.appium.end_all_sessions().await.ok();
-            self.warm_up().await.context("UiAutomator2 does not start after reset")?;
+            self.warm_up()
+                .await
+                .context("UiAutomator2 does not start after reset")?;
         }
         Ok(())
     }

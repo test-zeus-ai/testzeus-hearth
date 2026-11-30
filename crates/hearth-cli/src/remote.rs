@@ -12,12 +12,66 @@ pub struct Farm {
 }
 
 impl Farm {
-    fn get(&self, path: &str) -> Result<Value> {
-        let mut resp = ureq::get(format!("{}{path}", self.url.trim_end_matches('/')))
-            .header("authorization", &format!("Bearer {}", self.key))
+    fn endpoint(&self, path: &str) -> String {
+        format!("{}{path}", self.url.trim_end_matches('/'))
+    }
+
+    fn auth(&self) -> String {
+        format!("Bearer {}", self.key)
+    }
+
+    pub fn get(&self, path: &str) -> Result<Value> {
+        let mut resp = ureq::get(self.endpoint(path))
+            .header("authorization", &self.auth())
+            .config()
+            .http_status_as_error(false)
+            .build()
             .call()
             .with_context(|| format!("cannot reach the farm at {}", self.url))?;
-        Ok(resp.body_mut().read_json()?)
+        let body: Value = resp.body_mut().read_json().unwrap_or_default();
+        if !resp.status().is_success() {
+            bail!(
+                "{} ({})",
+                body["error"]["message"]
+                    .as_str()
+                    .unwrap_or("request failed"),
+                resp.status()
+            );
+        }
+        Ok(body)
+    }
+
+    fn delete(&self, path: &str) -> Result<()> {
+        let mut resp = ureq::delete(self.endpoint(path))
+            .header("authorization", &self.auth())
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .call()
+            .with_context(|| format!("cannot reach the farm at {}", self.url))?;
+        if !resp.status().is_success() {
+            let body: Value = resp.body_mut().read_json().unwrap_or_default();
+            bail!(
+                "{}",
+                body["error"]["message"]
+                    .as_str()
+                    .unwrap_or("request failed")
+            );
+        }
+        Ok(())
+    }
+
+    fn download(&self, path: &str, to: &Path) -> Result<u64> {
+        let resp = ureq::get(self.endpoint(path))
+            .header("authorization", &self.auth())
+            .call()
+            .with_context(|| format!("cannot download {path}"))?;
+        let mut file =
+            std::fs::File::create(to).with_context(|| format!("cannot write {}", to.display()))?;
+        Ok(std::io::copy(
+            &mut resp.into_body().into_reader(),
+            &mut file,
+        )?)
     }
 }
 
@@ -91,5 +145,163 @@ pub fn upload_app(farm: &Farm, file: &Path) -> Result<()> {
         );
     }
     println!("{}", body["ref"].as_str().unwrap_or_default());
+    Ok(())
+}
+
+fn ago(ms: u64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let s = now.saturating_sub(ms) / 1000;
+    match s {
+        0..60 => format!("{s}s ago"),
+        60..3600 => format!("{}m ago", s / 60),
+        3600..86_400 => format!("{}h ago", s / 3600),
+        _ => format!("{}d ago", s / 86_400),
+    }
+}
+
+fn duration(s: &Value) -> String {
+    let (Some(start), Some(end)) = (
+        s["startedMs"].as_u64(),
+        s["endedMs"].as_u64().or_else(|| {
+            s["startedMs"].as_u64().map(|_| {
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0)
+            })
+        }),
+    ) else {
+        return "-".into();
+    };
+    let secs = end.saturating_sub(start) / 1000;
+    if secs < 60 {
+        format!("{secs}s")
+    } else {
+        format!("{}m{:02}s", secs / 60, secs % 60)
+    }
+}
+
+/// `hearth sessions`.
+pub fn sessions(farm: &Farm, state: Option<&str>, limit: u32, json: bool) -> Result<()> {
+    let mut path = format!("/api/sessions?limit={limit}");
+    if let Some(s) = state {
+        path.push_str(&format!("&state={s}"));
+    }
+    let list = farm.get(&path)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&list)?);
+        return Ok(());
+    }
+    println!(
+        "{:<34} {:<9} {:<9} {:<11} {:<17} {:<10} {:>8}  ARTIFACTS",
+        "SESSION", "STATE", "ENGINE", "PROTOCOL", "POOL", "STARTED", "TOOK"
+    );
+    for s in list.as_array().into_iter().flatten() {
+        println!(
+            "{:<34} {:<9} {:<9} {:<11} {:<17} {:<10} {:>8}  {}",
+            s["id"].as_str().unwrap_or(""),
+            s["state"].as_str().unwrap_or(""),
+            s["engine"].as_str().unwrap_or(""),
+            s["protocol"].as_str().unwrap_or(""),
+            s["pool"].as_str().unwrap_or(""),
+            s["createdMs"].as_u64().map(ago).unwrap_or_default(),
+            duration(s),
+            s["artifacts"]
+                .as_array()
+                .map(|a| a
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","))
+                .unwrap_or_default()
+        );
+    }
+    Ok(())
+}
+
+/// `hearth session <id>`.
+pub fn session(farm: &Farm, id: &str, json: bool) -> Result<()> {
+    let s = farm.get(&format!("/api/sessions/{id}"))?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&s)?);
+        return Ok(());
+    }
+    for (label, key) in [
+        ("Session", "id"),
+        ("State", "state"),
+        ("Engine", "engine"),
+        ("Protocol", "protocol"),
+        ("Pool", "pool"),
+        ("Client", "client"),
+        ("Error", "error"),
+    ] {
+        if let Some(v) = s[key].as_str() {
+            println!("{label:<10} {v}");
+        }
+    }
+    println!("{:<10} {}", "Took", duration(&s));
+    for a in s["artifacts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        println!(
+            "{:<10} {}",
+            "Artifact",
+            farm.endpoint(&format!("/api/sessions/{id}/artifacts/{a}"))
+        );
+    }
+    println!("{:<10} {}", "UI", farm.endpoint(&format!("/sessions/{id}")));
+    Ok(())
+}
+
+/// `hearth stop <id>`.
+pub fn stop(farm: &Farm, id: &str) -> Result<()> {
+    farm.delete(&format!("/api/sessions/{id}"))?;
+    println!("stopping {id}");
+    Ok(())
+}
+
+/// `hearth artifacts <id>`: downloads every artifact of a session into `dir`.
+pub fn artifacts(farm: &Farm, id: &str, dir: &Path) -> Result<()> {
+    let s = farm.get(&format!("/api/sessions/{id}"))?;
+    let names: Vec<String> = s["artifacts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(String::from))
+        .collect();
+    if names.is_empty() {
+        println!("session {id} has no artifacts (yet)");
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir)?;
+    for name in names {
+        if name.contains(['/', '\\']) || name.starts_with('.') {
+            continue;
+        }
+        let to = dir.join(&name);
+        let n = farm.download(&format!("/api/sessions/{id}/artifacts/{name}"), &to)?;
+        println!("{} ({} kB)", to.display(), n / 1024);
+    }
+    Ok(())
+}
+
+/// `hearth app list`.
+pub fn apps(farm: &Farm) -> Result<()> {
+    let list = farm.get("/api/apps")?;
+    println!("{:<30} {:>10}  REF", "NAME", "SIZE");
+    for a in list.as_array().into_iter().flatten() {
+        println!(
+            "{:<30} {:>9}k  {}",
+            a["name"].as_str().unwrap_or(""),
+            a["size"].as_u64().unwrap_or(0) / 1024,
+            a["ref"].as_str().unwrap_or("")
+        );
+    }
     Ok(())
 }
