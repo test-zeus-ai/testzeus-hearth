@@ -87,11 +87,15 @@ RUN apt-get update \
  && curl -fsSL -o /tmp/tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS}_latest.zip" \
  && unzip -q /tmp/tools.zip -d /opt/android-sdk/cmdline-tools && mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest \
  && rm /tmp/tools.zip \
- && yes | sdkmanager --licenses >/dev/null \
- && sdkmanager --install "platform-tools" "emulator" "build-tools;35.0.1" "platforms;android-${API_LEVEL}" \
-      "system-images;android-${API_LEVEL};google_apis;x86_64" >/dev/null \
- && echo no | avdmanager create avd -n hearth -k "system-images;android-${API_LEVEL};google_apis;x86_64" -d pixel_6 \
- && npm install -g "appium@${APPIUM_VERSION}" && appium driver install "uiautomator2@${UIAUTOMATOR2_VERSION}" \
+ && yes | sdkmanager --licenses >/dev/null
+# SDK downloads are large and occasionally truncated; retry each install.
+RUN for i in 1 2 3; do sdkmanager --install "platform-tools" "emulator" "build-tools;35.0.1" "platforms;android-${API_LEVEL}" >/dev/null && break; sleep 5; done \
+ && test -x /opt/android-sdk/emulator/emulator
+RUN for i in 1 2 3; do sdkmanager --install "system-images;android-${API_LEVEL};google_apis;x86_64" >/dev/null && \
+      test -d "/opt/android-sdk/system-images/android-${API_LEVEL}/google_apis/x86_64" && break; \
+      rm -rf "/opt/android-sdk/system-images/android-${API_LEVEL}"; sleep 5; done \
+ && echo no | avdmanager create avd -n hearth -k "system-images;android-${API_LEVEL};google_apis;x86_64" -d pixel_6
+RUN npm install -g "appium@${APPIUM_VERSION}" && appium driver install "uiautomator2@${UIAUTOMATOR2_VERSION}" \
  && npm cache clean --force
 COPY --from=build /out/hearth-agent /usr/local/bin/hearth-agent
 COPY images/android/entrypoint.sh /usr/local/bin/hearth-emulator
