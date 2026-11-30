@@ -168,7 +168,7 @@ And some fixed times, set in the code:
 | What | Time |
 | --- | --- |
 | A pod that has not registered is replaced | after 10 minutes (90 s for a pod from an older template) |
-| A queued request whose gateway is gone is failed | after 30 minutes |
+| A queued request whose gateway is gone is failed | after 20 minutes |
 | A browser pod or device whose heartbeat is older than this is not handed out | 15 seconds |
 | Finished session records are kept | 7 days |
 

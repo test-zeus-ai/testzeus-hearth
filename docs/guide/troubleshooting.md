@@ -116,7 +116,7 @@ The session's `error` field (in the UI, or `GET /api/sessions/{id}`) says why:
 | `never got a browser` | The request never got a browser or device: the queue timed out, or the client gave up while queued | See `pool_busy` above; raise the client's connect timeout above the queue timeout |
 | `the device restarted during the session` | The device's agent restarted and reported the device free | Check the agent's host |
 | `the browser or device went away during the session` | The browser pod or emulator pod disappeared (deleted, evicted, node lost) | Check `kubectl get events`; the slot is freed |
-| `the request was abandoned while waiting` | The request was queued for 30 minutes and its gateway was gone (restarted or killed) | Retry; it happens when a gateway dies mid-queue |
+| `the request was abandoned while waiting` | The request was queued for 20 minutes and its gateway was gone (restarted or killed) | Retry; it happens when a gateway dies mid-queue |
 
 ## Pods
 

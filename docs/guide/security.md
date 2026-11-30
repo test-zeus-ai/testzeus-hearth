@@ -146,3 +146,16 @@ Recordings show everything on the screen, including what tests type into forms; 
 hold what apps log. Only the gateway holds storage credentials, and it serves an artifact only to
 the team that owns the session. Set a lifecycle rule on the bucket; see
 [Artifacts](artifacts.md#retention).
+
+## Session ids
+
+Commands on an existing W3C session (Selenium or Appium) may come without a key, because many
+clients only authenticate the new-session request. The session id is then the credential. Ids are
+128-bit, and 74 of those bits are random. A key that is sent must still match the session's team.
+Keep session ids out of public CI logs.
+
+## Ending sessions
+
+Every path that ends a session goes through one atomic Redis script, so a team's slot is freed
+exactly once. The paths are: the client closing, the Stop button, an idle or maximum-duration
+timeout, a pod or device going away, an agent restart, and an abandoned queue entry.

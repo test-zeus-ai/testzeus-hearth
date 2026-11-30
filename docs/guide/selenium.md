@@ -123,6 +123,11 @@ Errors come back in W3C form, so your client raises its normal exceptions:
 
 A command for a session that ended, or that belongs to another team, gets `404 invalid session id`.
 
+Many clients send the key only when they create the session. So for commands on an existing
+session the key is optional: the session id, long and random, is the credential, as with Selenium
+Grid. If a key is sent, it must belong to the session's team. Treat session ids like secrets: keep
+them out of public logs.
+
 ## Not supported
 
 - Grid's own UI and GraphQL endpoints.

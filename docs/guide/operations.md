@@ -102,7 +102,7 @@ What to look for:
 | gateway | `device allocated`, `device session finished` | Device sessions |
 | gateway | `the device's agent lost the session` | An agent restarted during a session |
 | gateway | `pod registered` | A browser pod offered itself through `/internal/node/register` |
-| gateway | `failed an abandoned queued session` | A request waited 30 minutes with no gateway serving it |
+| gateway | `failed an abandoned queued session` | A request waited 20 minutes with no gateway serving it |
 | operator | `added pods`, `removed idle pods` | Scaling decisions |
 | operator | `replacing an out-of-date idle pod` | An upgrade is rolling through a pool |
 | operator | `removing a pod that never became ready` | A pod did not register in time (10 minutes; 90 s for an out-of-date one) |

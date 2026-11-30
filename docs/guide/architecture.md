@@ -104,7 +104,7 @@ sequenceDiagram
 3. It joins the pool's queue, oldest request first, and claims a ready pod with one atomic Redis
    script, and marks the pod as used so it can never register as ready again. If none is free it
    keeps the client's upgrade request open and retries every 250 ms. A request that gives up loses
-   its place within a few seconds; one whose gateway died is failed after 30 minutes.
+   its place within a few seconds; one whose gateway died is failed after 20 minutes.
 4. It opens a WebSocket to the pod, presenting the pod's own secret, and splices the two together.
    From here the client speaks Playwright's protocol with the pod.
 5. When the client disconnects, the session reaches its maximum duration, or someone presses Stop

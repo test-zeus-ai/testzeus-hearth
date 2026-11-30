@@ -6,6 +6,15 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed (correctness review)
+- One atomic end-of-session path; a team slot is freed exactly once.
+- Pods drained mid-session keep their session until it ends.
+- Device start survives a client hanging up; no leaked devices or slots.
+- Pods that miss heartbeats rejoin; resetting devices are not mistaken for dead pods.
+- WebDriver sessions honour the maximum duration.
+- W3C commands on an existing session accept the session id alone (many clients send the key
+  only on new session).
+
 The first release is being prepared. What is in the code today:
 
 ### Playwright browsers on Kubernetes (M1)
