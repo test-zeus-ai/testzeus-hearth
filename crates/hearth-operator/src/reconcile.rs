@@ -152,6 +152,11 @@ impl Operator {
                 self.store.forget_pod(&g.name, &registered).await?;
                 self.delete_pod(&pod_name).await;
             } else if p.metadata.deletion_timestamp.is_some() {
+                // Shutting down (a drain, a spot reclaim): a pod with a session finishes it first,
+                // so it stays known until it is gone.
+                if leased.contains(&registered) {
+                    alive.insert(registered);
+                }
                 continue;
             } else if stale && self.store.retire_ready(&g.name, &registered).await? {
                 // An idle pod from an older template (an upgrade): replace it. Busy ones finish first.
@@ -159,6 +164,7 @@ impl Operator {
                 self.delete_pod(&pod_name).await;
             } else if !ready.contains(&registered)
                 && !leased.contains(&registered)
+                && !self.heartbeating(&registered).await
                 && age_secs(&p)
                     > if stale {
                         STALE_BOOT_SECS
@@ -195,6 +201,18 @@ impl Operator {
                 self.store.forget_pod(&g.name, &r).await?;
                 self.store.forget_pod_token(&r).await?;
             }
+        }
+        self.store.prune_queue(&g.name).await?;
+        if g.pod_tokens {
+            let listed: HashSet<String> = self
+                .pods
+                .list(&selector)
+                .await?
+                .items
+                .into_iter()
+                .filter_map(|p| p.metadata.name)
+                .collect();
+            self.store.sweep_pod_tokens(&g.name, &listed).await?;
         }
         let c = self.store.pool_counts(&g.name).await?;
         let obs = Observed {
@@ -284,6 +302,15 @@ impl Operator {
         }
         tracing::info!(pool = %g.name, retired, "removed idle pods");
         Ok(())
+    }
+
+    /// True if the pod or device has reported in within the last minute (it may be resetting or
+    /// finishing, which is neither ready nor leased).
+    async fn heartbeating(&self, registered: &str) -> bool {
+        match self.store.pod(registered).await {
+            Ok(Some(p)) => hearth_core::store::now_ms().saturating_sub(p.heartbeat_ms) < 60_000,
+            _ => false,
+        }
     }
 
     pub async fn delete_pod(&self, name: &str) {

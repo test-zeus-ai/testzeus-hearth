@@ -206,6 +206,17 @@ async fn start(node: &Arc<Node>, id: &str, body: &[u8]) -> Result<Response> {
     }
     value["value"]["sessionId"] = json!(id);
     session::mark_running(node, id).await?;
+    // WebDriver clients keep a session alive with commands; still, no session outlives the
+    // pool's maximum duration.
+    let (n, sid) = (node.clone(), id.to_string());
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(n.cfg.max_session_secs)).await;
+        if *n.phase.lock().await == session::Phase::Serving(sid.clone()) {
+            tracing::info!(session = %sid, "max duration reached; ending the session");
+            end_driver_session(&n).await;
+            session::finish(&n, Some("max duration reached".into())).await;
+        }
+    });
     tracing::info!(session = %id, headed, "webdriver session started");
     Ok((StatusCode::OK, axum::Json(value)).into_response())
 }

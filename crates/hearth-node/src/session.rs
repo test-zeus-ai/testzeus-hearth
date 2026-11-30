@@ -94,6 +94,23 @@ pub async fn idle_for(node: &Arc<Node>) -> u64 {
     }
 }
 
+/// Records the outcome, retrying while the gateway is briefly away (a restart, a rollout).
+async fn finish_with_retries(node: &Node, id: &str, error: Option<&str>) -> Result<()> {
+    let mut delay = std::time::Duration::from_secs(1);
+    for attempt in 1..=6 {
+        match node.farm.finish(id, error).await {
+            Ok(()) => return Ok(()),
+            Err(e) if attempt == 6 => return Err(e),
+            Err(e) => {
+                tracing::warn!(session = %id, attempt, error = %format!("{e:#}"), "finish failed; retrying")
+            }
+        }
+        tokio::time::sleep(delay).await;
+        delay *= 2;
+    }
+    Ok(())
+}
+
 /// `POST /stop`: the gateway asks to end the session (someone pressed Stop).
 pub async fn stop(State(node): State<Arc<Node>>, headers: HeaderMap) -> Response {
     if !node.authorized(&headers) {
@@ -137,7 +154,7 @@ pub async fn finish(node: &Arc<Node>, error: Option<String>) {
             tracing::error!(session = %id, error = %format!("{e:#}"), "artifact upload failed")
         }
     }
-    if let Err(e) = node.farm.finish(&id, error.as_deref()).await {
+    if let Err(e) = finish_with_retries(node, &id, error.as_deref()).await {
         tracing::error!(session = %id, error = %format!("{e:#}"), "cannot record the session outcome");
     }
     tracing::info!(session = %id, failed = error.is_some(), "session finished");

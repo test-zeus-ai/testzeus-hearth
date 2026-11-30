@@ -112,8 +112,13 @@ end
 for k, v in pairs(fields) do redis.call('HSET', key, k, v) end
 redis.call('HSET', key, 'name', id, 'pool', pool, 'heartbeatMs', now, 'kind', 'device')
 local cur = redis.call('HGET', key, 'state')
+-- Being retired by the operator: it must not be handed out again.
+if cur == 'retiring' then return '' end
 if cur == 'leased' then
-  if reported == 'ready' and session == '' then
+  -- Right after a claim the agent has not heard of the session yet; only later does
+  -- "ready with no session" mean the agent restarted and lost it.
+  local leased_at = tonumber(redis.call('HGET', key, 'leasedMs') or '0')
+  if reported == 'ready' and session == '' and tonumber(now) - leased_at > 30000 then
     -- The agent lost the session (it restarted): give the device back and say so.
     local lost = redis.call('HGET', key, 'session') or ''
     redis.call('SREM', leased, id)
@@ -371,6 +376,19 @@ impl Store {
         Ok(score.map(|s| s as u64))
     }
 
+    /// Drops queue entries whose waiter stopped polling, so they don't count as demand.
+    pub async fn prune_queue(&self, pool: &str) -> Result<()> {
+        let queue = self.keys().queue(pool);
+        let waiters: Vec<String> = self.c().zrange(&queue, 0, -1).await?;
+        for w in waiters {
+            let alive: bool = self.c().exists(self.keys().waiter(&w)).await?;
+            if !alive {
+                let _: () = self.c().zrem(&queue, &w).await?;
+            }
+        }
+        Ok(())
+    }
+
     /// One raw field of a session record.
     pub async fn session_field(&self, id: &str, field: &str) -> Result<Option<String>> {
         Ok(self.c().hget(self.keys().session(id), field).await?)
@@ -496,6 +514,28 @@ impl Store {
         }
         pipe.del(self.pod_token_of_key(pod));
         let _: () = pipe.query_async(&mut self.c()).await?;
+        Ok(())
+    }
+
+    /// Forgets the tokens of a pool's pods that no longer exist.
+    pub async fn sweep_pod_tokens(
+        &self,
+        pool: &str,
+        existing: &std::collections::HashSet<String>,
+    ) -> Result<()> {
+        let all: HashMap<String, String> = self.c().hgetall(self.pod_tokens_key()).await?;
+        for (hash, owner) in all {
+            if let Some((p, pod)) = owner.split_once('|')
+                && p == pool
+                && !existing.contains(pod)
+            {
+                let _: () = redis::pipe()
+                    .hdel(self.pod_tokens_key(), &hash)
+                    .del(self.pod_token_of_key(pod))
+                    .query_async(&mut self.c())
+                    .await?;
+            }
+        }
         Ok(())
     }
 

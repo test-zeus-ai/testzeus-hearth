@@ -137,6 +137,9 @@ pub struct TeamSpec {
     pub max_sessions: u32,
 }
 
+/// Queue timeouts are capped; the gateway fails requests left waiting much longer than this.
+pub const MAX_QUEUE_TIMEOUT_SECS: u64 = 900;
+
 fn default_warm() -> u32 {
     1
 }
@@ -185,7 +188,8 @@ impl BrowserPool {
             protocol,
             playwright_version,
             max_sessions: self.spec.max_sessions,
-            queue_timeout_secs: self.spec.queue_timeout_seconds,
+            // Waiting longer than this is treated as abandoned.
+            queue_timeout_secs: self.spec.queue_timeout_seconds.min(MAX_QUEUE_TIMEOUT_SECS),
         })
     }
 }
@@ -293,7 +297,7 @@ impl DevicePool {
             device_name: self.spec.device_name.clone(),
             os_version: self.spec.os_version.clone(),
             max_sessions: self.spec.max_sessions,
-            queue_timeout_secs: self.spec.queue_timeout_seconds,
+            queue_timeout_secs: self.spec.queue_timeout_seconds.min(MAX_QUEUE_TIMEOUT_SECS),
             idle_timeout_secs: self.spec.idle_timeout_seconds,
         }
     }

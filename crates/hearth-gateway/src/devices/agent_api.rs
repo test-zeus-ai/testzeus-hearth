@@ -65,17 +65,12 @@ pub async fn heartbeat(
             tracing::warn!(session = %lost, host = %host, "the device's agent lost the session");
             state
                 .store
-                .update_session(
+                .end_session(
                     &lost,
-                    &[
-                        ("state", SessionState::Failed.as_str().into()),
-                        ("error", "the device restarted during the session".into()),
-                    ],
+                    SessionState::Failed,
+                    Some("the device restarted during the session"),
                 )
                 .await?;
-            if let Some(s) = state.store.session(&lost).await? {
-                state.store.release_team_slot(&s.team).await?;
-            }
         }
     }
     Ok(Json(json!({"ok": true})).into_response())

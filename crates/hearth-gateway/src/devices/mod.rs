@@ -217,24 +217,41 @@ async fn open(
     )
     .await?;
     let id = got.session.id.clone();
-    let device = state
-        .store
-        .device(&got.pod.name)
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("claimed device has no record"))?;
+    // Visible to the idle reaper from now on, so nothing below can leave the device stranded.
+    state.store.touch_device_session(&id).await?;
+    let Some(device) = state.store.device(&got.pod.name).await? else {
+        state
+            .store
+            .end_session(&id, SessionState::Failed, Some("the device went away"))
+            .await?;
+        return Err(err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "device_gone",
+            "the device went away; try again",
+        ));
+    };
     tracing::info!(session = %id, device = %device.id, pool = %pool.name, waited_ms = got.waited.as_millis() as u64, "device allocated");
-    match start(state, &id, &device, caps, app).await {
-        Ok(resp) => {
-            state.metrics.started(&pool.name);
-            Ok(resp)
+    // Starting runs in its own task: if the client hangs up while the app installs, the start
+    // still completes or cleans up, instead of leaving the device leased forever.
+    let (st, caps, pool_name) = (state.clone(), caps.clone(), pool.name.clone());
+    let task = tokio::spawn(async move {
+        match start(&st, &id, &device, &caps, app).await {
+            Ok(resp) => {
+                st.metrics.started(&pool_name);
+                Ok(resp)
+            }
+            Err(e) => {
+                tracing::warn!(session = %id, error = %e.message, "device session did not start");
+                st.metrics.rejected(&pool_name, "device_error");
+                if st.store.take_device_session(&id).await.unwrap_or(false) {
+                    let _ = finish(&st, &id, &device, Some(&e.message)).await;
+                }
+                Err(e)
+            }
         }
-        Err(e) => {
-            tracing::warn!(session = %id, error = %e.message, "device session did not start");
-            state.metrics.rejected(&pool.name, "device_error");
-            let _ = finish(state, &id, &device, Some(&e.message)).await;
-            Err(e)
-        }
-    }
+    });
+    task.await
+        .map_err(|e| anyhow::anyhow!("device start task failed: {e}"))?
 }
 
 /// `hearth:app:<sha256>` → the app's record. Arbitrary URLs are refused: a device must never be
@@ -444,9 +461,27 @@ pub async fn end(state: &AppState, s: &SessionRecord, error: Option<&str>) -> Re
     if !state.store.take_device_session(&s.id).await? {
         return Ok(());
     }
-    let Some((device, upstream)) = upstream_of(state, s).await else {
+    let device = match s.pod.as_deref() {
+        Some(p) => state.store.device(p).await?,
+        None => None,
+    };
+    let Some(device) = device else {
+        // No device to give back; still end the session and free the slot.
+        state
+            .store
+            .end_session(
+                &s.id,
+                SessionState::Failed,
+                error.or(Some("the device went away")),
+            )
+            .await?;
         return Ok(());
     };
+    let upstream = state
+        .store
+        .session_field(&s.id, "upstream")
+        .await?
+        .unwrap_or_default();
     let _ = state
         .http
         .delete(format!("{}/session/{upstream}", appium_base(&device)))
@@ -471,17 +506,7 @@ async fn finish(
     } else {
         SessionState::Done
     };
-    let mut fields = vec![
-        ("state", st.as_str().to_string()),
-        ("endedMs", now_ms().to_string()),
-    ];
-    if let Some(e) = error {
-        fields.push(("error", e.to_string()));
-    }
-    state.store.update_session(id, &fields).await?;
-    if let Some(s) = state.store.session(id).await? {
-        state.store.release_team_slot(&s.team).await?;
-    }
+    state.store.end_session(id, st, error).await?;
     tracing::info!(session = %id, device = %d.id, state = st.as_str(), "device session finished");
     Ok(())
 }
@@ -538,7 +563,8 @@ pub async fn reaper(state: AppState) {
 
 /// Sessions left waiting by a gateway that died mid-queue: fail them and free their slot.
 async fn reap_abandoned(state: &AppState) -> Result<(), ApiError> {
-    const ABANDONED_MS: u64 = 30 * 60 * 1000;
+    // Longer than any pool's queue timeout (capped at 15 minutes) plus a margin.
+    const ABANDONED_MS: u64 = 20 * 60 * 1000;
     for id in state
         .store
         .waiting_since(now_ms().saturating_sub(ABANDONED_MS))
@@ -553,16 +579,12 @@ async fn reap_abandoned(state: &AppState) -> Result<(), ApiError> {
             state.store.leave_queue(&s.pool, &id).await?;
             state
                 .store
-                .update_session(
+                .end_session(
                     &id,
-                    &[
-                        ("state", "failed".into()),
-                        ("endedMs", now_ms().to_string()),
-                        ("error", "the request was abandoned while waiting".into()),
-                    ],
+                    SessionState::Failed,
+                    Some("the request was abandoned while waiting"),
                 )
                 .await?;
-            state.store.release_team_slot(&s.team).await?;
             tracing::warn!(session = %id, "failed an abandoned queued session");
         }
     }

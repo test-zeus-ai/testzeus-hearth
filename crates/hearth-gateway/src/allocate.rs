@@ -45,21 +45,13 @@ impl Drop for Pending {
             self.session.clone(),
             self.team.clone(),
         );
+        let _ = team;
         tokio::spawn(async move {
             let _ = store.leave_queue(&pool, &session).await;
-            if !store.unmark_waiting(&session).await.unwrap_or(false) {
-                return;
-            }
-            let _ = store.release_team_slot(&team).await;
+            let _ = store.unmark_waiting(&session).await;
+            // Atomic: frees the slot only if the session had not already ended elsewhere.
             let _ = store
-                .update_session(
-                    &session,
-                    &[
-                        ("state", SessionState::Failed.as_str().into()),
-                        ("endedMs", now_ms().to_string()),
-                        ("error", "never got a browser".into()),
-                    ],
-                )
+                .end_session(&session, SessionState::Failed, Some("never got a browser"))
                 .await;
         });
     }
@@ -145,12 +137,13 @@ pub async fn allocate(
         .pod(&pod_name)
         .await?
         .ok_or_else(|| anyhow::anyhow!("claimed pod {pod_name} has no record"))?;
-    guard.disarm();
     store.unmark_waiting(&id).await?;
     store.mark_pod_used(&pod_name).await?;
     store
         .update_session(&id, &[("pod", pod_name.clone())])
         .await?;
+    // From here the pod (its claim timeout) or the device code owns the session's outcome.
+    guard.disarm();
     session.pod = Some(pod_name);
     Ok(Allocated {
         session,

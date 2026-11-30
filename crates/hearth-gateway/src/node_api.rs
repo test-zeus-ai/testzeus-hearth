@@ -185,23 +185,16 @@ pub async fn finish(
     Path(id): Path<String>,
     Json(body): Json<Finish>,
 ) -> Result<Response, ApiError> {
-    let s = own_session(&state, &pod, &id).await?;
-    if !matches!(s.state.as_str(), "done" | "failed") {
-        let st = if body.error.is_some() {
-            SessionState::Failed
-        } else {
-            SessionState::Done
-        };
-        let mut fields = vec![
-            ("state", st.as_str().to_string()),
-            ("endedMs", now_ms().to_string()),
-        ];
-        if let Some(e) = body.error {
-            fields.push(("error", e.chars().take(500).collect()));
-        }
-        state.store.update_session(&id, &fields).await?;
-        state.store.release_team_slot(&s.team).await?;
-    }
+    own_session(&state, &pod, &id).await?;
+    let st = if body.error.is_some() {
+        SessionState::Failed
+    } else {
+        SessionState::Done
+    };
+    state
+        .store
+        .end_session(&id, st, body.error.as_deref())
+        .await?;
     state.store.finish_pod(&pod.pool, &pod.name).await?;
     Ok(StatusCode::NO_CONTENT.into_response())
 }

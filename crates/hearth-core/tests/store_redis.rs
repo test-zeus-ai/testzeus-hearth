@@ -156,10 +156,85 @@ async fn a_device_that_lost_its_session_is_given_back() {
         s.claim("pix", "w", "sess").await.unwrap(),
         Claim::Pod("mac-2-pix-1".into())
     );
-    // The agent restarts and reports the device ready with no session.
+    // Right after the claim the agent has not heard of the session: not lost.
+    let early = s
+        .record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"))
+        .await
+        .unwrap();
+    assert!(early.is_empty());
+    // Much later, ready with no session means the agent restarted and lost it.
+    let url = std::env::var("HEARTH_TEST_REDIS").unwrap();
+    let mut c = redis::Client::open(url)
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap();
+    let _: () = redis::cmd("HSET")
+        .arg(s.keys().pod("mac-2-pix-1"))
+        .arg("leasedMs")
+        .arg(1)
+        .query_async(&mut c)
+        .await
+        .unwrap();
     let lost = s
         .record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"))
         .await
         .unwrap();
     assert_eq!(lost, vec!["sess".to_string()]);
+}
+
+#[tokio::test]
+async fn a_session_ends_once_and_frees_its_slot_once() {
+    let Some(s) = store().await else { return };
+    s.set_team_limit("t2", 5).await.unwrap();
+    assert!(s.reserve_team_slot("t2").await.unwrap());
+    assert!(s.reserve_team_slot("t2").await.unwrap());
+    let rec = hearth_core::store::SessionRecord {
+        id: "e1".into(),
+        team: "t2".into(),
+        state: "running".into(),
+        ..Default::default()
+    };
+    s.save_session(&rec).await.unwrap();
+    use hearth_core::model::SessionState;
+    assert!(s.end_session("e1", SessionState::Done, None).await.unwrap());
+    assert!(
+        !s.end_session("e1", SessionState::Failed, Some("again"))
+            .await
+            .unwrap()
+    );
+    assert_eq!(s.team_active("t2").await.unwrap(), 1);
+    assert_eq!(s.session("e1").await.unwrap().unwrap().state, "done");
+}
+
+#[tokio::test]
+async fn a_pod_that_missed_heartbeats_comes_back_when_they_resume() {
+    let Some(s) = store().await else { return };
+    let mut stale = pod("slow");
+    stale.pool = "q".into();
+    s.register_pod(&stale).await.unwrap();
+    let url = std::env::var("HEARTH_TEST_REDIS").unwrap();
+    let mut c = redis::Client::open(url)
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap();
+    let _: () = redis::cmd("HSET")
+        .arg(s.keys().pod("slow"))
+        .arg("heartbeatMs")
+        .arg(1)
+        .query_async(&mut c)
+        .await
+        .unwrap();
+    s.enqueue("q", "w").await.unwrap();
+    assert_eq!(
+        s.claim("q", "w", "x").await.unwrap(),
+        Claim::Waiting { position: 0 }
+    );
+    assert_eq!(s.pod("slow").await.unwrap().unwrap().state, "stale");
+    assert!(s.heartbeat_pod("slow").await.unwrap());
+    assert_eq!(
+        s.claim("q", "w", "x").await.unwrap(),
+        Claim::Pod("slow".into())
+    );
 }

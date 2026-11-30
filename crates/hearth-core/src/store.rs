@@ -220,18 +220,34 @@ while true do
   local key = pprefix .. pod
   local hb = tonumber(redis.call('HGET', key, 'heartbeatMs') or '0')
   if redis.call('HGET', key, 'state') == 'ready' and now - hb <= stale then
-    redis.call('HSET', key, 'state', 'leased', 'session', session)
+    redis.call('HSET', key, 'state', 'leased', 'session', session, 'leasedMs', now)
     redis.call('SADD', leased, pod)
     redis.call('ZREM', queue, waiter)
     return {1, pod}
   end
+  -- Missed heartbeats: out of the ready set until a heartbeat brings it back.
+  if redis.call('HGET', key, 'state') == 'ready' then redis.call('HSET', key, 'state', 'stale') end
 end
+"#;
+
+// KEYS: session, team active counter. ARGV: state, ended ms, error ('' for none).
+// Ends a session once: only a queued/running/finishing session changes, and only then does its
+// team get the slot back. Every path that ends a session goes through here.
+const END_SESSION: &str = r#"
+local cur = redis.call('HGET', KEYS[1], 'state')
+if cur ~= 'queued' and cur ~= 'running' and cur ~= 'finishing' then return 0 end
+redis.call('HSET', KEYS[1], 'state', ARGV[1], 'endedMs', ARGV[2])
+if ARGV[3] ~= '' then redis.call('HSET', KEYS[1], 'error', ARGV[3]) end
+local n = tonumber(redis.call('GET', KEYS[2]) or '0')
+if n > 0 then redis.call('DECR', KEYS[2]) end
+return 1
 "#;
 
 // KEYS: ready, pod. Takes an idle pod out of service only if it is still idle.
 const RETIRE_READY: &str = r#"
 if redis.call('SREM', KEYS[1], ARGV[1]) == 1 then
   redis.call('HSET', KEYS[2], 'state', 'retiring')
+  redis.call('EXPIRE', KEYS[2], 600)
   return 1
 end
 return 0
@@ -327,23 +343,13 @@ impl Store {
     /// own, so it is marked failed and its team gets the slot back. Returns that session.
     pub async fn forget_pod(&self, pool: &str, pod: &str) -> Result<Option<String>> {
         let orphan = self.pod(pod).await?.and_then(|p| p.session);
-        if let Some(id) = &orphan
-            && let Some(s) = self.session(id).await?
-            && matches!(s.state.as_str(), "queued" | "running" | "finishing")
-        {
-            self.update_session(
+        if let Some(id) = &orphan {
+            self.end_session(
                 id,
-                &[
-                    ("state", "failed".to_string()),
-                    ("endedMs", now_ms().to_string()),
-                    (
-                        "error",
-                        "the browser or device went away during the session".to_string(),
-                    ),
-                ],
+                SessionState::Failed,
+                Some("the browser or device went away during the session"),
             )
             .await?;
-            self.release_team_slot(&s.team).await?;
         }
         let _: () = redis::pipe()
             .srem(self.keys.ready(pool), pod)
@@ -505,10 +511,16 @@ impl Store {
     pub async fn heartbeat_pod(&self, pod: &str) -> Result<bool> {
         let known: i64 = redis::Script::new(
             "if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end \
-             redis.call('HSET', KEYS[1], 'heartbeatMs', ARGV[1]) return 1",
+             redis.call('HSET', KEYS[1], 'heartbeatMs', ARGV[1]) \
+             if redis.call('HGET', KEYS[1], 'state') == 'stale' then \
+               redis.call('HSET', KEYS[1], 'state', 'ready') \
+               redis.call('SADD', ARGV[2] .. 'pool:' .. redis.call('HGET', KEYS[1], 'pool') .. ':ready', ARGV[3]) \
+             end return 1",
         )
         .key(self.keys.pod(pod))
         .arg(now_ms())
+        .arg(self.keys.prefix())
+        .arg(pod)
         .invoke_async(&mut self.c())
         .await?;
         Ok(known == 1)
@@ -572,6 +584,11 @@ impl Store {
             .hset_multiple(&key, &s.to_fields())
             .expire(&key, SESSION_RETENTION_SECS as i64)
             .zadd(self.keys.team_sessions(&s.team), &s.id, s.created_ms)
+            .zrembyscore(
+                self.keys.team_sessions(&s.team),
+                0,
+                now_ms().saturating_sub(SESSION_RETENTION_SECS * 1000),
+            )
             .query_async(&mut self.c())
             .await?;
         Ok(())
@@ -588,6 +605,37 @@ impl Store {
     pub async fn set_session_state(&self, id: &str, state: SessionState) -> Result<()> {
         self.update_session(id, &[("state", state.as_str().to_string())])
             .await
+    }
+
+    /// Ends a session and frees its team's slot, once. False if it had already ended.
+    pub async fn end_session(
+        &self,
+        id: &str,
+        state: SessionState,
+        error: Option<&str>,
+    ) -> Result<bool> {
+        let Some(team) = self.session_team(id).await? else {
+            return Ok(false);
+        };
+        let n: i64 = Script::new(END_SESSION)
+            .key(self.keys.session(id))
+            .key(self.keys.team_active(&team))
+            .arg(state.as_str())
+            .arg(now_ms())
+            .arg(
+                error
+                    .unwrap_or_default()
+                    .chars()
+                    .take(500)
+                    .collect::<String>(),
+            )
+            .invoke_async(&mut self.c())
+            .await?;
+        Ok(n == 1)
+    }
+
+    async fn session_team(&self, id: &str) -> Result<Option<String>> {
+        Ok(self.c().hget(self.keys.session(id), "team").await?)
     }
 
     pub async fn session(&self, id: &str) -> Result<Option<SessionRecord>> {
