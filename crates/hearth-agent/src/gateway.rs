@@ -1,0 +1,136 @@
+//! Calls from the agent to the gateway. The agent always dials out; the gateway never needs a
+//! route into the host except the advertised `agentUrl`.
+
+use std::path::Path;
+use std::time::Duration;
+
+use anyhow::{Context, Result, bail};
+use futures::StreamExt;
+use reqwest::{Body, Client, StatusCode};
+use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
+use tokio_util::io::ReaderStream;
+
+use crate::model::Heartbeat;
+
+#[derive(Clone)]
+pub struct Gateway {
+    base: String,
+    token: String,
+    http: Client,
+}
+
+impl Gateway {
+    pub fn new(base: &str, token: &str) -> Result<Self> {
+        let http = Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .build()
+            .context("building the HTTP client")?;
+        Ok(Self {
+            base: base.trim_end_matches('/').to_string(),
+            token: token.to_string(),
+            http,
+        })
+    }
+
+    pub async fn heartbeat(&self, hb: &Heartbeat) -> Result<()> {
+        let resp = self
+            .http
+            .post(format!("{}/internal/agent/heartbeat", self.base))
+            .bearer_auth(&self.token)
+            .timeout(Duration::from_secs(10))
+            .json(hb)
+            .send()
+            .await
+            .context("sending heartbeat")?;
+        check(resp.status(), "heartbeat")
+    }
+
+    /// Streams an uploaded app to `dest` and checks its SHA-256. The file only appears at
+    /// `dest` once it is complete and verified.
+    pub async fn download_app(&self, sha256: &str, dest: &Path) -> Result<()> {
+        let resp = self
+            .http
+            .get(format!("{}/internal/agent/apps/{sha256}", self.base))
+            .bearer_auth(&self.token)
+            .timeout(Duration::from_secs(900))
+            .send()
+            .await
+            .context("requesting the app")?;
+        check(resp.status(), "app download")?;
+        let part = dest.with_extension("part");
+        let mut file = tokio::fs::File::create(&part)
+            .await
+            .with_context(|| format!("creating {}", part.display()))?;
+        let mut hasher = Sha256::new();
+        let mut body = resp.bytes_stream();
+        while let Some(chunk) = body.next().await {
+            let chunk = chunk.context("reading the app download")?;
+            hasher.update(&chunk);
+            file.write_all(&chunk).await?;
+        }
+        file.flush().await?;
+        drop(file);
+        let got = hex::encode(hasher.finalize());
+        if got != sha256 {
+            let _ = tokio::fs::remove_file(&part).await;
+            bail!("app checksum mismatch: wanted {sha256}, got {got}");
+        }
+        tokio::fs::rename(&part, dest).await?;
+        Ok(())
+    }
+
+    /// Streams a file to the session's artifacts.
+    pub async fn upload_artifact(&self, session: &str, name: &str, file: &Path) -> Result<()> {
+        let f = tokio::fs::File::open(file)
+            .await
+            .with_context(|| format!("opening {}", file.display()))?;
+        let len = f.metadata().await?.len();
+        let resp = self
+            .http
+            .put(format!(
+                "{}/internal/agent/sessions/{session}/artifacts/{name}",
+                self.base
+            ))
+            .bearer_auth(&self.token)
+            .header(reqwest::header::CONTENT_LENGTH, len)
+            .header(reqwest::header::CONTENT_TYPE, content_type(name))
+            .timeout(Duration::from_secs(1800))
+            .body(Body::wrap_stream(ReaderStream::new(f)))
+            .send()
+            .await
+            .with_context(|| format!("uploading {name}"))?;
+        check(resp.status(), "artifact upload")
+    }
+}
+
+fn check(status: StatusCode, what: &str) -> Result<()> {
+    if status.is_success() {
+        Ok(())
+    } else {
+        bail!("{what}: gateway answered {status}")
+    }
+}
+
+fn content_type(name: &str) -> &'static str {
+    match name.rsplit_once('.').map(|(_, e)| e) {
+        Some("mp4") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("log" | "txt") => "text/plain; charset=utf-8",
+        Some("png") => "image/png",
+        _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn content_types() {
+        assert_eq!(super::content_type("video.mp4"), "video/mp4");
+        assert_eq!(
+            super::content_type("device.log"),
+            "text/plain; charset=utf-8"
+        );
+        assert_eq!(super::content_type("x"), "application/octet-stream");
+    }
+}
