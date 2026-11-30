@@ -10,6 +10,7 @@ spec:
 {{- $secretName := printf "%s-key-%s" (include "hearth.name" $) .name }}
 {{- $existing := lookup "v1" "Secret" $.Release.Namespace $secretName }}
 {{- $key := .key }}
+{{- if and $key (lt (len $key) 32) }}{{ fail (printf "teams[%s].key must be at least 32 characters; leave it empty to generate one" .name) }}{{ end }}
 {{- if and (not $key) $existing }}{{ $key = index $existing.data "key" | b64dec }}{{ end }}
 {{- if not $key }}{{ $key = printf "hth_%s" (randAlphaNum 64 | lower) }}{{ end }}
 apiVersion: v1

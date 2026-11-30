@@ -149,10 +149,24 @@ pub async fn artifact(
             (header::CONTENT_TYPE, content_type(&name).to_string()),
             (header::CONTENT_LENGTH, size.to_string()),
             (header::CACHE_CONTROL, "private, max-age=3600".to_string()),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+            (header::CONTENT_DISPOSITION, disposition(&name)),
         ],
         Body::from_stream(stream),
     )
         .into_response())
+}
+
+/// Videos and images play inline; everything else downloads.
+fn disposition(name: &str) -> String {
+    let inline = matches!(
+        name.rsplit('.').next().unwrap_or_default(),
+        "mp4" | "webm" | "png" | "jpg"
+    );
+    format!(
+        "{}; filename=\"{name}\"",
+        if inline { "inline" } else { "attachment" }
+    )
 }
 
 fn content_type(name: &str) -> &'static str {

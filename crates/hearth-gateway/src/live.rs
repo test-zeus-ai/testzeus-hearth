@@ -15,6 +15,15 @@ use crate::devices;
 use crate::error::ApiError;
 use crate::playwright::NODE_TOKEN_HEADER;
 
+fn unreachable(e: reqwest::Error) -> ApiError {
+    tracing::warn!(error = %e, "browser pod unreachable");
+    ApiError::new(
+        StatusCode::BAD_GATEWAY,
+        "pod_unreachable",
+        "the browser pod did not answer",
+    )
+}
+
 async fn running(state: &AppState, team: &Team, id: &str) -> Result<SessionRecord, ApiError> {
     match state.store.session(id).await? {
         Some(s) if s.team == team.0 => match s.state.as_str() {
@@ -70,7 +79,7 @@ pub async fn live(
             .header(NODE_TOKEN_HEADER, &pod.token)
             .send()
             .await
-            .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, "pod_unreachable", e.to_string()))?
+            .map_err(unreachable)?
     };
     if !upstream.status().is_success() {
         return Err(ApiError::new(
@@ -120,7 +129,14 @@ pub async fn control(
     forward.insert(NODE_TOKEN_HEADER, header_value(&pod.token)?);
     let spliced = splice_websocket(upgrade, &headers, &pod.addr, "/control", forward)
         .await
-        .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, "pod_unreachable", e.to_string()))?;
+        .map_err(|e| {
+            tracing::warn!(error = %format!("{e:#}"), "browser pod unreachable");
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "pod_unreachable",
+                "the browser pod did not answer",
+            )
+        })?;
     Ok(spliced.response.map(Body::new))
 }
 
@@ -142,7 +158,7 @@ pub async fn stop(
         .header(NODE_TOKEN_HEADER, &pod.token)
         .send()
         .await
-        .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, "pod_unreachable", e.to_string()))?;
+        .map_err(unreachable)?;
     match resp.status().as_u16() {
         202 => Ok(StatusCode::ACCEPTED.into_response()),
         409 => Err(ApiError::new(

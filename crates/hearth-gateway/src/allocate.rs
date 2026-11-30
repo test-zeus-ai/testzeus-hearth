@@ -147,6 +147,7 @@ pub async fn allocate(
         .ok_or_else(|| anyhow::anyhow!("claimed pod {pod_name} has no record"))?;
     guard.disarm();
     store.unmark_waiting(&id).await?;
+    store.mark_pod_used(&pod_name).await?;
     store
         .update_session(&id, &[("pod", pod_name.clone())])
         .await?;

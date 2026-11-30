@@ -14,9 +14,15 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{ .root.Values.image.registry }}/{{ .name }}:{{ include "hearth.tag" .root }}
 {{- end -}}
 
+{{/* Bundled Redis password: generated once, then reused from the existing Secret. */}}
+{{- define "hearth.redisPassword" -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace (printf "%s-redis" (include "hearth.name" .)) -}}
+{{- if $existing -}}{{ index $existing.data "password" | b64dec }}{{- else -}}{{ randAlphaNum 40 }}{{- end -}}
+{{- end -}}
+
 {{- define "hearth.redisUrl" -}}
 {{- if .Values.redis.enabled -}}
-redis://{{ include "hearth.name" . }}-redis:6379
+redis://:{{ .redisPassword }}@{{ include "hearth.name" . }}-redis:6379
 {{- else -}}
 {{ required "redis.url is required when redis.enabled is false" .Values.redis.url }}
 {{- end -}}

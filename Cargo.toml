@@ -40,6 +40,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] 
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 tokio-util = { version = "0.7", features = ["io"] }
 base64 = "0.22"
+url = "2"
 ureq = { version = "3", features = ["json"] }
 tower = "0.5"
 tower-http = { version = "0.6", features = ["fs", "set-header"] }

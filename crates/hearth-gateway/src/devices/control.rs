@@ -155,6 +155,7 @@ fn webdriver_key(key: &str) -> Option<String> {
 struct Ctx {
     state: AppState,
     base: String,
+    token: String,
     platform: String,
 }
 
@@ -164,6 +165,8 @@ impl Ctx {
             .state
             .http
             .get(format!("{}/window/rect", self.base))
+            .bearer_auth(&self.token)
+            .timeout(std::time::Duration::from_secs(30))
             .send()
             .await;
         let v: Value = match r {
@@ -202,10 +205,8 @@ pub async fn control(
             )
         })?;
     let ctx = Ctx {
-        base: format!(
-            "{}/session/{upstream}",
-            device.appium_url.trim_end_matches('/')
-        ),
+        base: format!("{}/session/{upstream}", super::appium_base(&device)),
+        token: device.agent_token.clone(),
         platform: device.platform.clone(),
         state,
     };
@@ -227,6 +228,9 @@ async fn run(ctx: Ctx, id: String, mut socket: WebSocket) {
     }
     while let Some(Ok(msg)) = socket.recv().await {
         let Message::Text(text) = msg else { continue };
+        if text.len() > 16 * 1024 {
+            continue;
+        }
         let Ok(input) = serde_json::from_str::<DeviceInput>(&text) else {
             continue;
         };
@@ -238,6 +242,8 @@ async fn run(ctx: Ctx, id: String, mut socket: WebSocket) {
             .state
             .http
             .post(format!("{}/{path}", ctx.base))
+            .bearer_auth(&ctx.token)
+            .timeout(std::time::Duration::from_secs(60))
             .json(&body)
             .send()
             .await;

@@ -71,12 +71,28 @@ pub fn prepare_capabilities(
         *opts = json!({});
     }
     let opts = opts.as_object_mut().expect("just made an object");
-    opts.entry("binary").or_insert_with(|| json!(binary));
+    // The farm's browser, always: a client-chosen binary would run any program in the pod.
+    opts.insert("binary".into(), json!(binary));
+    opts.retain(|k, _| {
+        matches!(
+            k.as_str(),
+            "binary"
+                | "args"
+                | "prefs"
+                | "excludeSwitches"
+                | "mobileEmulation"
+                | "perfLoggingPrefs"
+                | "windowTypes"
+                | "log"
+                | "profile"
+        )
+    });
     let mut args: Vec<Value> = opts
         .get("args")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    args.retain(|a| a.as_str().is_some_and(crate::launch::safe_arg));
     let headless = args
         .iter()
         .filter_map(Value::as_str)
@@ -326,7 +342,29 @@ mod tests {
     }
 
     #[test]
-    fn headless_is_respected_and_client_binary_kept() {
+    fn launcher_flags_are_dropped() {
+        let (c, _) = prepare_capabilities(
+            caps(
+                json!({"goog:chromeOptions": {"args": ["--renderer-cmd-prefix=/bin/sh"], "extensions": ["x"], "binary": "/bin/sh"}}),
+            ),
+            Engine::Chromium,
+            1,
+            1,
+        );
+        let o = &c["goog:chromeOptions"];
+        assert_eq!(o["binary"], "/usr/bin/chromium");
+        assert!(o.get("extensions").is_none());
+        assert!(
+            !o["args"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|a| a.as_str().unwrap().contains("cmd-prefix"))
+        );
+    }
+
+    #[test]
+    fn headless_is_respected_and_client_binary_replaced() {
         let (c, headed) = prepare_capabilities(
             caps(
                 json!({"browserName": "firefox", "moz:firefoxOptions": {"args": ["-headless"], "binary": "/opt/ff"}}),
@@ -336,7 +374,7 @@ mod tests {
             20,
         );
         assert!(!headed);
-        assert_eq!(c["moz:firefoxOptions"]["binary"], "/opt/ff");
+        assert_eq!(c["moz:firefoxOptions"]["binary"], "/usr/bin/firefox-esr");
         assert_eq!(c["browserName"], "firefox");
     }
 }

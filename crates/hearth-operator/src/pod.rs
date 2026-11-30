@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use k8s_openapi::api::core::v1::{
-    Capabilities, Container, ContainerPort, EmptyDirVolumeSource, EnvFromSource, EnvVar,
-    EnvVarSource, HTTPGetAction, ObjectFieldSelector, Pod, PodSpec, Probe, ResourceRequirements,
-    SecretEnvSource, SecurityContext, Volume, VolumeMount,
+    Capabilities, Container, ContainerPort, EmptyDirVolumeSource, EnvVar, EnvVarSource,
+    HTTPGetAction, ObjectFieldSelector, Pod, PodSpec, Probe, ResourceRequirements, SeccompProfile,
+    SecurityContext, Volume, VolumeMount,
 };
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
@@ -118,19 +118,16 @@ pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
                     ProtocolName::Webdriver => "webdriver",
                 },
             ),
-            env("HEARTH_REDIS_PREFIX", defaults.redis_prefix.clone()),
+            env("HEARTH_GATEWAY_URL", defaults.gateway_url.clone()),
+            // The root filesystem is read-only; everything writable lives in /tmp.
+            env("HOME", "/tmp"),
+            env("XDG_CACHE_HOME", "/tmp/.cache"),
+            env("XDG_CONFIG_HOME", "/tmp/.config"),
             env(
                 "HEARTH_MAX_SESSION_SECS",
                 spec.max_session_seconds.to_string(),
             ),
         ]),
-        env_from: Some(vec![EnvFromSource {
-            secret_ref: Some(SecretEnvSource {
-                name: defaults.env_secret.clone(),
-                optional: Some(false),
-            }),
-            ..Default::default()
-        }]),
         resources: Some(ResourceRequirements {
             requests: Some(quantities.clone()),
             limits: Some(BTreeMap::from([(
@@ -150,6 +147,12 @@ pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
         }),
         security_context: Some(SecurityContext {
             allow_privilege_escalation: Some(false),
+            run_as_non_root: Some(true),
+            read_only_root_filesystem: Some(true),
+            seccomp_profile: Some(SeccompProfile {
+                type_: "RuntimeDefault".into(),
+                ..Default::default()
+            }),
             capabilities: Some(Capabilities {
                 drop: Some(vec!["ALL".into()]),
                 ..Default::default()

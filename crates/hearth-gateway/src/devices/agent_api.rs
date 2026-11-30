@@ -12,10 +12,7 @@ use hearth_core::auth::hash_key;
 use hearth_core::devices::Heartbeat;
 use hearth_core::model::SessionState;
 use object_store::ObjectStoreExt;
-use object_store::buffered::BufWriter;
-use object_store::path::Path as ObjectPath;
 use serde_json::json;
-use tokio::io::AsyncWriteExt;
 
 use crate::AppState;
 use crate::apps::app_path;
@@ -62,24 +59,7 @@ pub async fn heartbeat(
     Agent(host): Agent,
     Json(hb): Json<Heartbeat>,
 ) -> Result<Response, ApiError> {
-    if hb.host != host {
-        return Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            "wrong_host",
-            format!("this token speaks for host {host:?}"),
-        ));
-    }
-    let prefix = format!("{host}-");
-    if let Some(bad) = hb.devices.iter().find(|d| !d.id.starts_with(&prefix)) {
-        return Err(ApiError::new(
-            StatusCode::FORBIDDEN,
-            "wrong_device",
-            format!(
-                "device ids from {host} must start with {prefix:?}; got {:?}",
-                bad.id
-            ),
-        ));
-    }
+    check_heartbeat(&state, &host, &hb).await?;
     for lost in state.store.record_heartbeat(&hb).await? {
         if state.store.take_device_session(&lost).await? {
             tracing::warn!(session = %lost, host = %host, "the device's agent lost the session");
@@ -99,6 +79,86 @@ pub async fn heartbeat(
         }
     }
     Ok(Json(json!({"ok": true})).into_response())
+}
+
+/// What an agent may report: its own host (or, for the shared in-cluster token, hosts under it),
+/// device ids under that host, only pools defined as `DevicePool`s, and an agent URL the gateway
+/// may call.
+async fn check_heartbeat(
+    state: &AppState,
+    token_host: &str,
+    hb: &Heartbeat,
+) -> Result<(), ApiError> {
+    let forbidden =
+        |code: &'static str, msg: String| ApiError::new(StatusCode::FORBIDDEN, code, msg);
+    if hb.host != token_host && !hb.host.starts_with(&format!("{token_host}-")) {
+        return Err(forbidden(
+            "wrong_host",
+            format!("this token speaks for host {token_host:?}"),
+        ));
+    }
+    let prefix = format!("{}-", hb.host);
+    if let Some(bad) = hb.devices.iter().find(|d| !d.id.starts_with(&prefix)) {
+        return Err(forbidden(
+            "wrong_device",
+            format!(
+                "device ids from {} must start with {prefix:?}; got {:?}",
+                hb.host, bad.id
+            ),
+        ));
+    }
+    let configured = state.store.configured_device_pools().await?;
+    let browser = state.store.pools().await?;
+    for d in &hb.devices {
+        let known = configured
+            .iter()
+            .any(|p| p.name == d.pool && p.platform.eq_ignore_ascii_case(&d.platform));
+        if !known || browser.iter().any(|p| p.name == d.pool) {
+            return Err(forbidden(
+                "unknown_pool",
+                format!(
+                    "device pool {:?} ({}) is not a DevicePool on this farm; create it first",
+                    d.pool, d.platform
+                ),
+            ));
+        }
+    }
+    if !callable_url(&hb.agent_url) {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "bad_agent_url",
+            "agentUrl must be an http(s) URL the gateway can reach (not loopback or link-local)",
+        ));
+    }
+    Ok(())
+}
+
+/// An agent URL the gateway may call: http(s), with a host that is not loopback, link-local or a
+/// cloud metadata name.
+pub fn callable_url(raw: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(raw) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") || url.username() != "" || url.password().is_some()
+    {
+        return false;
+    }
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => {
+            !(ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast())
+        }
+        Some(url::Host::Ipv6(ip)) => {
+            !(ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xffc0) == 0xfe80)
+        }
+        Some(url::Host::Domain(d)) => {
+            let d = d.to_ascii_lowercase();
+            !(d == "localhost"
+                || d.ends_with(".localhost")
+                || d == "metadata.google.internal"
+                || d == "metadata")
+        }
+        None => false,
+    }
 }
 
 /// `GET /internal/agent/apps/{sha256}`.
@@ -130,14 +190,7 @@ pub async fn download_app(
         .into_response())
 }
 
-fn safe_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 128
-        && !name.starts_with('.')
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-}
+use crate::apps::safe_artifact_name as safe_name;
 
 /// `PUT /internal/agent/sessions/{session}/artifacts/{name}`.
 pub async fn upload_artifact(
@@ -165,37 +218,25 @@ pub async fn upload_artifact(
     if device.is_none_or(|d| d.host != host) {
         return Err(ApiError::not_found("session"));
     }
-    let objects = state.objects.as_ref().ok_or_else(|| {
-        ApiError::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "no_storage",
-            "the farm has no artifact storage",
-        )
-    })?;
-    let prefix = crate::apps::session_prefix(&s);
-    let mut writer = BufWriter::new(
-        objects.clone(),
-        ObjectPath::from(format!("{prefix}/{name}")),
-    );
-    let mut stream = req.into_body().into_data_stream();
-    while let Some(chunk) = stream.try_next().await.map_err(|e| anyhow::anyhow!(e))? {
-        writer
-            .write_all(&chunk)
-            .await
-            .map_err(|e| anyhow::anyhow!(e))?;
-    }
-    writer.shutdown().await.map_err(|e| anyhow::anyhow!(e))?;
-    state
-        .store
-        .add_session_artifact(&session, &prefix, &name)
-        .await?;
-    tracing::info!(session = %session, artifact = %name, "artifact stored");
+    crate::apps::store_artifact(&state, &s, &name, req.into_body()).await?;
     Ok(StatusCode::CREATED.into_response())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::safe_name;
+    use super::{callable_url, safe_name};
+
+    #[test]
+    fn agent_urls_must_be_reachable_and_not_metadata() {
+        assert!(callable_url("http://10.0.0.5:4800"));
+        assert!(callable_url("http://host.docker.internal:4800"));
+        assert!(!callable_url("http://127.0.0.1:4800"));
+        assert!(!callable_url("http://169.254.169.254/"));
+        assert!(!callable_url("http://metadata.google.internal/"));
+        assert!(!callable_url("file:///etc/passwd"));
+        assert!(!callable_url("http://user:pw@10.0.0.5/"));
+        assert!(!callable_url("http://[::1]:80/"));
+    }
 
     #[test]
     fn artifact_names_cannot_escape() {

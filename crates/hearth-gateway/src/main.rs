@@ -9,6 +9,7 @@ mod devices;
 mod error;
 mod live;
 mod metrics;
+mod node_api;
 mod playwright;
 mod webdriver;
 
@@ -114,6 +115,16 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
             "/sessions/{session}/artifacts/{name}",
             put(devices::agent_api::upload_artifact).layer(DefaultBodyLimit::disable()),
         );
+    let node = Router::new()
+        .route("/register", post(node_api::register))
+        .route("/heartbeat", post(node_api::heartbeat))
+        .route("/retire", post(node_api::retire))
+        .route("/sessions/{id}/running", post(node_api::running))
+        .route("/sessions/{id}/finish", post(node_api::finish))
+        .route(
+            "/sessions/{id}/artifacts/{name}",
+            put(node_api::artifact).layer(DefaultBodyLimit::disable()),
+        );
     let mut app = Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(ready))
@@ -122,6 +133,7 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .route("/cdp/{engine}", get(playwright::connect_cdp))
         .nest("/api", api)
         .nest("/internal/agent", agent)
+        .nest("/internal/node", node)
         .nest("/wd/hub", wd_routes())
         .merge(wd_routes());
     if ui_dir.join("index.html").exists() {
@@ -131,6 +143,26 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
             .layer(SetResponseHeaderLayer::if_not_present(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-cache"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static(
+                    "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; \
+                     connect-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; \
+                     base-uri 'self'; form-action 'self'",
+                ),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::X_FRAME_OPTIONS,
+                HeaderValue::from_static("DENY"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(
+                header::REFERRER_POLICY,
+                HeaderValue::from_static("no-referrer"),
             ))
             .service(ServeDir::new(ui_dir).fallback(index));
         app = app.fallback_service(ui);

@@ -6,8 +6,8 @@
 //! artifacts when the session ends, and exits. The operator replaces the pod with a fresh one, so
 //! nothing carries over between sessions.
 
-mod artifacts;
 mod display;
+mod farm;
 mod launch;
 mod live;
 mod playwright;
@@ -26,9 +26,8 @@ use axum::routing::{any, get, post};
 use clap::Parser;
 use hearth_core::auth::{constant_time_eq, random_token};
 use hearth_core::model::{Engine, Protocol};
-use hearth_core::store::{PodInfo, Store, now_ms};
+use hearth_core::store::now_ms;
 use hearth_core::telemetry;
-use object_store::ObjectStore;
 use tokio::process::Child;
 use tokio::sync::{Mutex, Notify};
 
@@ -48,10 +47,12 @@ pub struct Cli {
     engine: Engine,
     #[arg(long, env = "HEARTH_PROTOCOL", default_value = "playwright", value_parser = parse_protocol)]
     protocol: Protocol,
-    #[arg(long, env = "HEARTH_REDIS_URL")]
-    redis_url: String,
-    #[arg(long, env = "HEARTH_REDIS_PREFIX", default_value = "hearth")]
-    redis_prefix: String,
+    /// The gateway; the pod reports to it and to nothing else.
+    #[arg(long, env = "HEARTH_GATEWAY_URL")]
+    gateway_url: String,
+    /// This pod's own token, from the operator.
+    #[arg(long, env = "HEARTH_POD_TOKEN", hide_env_values = true)]
+    pod_token: String,
     #[arg(long, env = "HEARTH_NODE_PORT", default_value_t = 3000)]
     port: u16,
     /// Local port of the browser server (Playwright's server or the WebDriver).
@@ -70,8 +71,6 @@ pub struct Cli {
     work_dir: PathBuf,
     #[command(flatten)]
     display: display::DisplayConfig,
-    #[command(flatten)]
-    storage: hearth_core::storage::StorageConfig,
 }
 
 fn parse_protocol(s: &str) -> Result<Protocol, String> {
@@ -86,8 +85,7 @@ fn parse_protocol(s: &str) -> Result<Protocol, String> {
 
 pub struct Node {
     pub cfg: Cli,
-    pub store: Store,
-    pub objects: Option<Arc<dyn ObjectStore>>,
+    pub farm: farm::Farm,
     pub token: String,
     pub phase: Mutex<session::Phase>,
     pub active: Mutex<Option<session::Active>>,
@@ -113,8 +111,10 @@ async fn main() -> Result<()> {
     telemetry::init("hearth-node");
     let cfg = Cli::parse();
     tokio::fs::create_dir_all(&cfg.work_dir).await?;
-    let store = Store::connect(&cfg.redis_url, &cfg.redis_prefix).await?;
-    let objects = hearth_core::storage::open(&cfg.storage)?;
+    let farm = farm::Farm::new(&cfg.gateway_url, &cfg.pod_token)?;
+    // Nothing the browsers start may inherit the pod's token.
+    // SAFETY: called before any other thread reads the environment.
+    unsafe { std::env::remove_var("HEARTH_POD_TOKEN") };
 
     let _xvfb = display::start_xvfb(&cfg.display).await?;
     let _backend: Child = match cfg.protocol {
@@ -125,8 +125,7 @@ async fn main() -> Result<()> {
     let node = Arc::new(Node {
         token: random_token(24),
         cfg,
-        store,
-        objects,
+        farm,
         phase: Mutex::new(session::Phase::Idle),
         active: Mutex::new(None),
         exit: Notify::new(),
@@ -157,17 +156,8 @@ async fn main() -> Result<()> {
 }
 
 async fn register(node: &Node) -> Result<()> {
-    node.store
-        .register_pod(&PodInfo {
-            name: node.cfg.pod_name.clone(),
-            pool: node.cfg.pool.clone(),
-            addr: format!("{}:{}", node.cfg.pod_ip, node.cfg.port),
-            token: node.token.clone(),
-            state: "ready".into(),
-            session: None,
-            heartbeat_ms: now_ms(),
-        })
-        .await
+    let addr = format!("{}:{}", node.cfg.pod_ip, node.cfg.port);
+    node.farm.register(&addr, &node.token).await
 }
 
 /// Keeps the pod's registration fresh, gives up a claim nobody used, and ends idle WebDriver
@@ -176,15 +166,15 @@ async fn heartbeat(node: Arc<Node>) {
     let mut claimed_at: Option<u64> = None;
     loop {
         tokio::time::sleep(Duration::from_secs(2)).await;
-        let known = match node.store.heartbeat_pod(&node.cfg.pod_name).await {
-            Ok(k) => k,
+        let beat = match node.farm.heartbeat().await {
+            Ok(b) => b,
             Err(e) => {
                 tracing::warn!(error = %e, "heartbeat failed");
                 continue;
             }
         };
         let phase = node.phase.lock().await.clone();
-        if !known && phase == session::Phase::Idle {
+        if !beat.known && phase == session::Phase::Idle {
             // Redis lost its state (a restart): offer this pod again.
             tracing::warn!("the farm forgot this pod; registering again");
             if let Err(e) = register(&node).await {
@@ -207,15 +197,12 @@ async fn heartbeat(node: Arc<Node>) {
             session::Phase::Finished => continue,
             session::Phase::Idle => {}
         }
-        let Ok(Some(pod)) = node.store.pod(&node.cfg.pod_name).await else {
-            continue;
-        };
-        if pod.state != "leased" {
+        if beat.state.as_deref() != Some("leased") {
             continue;
         }
         let since = *claimed_at.get_or_insert_with(now_ms);
         if now_ms() - since > node.cfg.claim_timeout_secs * 1000 {
-            let id = pod.session.unwrap_or_default();
+            let id = beat.session.unwrap_or_default();
             tracing::warn!(session = %id, "claimed but no session started; giving up");
             if session::begin(&node, &id, false).await.is_ok() {
                 session::finish(&node, Some("the client never connected".into())).await;
@@ -235,14 +222,7 @@ async fn on_sigterm(node: Arc<Node>) {
     let phase = node.phase.lock().await.clone();
     match phase {
         session::Phase::Idle => {
-            let _ = node
-                .store
-                .retire_ready(&node.cfg.pool, &node.cfg.pod_name)
-                .await;
-            let _ = node
-                .store
-                .finish_pod(&node.cfg.pool, &node.cfg.pod_name)
-                .await;
+            let _ = node.farm.retire().await;
             tracing::info!("stopped while idle");
             node.exit.notify_one();
         }

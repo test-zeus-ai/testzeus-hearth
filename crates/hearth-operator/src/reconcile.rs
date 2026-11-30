@@ -21,6 +21,8 @@ pub struct Group<'a> {
     pub limits: Limits,
     /// What a pod registers as in Redis (browser pods: their name; emulators: a device id).
     pub registered_as: &'a dyn Fn(&str) -> String,
+    /// Browser pods get their own token for the gateway; emulator pods use the agent token.
+    pub pod_tokens: bool,
 }
 
 impl Operator {
@@ -72,6 +74,7 @@ impl Operator {
                 scale_down_delay_ms: s.scale_down_delay_seconds * 1000,
             },
             registered_as: &same,
+            pod_tokens: true,
         };
         let obs = self.reconcile_group(&group).await?;
         let status = status_of(obs);
@@ -97,6 +100,7 @@ impl Operator {
                         scale_down_delay_ms: cluster.scale_down_delay_seconds * 1000,
                     },
                     registered_as: &device_id,
+                    pod_tokens: false,
                 };
                 self.reconcile_group(&group).await?
             }
@@ -162,6 +166,7 @@ impl Operator {
         for r in registered {
             if !alive.contains(&r) {
                 self.store.forget_pod(&g.name, &r).await?;
+                self.store.forget_pod_token(&r).await?;
             }
         }
         let c = self.store.pool_counts(&g.name).await?;
@@ -183,13 +188,8 @@ impl Operator {
         };
         match action {
             Action::Create(n) => {
-                let mut pod = g.template.clone();
-                pod.metadata
-                    .labels
-                    .get_or_insert_with(Default::default)
-                    .insert(TEMPLATE_LABEL.into(), hash.clone());
                 for _ in 0..n {
-                    self.pods.create(&PostParams::default(), &pod).await?;
+                    self.create_pod(g, &hash).await?;
                 }
                 tracing::info!(pool = %g.name, created = n, "added pods");
             }
@@ -197,6 +197,31 @@ impl Operator {
             Action::Hold => {}
         }
         Ok(obs)
+    }
+
+    /// Creates one pod from the group's template, with its own name and (browser pods) token.
+    async fn create_pod(&self, g: &Group<'_>, hash: &str) -> Result<()> {
+        let mut pod = g.template.clone();
+        let name = format!("{}-{}", g.name, hearth_core::auth::random_token(4));
+        pod.metadata.generate_name = None;
+        pod.metadata.name = Some(name.clone());
+        pod.metadata
+            .labels
+            .get_or_insert_with(Default::default)
+            .insert(TEMPLATE_LABEL.into(), hash.to_string());
+        if g.pod_tokens {
+            let token = hearth_core::auth::random_token(32);
+            self.store
+                .set_pod_token(&hearth_core::auth::hash_key(&token), &g.name, &name)
+                .await?;
+            if let Some(c) = pod.spec.as_mut().and_then(|s| s.containers.first_mut()) {
+                c.env
+                    .get_or_insert_with(Vec::new)
+                    .push(crate::pod::env("HEARTH_POD_TOKEN", token));
+            }
+        }
+        self.pods.create(&PostParams::default(), &pod).await?;
+        Ok(())
     }
 
     /// Removes idle pods. Each is first taken out of the ready set atomically, so a pod a client
@@ -230,6 +255,7 @@ impl Operator {
     }
 
     pub async fn delete_pod(&self, name: &str) {
+        let _ = self.store.forget_pod_token(name).await;
         if let Err(e) = self.pods.delete(name, &DeleteParams::default()).await {
             tracing::debug!(pod = name, error = %e, "pod delete failed");
         }

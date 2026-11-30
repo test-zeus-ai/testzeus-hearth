@@ -80,14 +80,17 @@ pub async fn mjpeg(
     if !node.authorized(&headers) {
         return forbidden();
     }
-    if q.frame == Some(1) {
-        return snapshot(&node).await;
-    }
     if VIEWERS.fetch_add(1, Ordering::Relaxed) >= MAX_VIEWERS {
         VIEWERS.fetch_sub(1, Ordering::Relaxed);
         return (StatusCode::TOO_MANY_REQUESTS, "too many viewers").into_response();
     }
     let slot = ViewerSlot;
+    if q.frame == Some(1) {
+        // Snapshots count as viewers too, so a flood cannot start unbounded encoders.
+        let resp = snapshot(&node).await;
+        drop(slot);
+        return resp;
+    }
     let d = &node.cfg.display;
     let child = Command::new("ffmpeg")
         .args([
@@ -199,6 +202,9 @@ async fn run_control(node: Arc<Node>, mut socket: WebSocket) {
     }
     while let Some(Ok(msg)) = socket.recv().await {
         let Message::Text(text) = msg else { continue };
+        if text.len() > 16 * 1024 {
+            continue;
+        }
         let Ok(input) = serde_json::from_str::<Input>(&text) else {
             continue;
         };

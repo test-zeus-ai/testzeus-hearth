@@ -8,12 +8,11 @@ use anyhow::{Result, bail};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::SessionState;
 use hearth_core::store::now_ms;
 use tokio::process::Child;
 use tokio::task::AbortHandle;
 
-use crate::{Node, artifacts, display, forbidden};
+use crate::{Node, display, forbidden};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Phase {
@@ -39,8 +38,8 @@ pub struct Active {
 /// Claims the pod for session `id`. `check_claim` makes sure the gateway leased it for this id.
 pub async fn begin(node: &Arc<Node>, id: &str, check_claim: bool) -> Result<PathBuf> {
     if check_claim {
-        let claimed = node.store.pod(&node.cfg.pod_name).await?;
-        if claimed.and_then(|p| p.session).as_deref() != Some(id) {
+        let claimed = node.farm.heartbeat().await?;
+        if claimed.session.as_deref() != Some(id) {
             bail!("this pod was not claimed for session {id}");
         }
     }
@@ -78,15 +77,7 @@ pub async fn record(node: &Arc<Node>, headed: bool) -> Result<()> {
 }
 
 pub async fn mark_running(node: &Arc<Node>, id: &str) -> Result<()> {
-    node.store
-        .update_session(
-            id,
-            &[
-                ("state", SessionState::Running.as_str().into()),
-                ("startedMs", now_ms().to_string()),
-            ],
-        )
-        .await
+    node.farm.running(id).await
 }
 
 pub async fn touch(node: &Arc<Node>) {
@@ -131,10 +122,6 @@ pub async fn finish(node: &Arc<Node>, error: Option<String>) {
         return;
     };
     let id = active.id.clone();
-    let _ = node
-        .store
-        .set_session_state(&id, SessionState::Finishing)
-        .await;
     if let Some(abort) = active.abort.take() {
         abort.abort();
     }
@@ -144,55 +131,15 @@ pub async fn finish(node: &Arc<Node>, error: Option<String>) {
     if let Some(mut b) = active.browser.take() {
         let _ = b.kill().await;
     }
-    let mut fields = vec![("endedMs", now_ms().to_string())];
-    match upload(node, &id, &active.out_dir).await {
-        Ok(Some((prefix, names))) => {
-            fields.push(("artifactPrefix", prefix));
-            fields.push((
-                "artifacts",
-                serde_json::to_string(&names).unwrap_or_default(),
-            ));
-        }
-        Ok(None) => {}
+    match node.farm.upload_dir(&id, &active.out_dir).await {
+        Ok(names) => tracing::info!(session = %id, artifacts = ?names, "artifacts uploaded"),
         Err(e) => {
             tracing::error!(session = %id, error = %format!("{e:#}"), "artifact upload failed")
         }
     }
-    let state = if error.is_some() {
-        SessionState::Failed
-    } else {
-        SessionState::Done
-    };
-    fields.push(("state", state.as_str().into()));
-    if let Some(e) = error {
-        fields.push(("error", e));
+    if let Err(e) = node.farm.finish(&id, error.as_deref()).await {
+        tracing::error!(session = %id, error = %format!("{e:#}"), "cannot record the session outcome");
     }
-    if let Err(e) = node.store.update_session(&id, &fields).await {
-        tracing::error!(session = %id, error = %e, "cannot record the session outcome");
-    }
-    if let Some(s) = node.store.session(&id).await.ok().flatten() {
-        let _ = node.store.release_team_slot(&s.team).await;
-    }
-    let _ = node
-        .store
-        .finish_pod(&node.cfg.pool, &node.cfg.pod_name)
-        .await;
-    tracing::info!(session = %id, state = state.as_str(), "session finished");
+    tracing::info!(session = %id, failed = error.is_some(), "session finished");
     node.exit.notify_one();
-}
-
-async fn upload(
-    node: &Node,
-    id: &str,
-    dir: &std::path::Path,
-) -> Result<Option<(String, Vec<String>)>> {
-    let Some(objects) = &node.objects else {
-        return Ok(None);
-    };
-    let Some(s) = node.store.session(id).await? else {
-        return Ok(None);
-    };
-    let prefix = artifacts::prefix(&s.team, id, s.created_ms);
-    let names = artifacts::upload_dir(objects, dir, &prefix).await?;
-    Ok(Some((prefix, names)))
 }

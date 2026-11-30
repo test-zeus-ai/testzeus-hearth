@@ -88,12 +88,52 @@ impl FromRequestParts<AppState> for Team {
         if let Some(id) = cookie_value(&parts.headers, COOKIE)
             && let Some(team) = state.store.ui_session_team(&id).await?
         {
+            // A cookie rides along on any request to this host; changes and live control
+            // must come from the UI's own pages.
+            let mutating = parts.method != axum::http::Method::GET
+                || parts.headers.contains_key(header::UPGRADE);
+            if mutating && !same_origin(&parts.headers) {
+                return Err(ApiError::new(
+                    StatusCode::FORBIDDEN,
+                    "cross_origin",
+                    "this request must come from the farm's own UI",
+                ));
+            }
             return Ok(Team(team));
         }
         Err(unauthorized(
             "missing_key",
             "send an API key as `Authorization: Bearer <key>`, basic auth, or `?token=<key>`",
         ))
+    }
+}
+
+/// True when the browser says the request came from a page on this same host.
+pub fn same_origin(headers: &HeaderMap) -> bool {
+    if let Some(site) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
+        return site == "same-origin";
+    }
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    match (host, origin) {
+        (Some(h), Some(o)) => o
+            .split_once("://")
+            .is_some_and(|(_, rest)| rest.trim_end_matches('/') == h),
+        _ => false,
+    }
+}
+
+/// Like [`Team`], but a failure is a W3C error and is decided before the body is read.
+pub struct W3cTeam(pub Team);
+
+impl FromRequestParts<AppState> for W3cTeam {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
+        Team::from_request_parts(parts, state)
+            .await
+            .map(W3cTeam)
+            .map_err(|e| crate::webdriver::w3c_from(e, "session not created"))
     }
 }
 
@@ -182,6 +222,25 @@ mod tests {
         assert_eq!(key_from_parts(&p).as_deref(), Some("k4"));
         let p = parts(Request::get("/x?tokenx=1").body(()).unwrap());
         assert_eq!(key_from_parts(&p), None);
+    }
+
+    #[test]
+    fn same_origin_uses_fetch_metadata_then_origin() {
+        let mut h = HeaderMap::new();
+        h.insert("sec-fetch-site", HeaderValue::from_static("cross-site"));
+        assert!(!same_origin(&h));
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, HeaderValue::from_static("farm.example.com"));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://farm.example.com"),
+        );
+        assert!(same_origin(&h));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example.com"),
+        );
+        assert!(!same_origin(&h));
     }
 
     #[test]

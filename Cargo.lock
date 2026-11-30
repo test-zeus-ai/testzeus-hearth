@@ -1160,6 +1160,7 @@ dependencies = [
  "tower",
  "tower-http 0.6.11",
  "tracing",
+ "url",
  "uuid",
 ]
 
@@ -1176,7 +1177,6 @@ dependencies = [
  "http",
  "http-body-util",
  "hyper",
- "object_store",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

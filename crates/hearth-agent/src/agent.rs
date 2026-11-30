@@ -271,6 +271,17 @@ impl Agent {
         }
     }
 
+    /// The local Appium URL of a device that is serving a session. Appium only listens on
+    /// localhost; the gateway reaches it through this agent.
+    pub async fn appium_for_session(&self, id: &str) -> Result<String, ApiError> {
+        let slot = self.slot(id)?;
+        let st = slot.st.lock().await;
+        if st.session.is_none() {
+            return Err(ApiError::new(409, format!("device {id} has no session")));
+        }
+        Ok(slot.device.meta().appium_url)
+    }
+
     pub async fn frames(&self, id: &str) -> Result<Frames, ApiError> {
         let slot = self.slot(id)?;
         slot.device

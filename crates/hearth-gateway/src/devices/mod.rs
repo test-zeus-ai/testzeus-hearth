@@ -25,20 +25,62 @@ use crate::webdriver::{w3c_error, w3c_from};
 
 pub use control::control;
 
+/// Where the gateway sends W3C commands for a device: through its agent, which forwards them to
+/// the device's Appium on localhost. The gateway never dials an address an agent reports for Appium.
+pub fn appium_base(d: &DeviceInfo) -> String {
+    format!(
+        "{}/devices/{}/appium",
+        d.agent_url.trim_end_matches('/'),
+        d.id
+    )
+}
+
 /// Device capabilities a client may not set: they point at host resources.
-const DEVICE_OWNED: [&str; 8] = [
-    "appium:udid",
-    "appium:webDriverAgentUrl",
-    "appium:wdaLocalPort",
-    "appium:mjpegServerPort",
-    "appium:systemPort",
-    "appium:derivedDataPath",
-    "appium:chromedriverPort",
-    "appium:avd",
+/// Capabilities a client may never set: they point at host resources, make the device fetch
+/// from a URL, run host binaries, or reach other machines. Matched on the name without the
+/// `appium:` prefix, case-insensitively.
+const FORBIDDEN: [&str; 30] = [
+    "app",
+    "otherapps",
+    "udid",
+    "webdriveragenturl",
+    "wdalocalport",
+    "mjpegserverport",
+    "systemport",
+    "deriveddatapath",
+    "chromedriverport",
+    "chromedriverexecutable",
+    "chromedriverexecutabledir",
+    "chromedriverchromemappingfile",
+    "avd",
+    "avdargs",
+    "avdlaunchtimeout",
+    "remoteadbhost",
+    "adbhost",
+    "adbport",
+    "adbexectimeout",
+    "keystorepath",
+    "keystorepassword",
+    "keyalias",
+    "keypassword",
+    "prebuiltwdapath",
+    "usepreinstalledwda",
+    "useprebuiltwda",
+    "agentpath",
+    "bootstrappath",
+    "xcodeconfigfile",
+    "options",
 ];
 
-/// Builds the capabilities sent to Appium: the client's, minus what the farm owns, plus what the
-/// agent returned and the device's own (which win).
+fn forbidden(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let bare = lower.strip_prefix("appium:").unwrap_or(&lower);
+    FORBIDDEN.iter().any(|f| f.eq_ignore_ascii_case(bare))
+}
+
+/// Builds the capabilities sent to Appium: the client's, minus anything the farm owns or that
+/// could reach outside the device, plus the device's own and then what `prepare` returned (the
+/// freshest, e.g. the iOS udid after a reset).
 pub fn appium_capabilities(
     client: &Map<String, Value>,
     prepared: &Map<String, Value>,
@@ -46,21 +88,64 @@ pub fn appium_capabilities(
 ) -> Map<String, Value> {
     let mut caps = client.clone();
     strip_farm_capabilities(&mut caps);
-    caps.retain(|k, _| !DEVICE_OWNED.contains(&k.as_str()));
-    if caps
-        .get("appium:app")
-        .and_then(Value::as_str)
-        .is_some_and(|a| a.starts_with(APP_REF_PREFIX))
-    {
-        caps.remove("appium:app");
+    // Flatten `appium:options` so nested keys get the same checks.
+    if let Some(Value::Object(nested)) = caps.remove("appium:options") {
+        for (k, v) in nested {
+            caps.entry(format!("appium:{k}")).or_insert(v);
+        }
     }
-    if let Some(Value::Object(nested)) = caps.get_mut("appium:options") {
-        nested.retain(|k, _| !DEVICE_OWNED.contains(&format!("appium:{k}").as_str()) && k != "app");
-    }
-    for (k, v) in prepared.iter().chain(device.iter()) {
+    caps.retain(|k, _| !forbidden(k));
+    for (k, v) in device.iter().chain(prepared.iter()) {
         caps.insert(k.clone(), v.clone());
     }
     caps
+}
+
+/// Appium commands a client may not run: they install, push or pull files, or run shell
+/// commands on the device host.
+pub fn blocked_command(rest: Option<&str>, body: &[u8]) -> Option<&'static str> {
+    let rest = rest.unwrap_or_default();
+    let device_ops = [
+        "appium/device/install_app",
+        "appium/device/push_file",
+        "appium/device/pull_file",
+        "appium/device/pull_folder",
+        "appium/app/install",
+    ];
+    if device_ops.iter().any(|op| rest.starts_with(op)) {
+        return Some(
+            "installing apps or moving files is not allowed; upload apps with POST /api/apps",
+        );
+    }
+    if rest.starts_with("execute/") {
+        let script = serde_json::from_slice::<Value>(body)
+            .ok()
+            .and_then(|v| v["script"].as_str().map(|s| s.trim().to_ascii_lowercase()))
+            .unwrap_or_default();
+        let blocked = [
+            "mobile: installapp",
+            "mobile: installmultipleapks",
+            "mobile: shell",
+            "mobile: pushfile",
+            "mobile: pullfile",
+            "mobile: pullfolder",
+            "mobile: execemuconsolecommand",
+            "mobile: startlogsbroadcast",
+            "mobile: installcertificate",
+            "mobile: injectemulatorcameraimage",
+        ];
+        if blocked.iter().any(|b| script.starts_with(b)) {
+            return Some("this mobile: command is not allowed on the farm");
+        }
+    }
+    None
+}
+
+/// A W3C command path must be plain segments: no dot segments, queries or escapes.
+pub fn safe_rest(rest: Option<&str>) -> bool {
+    rest.is_none_or(|r| {
+        !r.contains(['?', '#', '\\', '%']) && !r.split('/').any(|s| s == ".." || s == ".")
+    })
 }
 
 pub async fn new_session(
@@ -191,11 +276,10 @@ async fn agent_post(
         .send()
         .await
         .map_err(|e| {
-            err(
-                StatusCode::BAD_GATEWAY,
-                "agent_unreachable",
-                format!("the device's agent did not answer: {e}"),
-            )
+            err(StatusCode::BAD_GATEWAY, "agent_unreachable", {
+                tracing::warn!(error = %e, "agent unreachable");
+                "the device's agent did not answer; try again".to_string()
+            })
         })
 }
 
@@ -209,10 +293,16 @@ async fn start(
     let resp = agent_post(state, d, "prepare", json!({"session": id, "app": app})).await?;
     if !resp.status().is_success() {
         let msg = resp.text().await.unwrap_or_default();
+        tracing::warn!(device = %d.id, answer = %msg.chars().take(500).collect::<String>(), "prepare failed");
+        let hint = if msg.contains("install") {
+            ": the app could not be installed"
+        } else {
+            ""
+        };
         return Err(err(
             StatusCode::INTERNAL_SERVER_ERROR,
             "prepare_failed",
-            format!("the device could not be prepared: {msg}"),
+            format!("the device could not be prepared{hint}"),
         ));
     }
     let prepared: Value = resp.json().await.unwrap_or_default();
@@ -224,16 +314,17 @@ async fn start(
     let caps = appium_capabilities(caps, &prepared, &d.caps);
     let resp = state
         .http
-        .post(format!("{}/session", d.appium_url.trim_end_matches('/')))
+        .post(format!("{}/session", appium_base(d)))
+        .bearer_auth(&d.agent_token)
+        .timeout(std::time::Duration::from_secs(600))
         .json(&new_session_body(caps))
         .send()
         .await
         .map_err(|e| {
-            err(
-                StatusCode::BAD_GATEWAY,
-                "appium_unreachable",
-                format!("Appium did not answer: {e}"),
-            )
+            err(StatusCode::BAD_GATEWAY, "appium_unreachable", {
+                tracing::warn!(error = %e, "appium unreachable");
+                "the device did not answer; try again".to_string()
+            })
         })?;
     let status = resp.status();
     let mut value: Value = resp.json().await.unwrap_or_default();
@@ -301,6 +392,16 @@ pub async fn command(
             "this session has ended",
         );
     };
+    if !safe_rest(rest) {
+        return w3c_error(
+            StatusCode::BAD_REQUEST,
+            "invalid argument",
+            "bad command path",
+        );
+    }
+    if let Some(why) = blocked_command(rest, &body) {
+        return w3c_error(StatusCode::FORBIDDEN, "unsupported operation", why);
+    }
     let _ = state.store.touch_device_session(&s.id).await;
     let ends = method == Method::DELETE && rest.is_none();
     let path = match rest {
@@ -309,19 +410,17 @@ pub async fn command(
     };
     let req = state
         .http
-        .request(
-            method,
-            format!("{}{path}", device.appium_url.trim_end_matches('/')),
-        )
+        .request(method, format!("{}{path}", appium_base(&device)))
+        .bearer_auth(&device.agent_token)
+        .timeout(std::time::Duration::from_secs(600))
         .header("content-type", "application/json")
         .body(body);
     let resp = match req.send().await {
         Ok(r) => crate::webdriver::relay(r).await,
-        Err(e) => w3c_error(
-            StatusCode::BAD_GATEWAY,
-            "unknown error",
-            &format!("Appium did not answer: {e}"),
-        ),
+        Err(e) => w3c_error(StatusCode::BAD_GATEWAY, "unknown error", &{
+            tracing::warn!(error = %e, "appium unreachable");
+            "the device did not answer; try again".to_string()
+        }),
     };
     if ends
         && state
@@ -345,10 +444,9 @@ pub async fn end(state: &AppState, s: &SessionRecord, error: Option<&str>) -> Re
     };
     let _ = state
         .http
-        .delete(format!(
-            "{}/session/{upstream}",
-            device.appium_url.trim_end_matches('/')
-        ))
+        .delete(format!("{}/session/{upstream}", appium_base(&device)))
+        .bearer_auth(&device.agent_token)
+        .timeout(std::time::Duration::from_secs(120))
         .send()
         .await;
     finish(state, &s.id, &device, error).await
@@ -411,7 +509,14 @@ pub async fn stream(
         .bearer_auth(&d.agent_token)
         .send()
         .await
-        .map_err(|e| err(StatusCode::BAD_GATEWAY, "agent_unreachable", e.to_string()))
+        .map_err(|e| {
+            tracing::warn!(error = %e, "agent unreachable");
+            err(
+                StatusCode::BAD_GATEWAY,
+                "agent_unreachable",
+                "the device's agent did not answer",
+            )
+        })
 }
 
 /// Ends device sessions that went quiet. Every gateway runs it; `take_device_session` makes sure
@@ -494,6 +599,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bare_and_prefixed_app_keys_are_both_dropped() {
+        let client = json!({"app": "hearth:app:abc", "appium:app": "http://169.254.169.254/x.apk", "APPIUM:OTHERAPPS": "[]", "appium:chromedriverExecutable": "/bin/sh"});
+        let caps = appium_capabilities(client.as_object().unwrap(), &Map::new(), &Map::new());
+        assert!(caps.is_empty(), "{caps:?}");
+    }
+
+    #[test]
+    fn host_reaching_commands_are_blocked() {
+        assert!(blocked_command(Some("appium/device/install_app"), b"{}").is_some());
+        assert!(
+            blocked_command(
+                Some("execute/sync"),
+                br#"{"script":" Mobile: Shell","args":[]}"#
+            )
+            .is_some()
+        );
+        assert!(
+            blocked_command(Some("execute/sync"), br#"{"script":"mobile: pressKey"}"#).is_none()
+        );
+        assert!(blocked_command(Some("element/1/click"), b"{}").is_none());
+        assert!(!safe_rest(Some("../../stop")));
+        assert!(!safe_rest(Some("url%3fx")));
+        assert!(safe_rest(Some("element/abc/click")));
+    }
+
+    #[test]
     fn device_caps_win_and_farm_keys_are_dropped() {
         let client = json!({
             "platformName": "iOS",
@@ -514,6 +645,7 @@ mod tests {
         assert_eq!(caps["appium:bundleId"], "com.example.app");
         assert!(caps.get("appium:app").is_none());
         assert!(caps.get("hearth:options").is_none());
-        assert_eq!(caps["appium:options"], json!({"noReset": true}));
+        assert!(caps.get("appium:options").is_none());
+        assert_eq!(caps["appium:noReset"], true);
     }
 }

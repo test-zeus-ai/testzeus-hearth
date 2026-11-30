@@ -35,8 +35,10 @@ fn valid_app_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     (lower.ends_with(".apk") || lower.ends_with(".zip") || lower.ends_with(".app.zip"))
         && name.len() <= 200
-        && !name.contains(['/', '\\'])
         && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b' '))
 }
 
 /// `POST /api/apps`: the raw app as the body, its file name in `x-filename`.
@@ -119,6 +121,78 @@ pub async fn list(
     team: Team,
 ) -> Result<Json<Vec<AppRecord>>, ApiError> {
     Ok(Json(state.store.apps(&team.0).await?))
+}
+
+/// Largest artifact accepted from a pod or agent.
+const MAX_ARTIFACT_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
+/// Artifact names: letters, digits, '.', '-' and '_', not starting with a dot.
+pub fn safe_artifact_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+}
+
+/// Streams an artifact into the session's storage prefix and lists it on the session.
+pub async fn store_artifact(
+    state: &AppState,
+    s: &SessionRecord,
+    name: &str,
+    body: axum::body::Body,
+) -> Result<(), ApiError> {
+    if !safe_artifact_name(name) {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "bad_name",
+            "artifact names are letters, digits, '.', '-' and '_'",
+        ));
+    }
+    let objects = state.objects.as_ref().ok_or_else(|| {
+        ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no_storage",
+            "the farm has no artifact storage",
+        )
+    })?;
+    let prefix = session_prefix(s);
+    let mut writer = BufWriter::new(
+        objects.clone(),
+        ObjectPath::from(format!("{prefix}/{name}")),
+    );
+    let mut stream = body.into_data_stream();
+    let mut size = 0u64;
+    let result: Result<(), ApiError> = async {
+        while let Some(chunk) = stream.try_next().await.map_err(|e| anyhow::anyhow!(e))? {
+            size += chunk.len() as u64;
+            if size > MAX_ARTIFACT_BYTES {
+                return Err(ApiError::new(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "too_large",
+                    "artifact too large",
+                ));
+            }
+            writer
+                .write_all(&chunk)
+                .await
+                .map_err(|e| anyhow::anyhow!(e))?;
+        }
+        writer.shutdown().await.map_err(|e| anyhow::anyhow!(e))?;
+        Ok(())
+    }
+    .await;
+    if let Err(e) = result {
+        let _ = writer.abort().await;
+        return Err(e);
+    }
+    state
+        .store
+        .add_session_artifact(&s.id, &prefix, name)
+        .await?;
+    tracing::info!(session = %s.id, artifact = %name, size, "artifact stored");
+    Ok(())
 }
 
 #[cfg(test)]

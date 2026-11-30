@@ -104,6 +104,10 @@ local id, pool, reported, session = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
 local fields, now = cjson.decode(ARGV[5]), ARGV[6]
 for k, v in pairs(fields) do redis.call('HSET', key, k, v) end
 redis.call('HSET', key, 'name', id, 'pool', pool, 'heartbeatMs', now, 'kind', 'device')
+local kind, owner = redis.call('HGET', key, 'kind'), redis.call('HGET', key, 'host')
+if redis.call('EXISTS', key) == 1 and (kind ~= 'device' or owner ~= fields['host']) then
+  return redis.error_reply('device id belongs to someone else')
+end
 local cur = redis.call('HGET', key, 'state')
 if cur == 'leased' then
   if reported == 'ready' and session == '' then
@@ -265,6 +269,14 @@ impl Store {
         }
         out.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
+    }
+
+    /// Device pools defined as `DevicePool` resources.
+    pub async fn configured_device_pools(&self) -> Result<Vec<DevicePoolInfo>> {
+        let configured: Option<String> = self.c().get(self.dev_pools_key()).await?;
+        Ok(configured
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default())
     }
 
     pub async fn publish_device_pools(&self, pools: &[DevicePoolInfo]) -> Result<()> {
@@ -442,6 +454,63 @@ pub fn choose_device_pool<'a>(
         }
         format!("this farm has no {want} devices")
     })
+}
+
+/// Per-pod tokens: browser pods reach the farm only through the gateway, proving who they are
+/// with a token the operator gave them. The token can do nothing beyond that pod's own session.
+impl Store {
+    fn pod_tokens_key(&self) -> String {
+        self.keys().k("podtokens")
+    }
+    fn pod_token_of_key(&self, pod: &str) -> String {
+        self.keys().k(&format!("podtokenof:{pod}"))
+    }
+
+    /// Records a new pod's token hash.
+    pub async fn set_pod_token(&self, hash: &str, pool: &str, pod: &str) -> Result<()> {
+        let _: () = redis::pipe()
+            .hset(self.pod_tokens_key(), hash, format!("{pool}|{pod}"))
+            .set(self.pod_token_of_key(pod), hash)
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    /// `(pool, pod)` for a pod token hash.
+    pub async fn pod_for_token_hash(&self, hash: &str) -> Result<Option<(String, String)>> {
+        let v: Option<String> = self.c().hget(self.pod_tokens_key(), hash).await?;
+        Ok(v.and_then(|v| {
+            v.split_once('|')
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+        }))
+    }
+
+    pub async fn forget_pod_token(&self, pod: &str) -> Result<()> {
+        let hash: Option<String> = self.c().get(self.pod_token_of_key(pod)).await?;
+        let mut pipe = redis::pipe();
+        if let Some(h) = hash {
+            pipe.hdel(self.pod_tokens_key(), h);
+        }
+        pipe.del(self.pod_token_of_key(pod));
+        let _: () = pipe.query_async(&mut self.c()).await?;
+        Ok(())
+    }
+
+    /// Marks a pod as having served a session; it may never register as ready again.
+    pub async fn mark_pod_used(&self, pod: &str) -> Result<()> {
+        let _: () = self
+            .c()
+            .set_ex(self.keys().k(&format!("podused:{pod}")), 1, 86_400)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn pod_used(&self, pod: &str) -> Result<bool> {
+        Ok(self
+            .c()
+            .exists(self.keys().k(&format!("podused:{pod}")))
+            .await?)
+    }
 }
 
 #[cfg(test)]

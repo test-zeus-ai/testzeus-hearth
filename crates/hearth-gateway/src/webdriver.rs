@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::allocate::{Want, allocate};
-use crate::auth::Team;
+use crate::auth::{Team, W3cTeam};
 use crate::devices;
 use crate::error::ApiError;
 use crate::playwright::{NODE_TOKEN_HEADER, log_allocated};
@@ -43,14 +43,10 @@ pub async fn status(State(state): State<AppState>) -> Response {
 /// `POST /wd/hub/session`.
 pub async fn new_session(
     State(state): State<AppState>,
-    team: Result<Team, ApiError>,
+    W3cTeam(team): W3cTeam,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let team = match team {
-        Ok(t) => t,
-        Err(e) => return w3c_from(e, "session not created"),
-    };
     let Ok(request) = serde_json::from_slice::<Value>(&body) else {
         return w3c_error(
             StatusCode::BAD_REQUEST,
@@ -111,11 +107,10 @@ async fn browser_session(
         .send()
         .await
         .map_err(|e| {
-            ApiError::new(
-                StatusCode::BAD_GATEWAY,
-                "pod_unreachable",
-                format!("the browser pod did not answer: {e}"),
-            )
+            ApiError::new(StatusCode::BAD_GATEWAY, "pod_unreachable", {
+                tracing::warn!(error = %e, "browser pod unreachable");
+                "the browser pod did not answer; try again".to_string()
+            })
         })?;
     if resp.status().is_success() {
         state.metrics.started(&pool.name);
@@ -157,18 +152,21 @@ pub async fn owned(
 /// `ANY /wd/hub/session/{id}[/...]`.
 pub async fn command(
     State(state): State<AppState>,
-    team: Result<Team, ApiError>,
+    W3cTeam(team): W3cTeam,
     Path(params): Path<Vec<(String, String)>>,
     method: Method,
     body: Bytes,
 ) -> Response {
-    let team = match team {
-        Ok(t) => t,
-        Err(e) => return w3c_from(e, "invalid session id"),
-    };
     let get = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
     let id = get("id").unwrap_or_default();
     let rest = get("rest");
+    if !devices::safe_rest(rest.as_deref()) {
+        return w3c_error(
+            StatusCode::BAD_REQUEST,
+            "invalid argument",
+            "bad command path",
+        );
+    }
     let session = match owned(&state, &team, &id).await {
         Ok(s) => s,
         Err(resp) => return *resp,

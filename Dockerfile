@@ -40,7 +40,8 @@ RUN apt-get update \
  && npm cache clean --force
 COPY --from=build /out/hearth-node /usr/local/bin/hearth-node
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-USER pwuser
+# pwuser, by number so Kubernetes can check runAsNonRoot.
+USER 1001
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/hearth-node"]
 
