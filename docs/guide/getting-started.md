@@ -42,7 +42,7 @@ Playwright:
 ```
 
 Useful flags: `--cluster <name>` for another kind cluster, `--chart <path or oci ref>` for another
-chart, `--set key=value` (repeatable) for chart values. To work from a source checkout, see
+chart, `--set key=value` and `-f values.yaml` (both repeatable) for chart values. To work from a source checkout, see
 [Development](development.md).
 
 ### Run a first session
@@ -79,11 +79,11 @@ key, and the session is listed with its recording.
 ### See what is running
 
 ```bash
-kubectl -n hearth get browserpools
+hearth status
 kubectl -n hearth get pods
 ```
 
-`get browserpools` shows, per pool, how many browser pods are ready, busy, and how many requests
+`hearth status` (or `kubectl -n hearth get browserpools`) shows, per pool, how many browser pods are ready, busy, and how many requests
 are queued. Each idle pod waits for exactly one session; after the session it is deleted and a
 fresh one takes its place.
 
@@ -123,7 +123,8 @@ Selenium Chrome and Firefox) and a `default` team with a generated key. Every va
 kubectl -n hearth get secret hearth-key-default -o jsonpath='{.data.key}' | base64 -d
 ```
 
-or, with the CLI, `hearth key default`.
+or, with the CLI, `hearth key default`. The CLI's other commands talk to the farm's API and read
+`HEARTH_URL` and `HEARTH_KEY` (or `--url` and `--key`).
 
 ### Reach the gateway
 

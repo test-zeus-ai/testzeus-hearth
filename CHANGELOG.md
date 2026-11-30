@@ -50,32 +50,65 @@ The first release is being prepared. What is in the code today:
   pools, app uploads, and connect snippets for every pool and language.
 - JSON API: `/api/me`, `/api/pools`, `/api/sessions`, artifacts download.
 
-### Android devices (M4), gateway and operator side
+### Android devices (M4)
 
+- `hearth-agent`: runs Android emulators on macOS or Linux hosts, one Appium (UiAutomator2) per
+  device, clean Quick Boot snapshot between sessions, `screenrecord` video and `logcat` device log,
+  MJPEG live view. Configured with a TOML file; device ids `<host>-<pool>-<n>`.
 - `DevicePool` custom resource; device pools from agents on hosts or, for Android, emulator pods
-  run by the operator on nodes with `/dev/kvm`.
+  run by the operator on nodes with `/dev/kvm` (`android` image target, `hearth-android:35`).
 - Appium sessions through `/wd/hub`, chosen by `platformName`, `appium:deviceName`,
   `appium:platformVersion` or `hearth:options.pool`.
-- App upload by content hash (`POST /api/apps`, `hearth:app:<sha256>` references); arbitrary app
-  URLs are refused.
-- Device-owned capabilities (`appium:udid`, ports, ...) are stripped from client requests.
-- The agent protocol on the gateway: heartbeats, app downloads and artifact uploads under
-  `/internal/agent`, with per-host agent tokens scoped to device id prefixes.
+- App upload by content hash (`POST /api/apps`, `hearth app upload`, `hearth:app:<sha256>`
+  references); arbitrary app URLs are refused.
+- The agent protocol: heartbeats, app downloads and artifact uploads under `/internal/agent`, with
+  per-host agent tokens; the gateway reaches each device's Appium only through its agent.
 - Device live view and take control (tap, swipe, text, buttons, keys, rotation); idle timeout per
   pool.
 
-### iOS simulators (M5), gateway side
+### iOS simulators (M5)
 
-- iOS device pools, `XCUITest` sessions and simulator `.app` uploads (as `.zip`) use the same
-  gateway paths as Android.
+- `hearth-agent` on macOS: APFS clones of a golden simulator per template, replaced after each
+  session; prebuilt WebDriverAgent support; iPads in landscape by default; `simctl` video and
+  `log show` device log; WebDriverAgent MJPEG live view.
+- Simulator `.app` uploads as `.zip`, unpacked with path checks.
+
+### Security hardening
+
+- Browser pods hold no Redis or storage credentials: each gets its own token from the operator
+  and talks to the farm only through the gateway's `/internal/node` routes. A pod that served a
+  session can never register again.
+- Browser pods run non-root with a read-only root filesystem and the RuntimeDefault seccomp
+  profile; their NetworkPolicy allows only the gateway, DNS and public addresses.
+- Playwright launch options and Selenium browser options are allowlisted; WebDriver binaries are
+  forced; launcher and remote-debugging flags are removed.
+- Device sessions: host-reaching capabilities are dropped (`appium:options` flattened first), and
+  install, file transfer and `mobile: shell`-style commands are refused.
+- Agent heartbeats are accepted only for `DevicePool`s, only for the token's host, and only with
+  an `agentUrl` that is http(s) and not loopback, link-local or a metadata address.
+- Cookie-authenticated requests that change state or open sockets must be same-origin. The UI is
+  served with a Content Security Policy and security headers; artifacts with `nosniff` and
+  `Content-Disposition`.
+- The bundled Redis has a password; a NetworkPolicy lets only the gateway and operator reach Redis
+  and the bundled S3 store. Team keys in values must be at least 32 characters.
+
+### Recovery and operations
+
+- The operator replaces pods that never register (after 10 minutes; 90 s for out-of-date ones) and
+  fails sessions whose browser pod or emulator pod disappears.
+- The gateway fails queued sessions abandoned by a dead gateway after 30 minutes.
+- Pool gauges `hearth_pool_ready`, `hearth_pool_busy` and `hearth_pool_queued`; an optional
+  ServiceMonitor and Grafana dashboard; a gateway PodDisruptionBudget when replicas > 1.
+- `hearth status`, `hearth app upload`, `hearth agent-token`, and `hearth up -f values.yaml`.
+- End-to-end chaos tests (pod loss, Redis restart, gateway and operator restart) and a device test
+  runner (`e2e/run-devices.sh`).
 
 ### Not yet included
 
-- `hearth-agent` (Android and iOS) and the Android emulator image.
-- Server-side Playwright traces, HAR files, logs and screenshots as artifacts.
+- Server-side Playwright traces, HAR files, logs and screenshots for browser sessions.
 - Signed artifact URLs, a queue position endpoint, per-team pool restrictions and device
-  reservations, `hearth keys create`, `hearth agent install` and an app upload command.
-- Operator metrics, OpenTelemetry traces and a Grafana dashboard.
+  reservations, and `hearth keys create`.
+- Operator metrics and OpenTelemetry traces.
 
 ### Docs and examples
 

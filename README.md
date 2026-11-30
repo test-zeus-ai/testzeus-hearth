@@ -18,9 +18,9 @@ video of every session. A web UI on the same URL shows sessions live and lets yo
 It is for teams that run end-to-end tests in CI and want their own grid: no client plugins, no
 per-minute bill, and the browsers run next to the apps they test.
 
-> Status: early. Browsers (Playwright, CDP, Selenium), the web UI, teams, limits, warm pools and
-> video work today. Device sessions work on the gateway side; the device agent is being finished.
-> See the [changelog](CHANGELOG.md).
+> Status: early, no release yet. Browsers (Playwright, CDP, Selenium), Android emulators and iOS
+> simulators, the web UI, teams, limits, warm pools and recordings work today. See the
+> [changelog](CHANGELOG.md).
 
 ## Get started in one line
 
@@ -82,8 +82,9 @@ project's end-to-end tests.
   See [Playwright](https://hearth.dev/guide/playwright/).
 - **Selenium**: a Grid-compatible W3C endpoint at `/wd/hub` for Chrome and Firefox, with the key as
   the basic-auth password. See [Selenium](https://hearth.dev/guide/selenium/).
-- **Appium**: the same `/wd/hub` serves Android emulators and iOS simulators, from agents on hosts
-  or emulator pods in the cluster. Apps are uploaded once and referenced by hash.
+- **Appium**: the same `/wd/hub` serves Android emulators and iOS simulators, from `hearth-agent`
+  on Macs and Linux hosts or emulator pods in the cluster. Apps are uploaded once
+  (`hearth app upload app.apk`) and referenced by hash.
   See [Mobile devices](https://hearth.dev/guide/devices/).
 
 And the **web UI**: running sessions with live view and take control, recordings, pools, app
@@ -118,11 +119,10 @@ For CI, expose the gateway with `gateway.ingress.*` or a `LoadBalancer`; see
 **3. Check the farm.**
 
 ```bash
-kubectl -n hearth get browserpools
-curl -s -H "Authorization: Bearer $HEARTH_KEY" $HEARTH_URL/api/me
+hearth status        # or: kubectl -n hearth get browserpools
 ```
 
-You should see pools with `READY` pods, and `{"team":"default","activeSessions":0,"maxSessions":0}`.
+You should see your team with 0 running sessions, and every pool with `READY` browsers.
 
 **4. Run a session.**
 
@@ -146,7 +146,7 @@ Everything is at **[hearth.dev](https://hearth.dev)**, also readable in [`docs/g
 | [Pools and scaling](docs/guide/pools-and-scaling.md), [Teams and keys](docs/guide/teams-and-keys.md) | Sizing, queueing, limits |
 | [Artifacts](docs/guide/artifacts.md), [Configuration](docs/guide/configuration.md) | Storage and every Helm value |
 | [Security](docs/guide/security.md), [Operations](docs/guide/operations.md), [Troubleshooting](docs/guide/troubleshooting.md) | Running it for real |
-| [HTTP API](docs/guide/api.md), [Development](docs/guide/development.md) | Reference |
+| [HTTP API](docs/guide/api.md), [Development](docs/guide/development.md), [Testing](docs/guide/testing.md) | Reference |
 
 Runnable clients for Playwright (Node, Python, Java, .NET), Selenium (Python, Java, Node) and
 Appium (Python, WebdriverIO) are in [`examples/`](examples/README.md).
@@ -157,9 +157,10 @@ Appium (Python, WebdriverIO) are in [`examples/`](examples/README.md).
 | --- | --- |
 | `crates/hearth-gateway` | The one public endpoint: auth, queue, protocol proxies, live view, API, UI |
 | `crates/hearth-operator` | Keeps pools sized to demand; publishes pools, teams, keys and agent tokens |
-| `crates/hearth-node` | Runs in each browser pod: virtual screen, browser server, recording, upload |
+| `crates/hearth-node` | Runs in each browser pod: virtual screen, browser server, recording |
+| `crates/hearth-agent` | Runs next to devices: Android emulators, iOS simulators, Appium, reset |
 | `crates/hearth-core` | Shared model, Redis state (Lua scripts), WebSocket proxy |
-| `crates/hearth-cli` | `hearth up`, `hearth down`, `hearth key` |
+| `crates/hearth-cli` | `hearth up`, `down`, `status`, `key`, `agent-token`, `app upload` |
 | `ui` | The web UI; see [ui/README.md](ui/README.md) |
 | `charts/hearth` | The Helm chart |
 | `e2e`, `examples` | End-to-end tests and client examples |

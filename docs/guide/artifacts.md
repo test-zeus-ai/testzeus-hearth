@@ -1,7 +1,8 @@
 # Artifacts
 
-Hearth keeps a screen recording of every headed browser session, and whatever a device's agent
-uploads for device sessions, in an S3-compatible bucket.
+Hearth keeps a screen recording of every headed browser session, and a recording and a device
+log of every device session, in an S3-compatible bucket. Only the gateway writes to it: browser
+pods and device agents upload through the gateway.
 
 ## What is stored
 
@@ -9,10 +10,11 @@ uploads for device sessions, in an S3-compatible bucket.
 | --- | --- |
 | Playwright, CDP, Selenium (headed) | `video.mp4`: H.264, 1280 x 800, 10 frames per second, recorded from the pod's virtual screen with the mouse pointer |
 | Playwright or Selenium, headless | Nothing |
-| Appium (device) | What the agent uploads, for example a screen recording <!-- TODO(agent): list the artifact names the agent uploads (video, device log, Appium log). --> |
+| Appium, Android | `video.mp4` (the device's own `screenrecord`), `device.log` (`logcat -d`) |
+| Appium, iOS simulator | `video.mp4` (`simctl io recordVideo`, H.264), `device.log` (`log show` for the session's time span) |
 
-The recording is a fragmented MP4, so it stays playable even when a pod is killed before ffmpeg
-finishes. Very short sessions (under about 1.5 seconds) are padded so the file holds a frame.
+The browser recording is a fragmented MP4, so it stays playable even when a pod is killed before
+ffmpeg finishes. Very short sessions (under about 1.5 seconds) are padded so the file holds a frame.
 
 !!! note "Not built yet"
     Server-side Playwright traces, HAR files (with credential masking), console and driver logs and
@@ -29,8 +31,9 @@ Objects are keyed by team, day and session:
 <bucket>/apps/<sha256>                          # uploaded apps, shared by content
 ```
 
-The browser pod uploads its files when the session ends; device agents upload through the
-gateway. The session record lists the artifact names and the prefix:
+The browser pod uploads its files when the session ends; a device's agent uploads them while it
+resets the device, so they appear a little after the session ends. Each artifact may be up to
+8 GiB. The session record lists the artifact names and the prefix:
 
 ```bash
 curl -s -H "Authorization: Bearer $HEARTH_KEY" "$HEARTH_URL/api/sessions/<id>"
@@ -47,8 +50,9 @@ curl -s -H "Authorization: Bearer $HEARTH_KEY" -o video.mp4 \
   "$HEARTH_URL/api/sessions/<id>/artifacts/video.mp4"
 ```
 
-The web UI plays the recording on the session page. Clients never get direct bucket access; the
-pods and the gateway hold the only storage credentials.
+Videos and images are served inline, everything else as a download, always with
+`X-Content-Type-Options: nosniff`. The web UI plays the recording on the session page. Clients,
+pods and agents never get direct bucket access; the gateway holds the only storage credentials.
 
 !!! note "Not built yet"
     Signed, short-lived artifact URLs are planned. Today artifacts are streamed by the gateway.
@@ -118,12 +122,11 @@ the bundled store; tell us in an issue how your store behaves.
 
 Leaving `credentialsSecret` empty makes Hearth look for credentials the usual AWS way
 (environment, web identity, instance metadata). The chart does not yet let you set a service
-account for the gateway and browser pods, and browser pods cannot reach the metadata address, so
-workload identity needs extra work and is untested. Use a key pair for now.
+account for the gateway, so workload identity needs extra work and is untested. Use a key pair for
+now.
 
-The browser NetworkPolicy lets browser pods reach the public internet but not private addresses.
-If your store has a private address (MinIO in the cluster, a VPC endpoint), add it to
-`browser.networkPolicy.allowCIDRs`, or pods will fail to upload. See [Security](security.md).
+Only the gateway talks to the store, so a store at a private address (MinIO in the cluster, a VPC
+endpoint) needs no NetworkPolicy change.
 
 Without any bucket (`storage.bundled.enabled: false` and `storage.s3.bucket: ""`), sessions still
 run but nothing is kept, and app upload answers `503 no_storage`.

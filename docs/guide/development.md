@@ -10,12 +10,14 @@ send changes, see
 | --- | --- |
 | `crates/hearth-gateway` | The public endpoint: auth, queue, protocol proxies, live view, JSON API, UI serving |
 | `crates/hearth-operator` | Pool sizing; publishes pools, teams, key hashes and agent tokens |
-| `crates/hearth-node` | Runs in each browser pod: virtual screen, browser server, recording, upload |
+| `crates/hearth-node` | Runs in each browser pod: virtual screen, browser server, recording; talks to the farm only through the gateway |
+| `crates/hearth-agent` | Runs next to devices: Android emulators and iOS simulators, Appium, recording, reset; see its `README.md` |
 | `crates/hearth-core` | Shared model, Redis state (Lua scripts), WebSocket proxy, W3C helpers, storage |
-| `crates/hearth-cli` | `hearth up`, `hearth down`, `hearth key` |
+| `crates/hearth-cli` | `hearth up`, `down`, `status`, `key`, `agent-token`, `app upload` |
+| `images/android` | Entrypoint of the in-cluster Android emulator image |
 | `ui` | The web UI (React, TypeScript, Vite); see `ui/README.md` |
 | `charts/hearth` | The Helm chart; `crds/` is generated from the operator's types |
-| `e2e` | End-to-end tests against a running farm |
+| `e2e` | End-to-end tests against a running farm, and the device test runner |
 | `examples` | Small client examples per language |
 | `docs`, `site` | These docs and the MkDocs site config |
 
@@ -35,6 +37,7 @@ docker build --target gateway -t hearth-gateway:dev .
 docker build --target operator -t hearth-operator:dev .
 docker build --target browser -t hearth-browser:1.64 .
 docker build --target browser-webdriver -t hearth-browser-webdriver:dev .
+docker build --target android -t hearth-android:35 .      # linux/amd64 only
 ```
 
 | Target | Image | Contents |
@@ -43,6 +46,7 @@ docker build --target browser-webdriver -t hearth-browser-webdriver:dev .
 | `operator` | `hearth-operator` | The operator, on distroless |
 | `browser` | `hearth-browser:<major.minor>` | Playwright's image for `PLAYWRIGHT_VERSION` (build arg, default `1.64.1`), Xvfb, ffmpeg, xdotool and `hearth-node` |
 | `browser-webdriver` | `hearth-browser-webdriver` | Debian's Chromium and chromedriver, Firefox ESR and geckodriver, Xvfb, ffmpeg and `hearth-node` |
+| `android` | `hearth-android:35` | Ubuntu, the Android SDK with an API 35 x86_64 system image and AVD, Appium with UiAutomator2, `hearth-agent`; needs `/dev/kvm` |
 
 For a browser image of another Playwright version:
 
@@ -50,7 +54,7 @@ For a browser image of another Playwright version:
 docker build --target browser --build-arg PLAYWRIGHT_VERSION=1.63.0 -t hearth-browser:1.63 .
 ```
 
-The Android emulator image (`hearth-android`) and `hearth-agent` are not in the repository yet.
+The device agent is a plain binary: `cargo build --release -p hearth-agent`.
 
 ## Run a farm from your builds
 
@@ -64,7 +68,8 @@ operator replaces idle pods running the old build. Options:
 
 - `--tag dev` is the tag of the gateway, operator and WebDriver images to load.
 - `--playwright 1.64` is the tag of the browser image to load.
-- `--set key=value` passes chart values, for example `--set storage.bundled.size=2Gi`.
+- `--set key=value` passes chart values, for example `--set storage.bundled.size=2Gi`, and
+  `-f values.yaml` (repeatable) passes values files.
 
 Rebuild and run the same command again to upgrade the farm in place.
 
@@ -115,7 +120,7 @@ creates a team limited to one session for the limit tests):
 
 ```bash
 cd e2e
-./run.sh                           # everything
+./run.sh                           # everything that needs no devices
 ./run.sh tests/selenium.test.mjs   # one file
 ```
 
@@ -125,10 +130,25 @@ Against any farm:
 HEARTH_URL=https://hearth.example.com HEARTH_KEY=hth_... ./run.sh
 ```
 
-The suite covers Playwright on all three engines (whole browser per session, video, headless,
-queueing a burst, version refusal), CDP, Selenium Chrome and Firefox, the web UI's API (sign-in,
-pools, live view, take control, stop), team limits and app upload. Set `HEARTH_BURST` to change
-the size of the burst test.
+The chaos tests delete pods and restart deployments with `kubectl`; they are skipped without
+kubectl access or with `HEARTH_SKIP_CHAOS=1`. `HEARTH_BURST` sets the size of the burst test.
+
+### Devices
+
+On a Mac with Xcode, an Android SDK with an AVD named `hearth-pixel`, and Appium with the
+`uiautomator2` and `xcuitest` drivers, against a farm from `hearth up`:
+
+```bash
+cd e2e
+./run-devices.sh
+```
+
+It builds the test apps (`fixtures/build-apps.sh`), adds three device pools and the host `mac-1`
+to the farm (`values-devices.yaml`), builds and starts `hearth-agent` on this machine with
+`agent.local.toml` (copied from `agent.toml.example` on first run), waits for three devices, and
+runs `tests/devices.test.mjs`. Pods in kind reach the agent at `host.docker.internal:4800`.
+
+What each test covers is listed in [Testing](testing.md).
 
 ### Docs
 

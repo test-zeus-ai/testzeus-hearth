@@ -24,6 +24,12 @@ else). Each gateway replica counts its own requests, so scrape every pod, not th
 | --- | --- | --- | --- |
 | `hearth_sessions_total` | counter | `pool`, `outcome` | Session requests by outcome |
 | `hearth_queue_wait_seconds` | histogram | `pool` | Time a session waited for a browser or device (buckets 0.05 s to 300 s) |
+| `hearth_pool_ready` | gauge | `pool`, `kind` | Idle browsers or devices ready for a session |
+| `hearth_pool_busy` | gauge | `pool`, `kind` | Browsers or devices serving a session |
+| `hearth_pool_queued` | gauge | `pool`, `kind` | Session requests waiting |
+
+`kind` is `browser` or `device`. The pool gauges are read from Redis at scrape time, so every
+replica reports the same values; aggregate them with `max`, not `sum`.
 
 `outcome` is one of:
 
@@ -49,13 +55,31 @@ sum(rate(hearth_sessions_total{outcome="queue_timeout"}[15m]))
 histogram_quantile(0.95, sum by (le, pool) (rate(hearth_queue_wait_seconds_bucket[10m])))
 ```
 
-Pool sizes are in the custom resources' status (`kubectl get browserpools`), and in
-`GET /api/pools`.
+```promql
+# Requests waiting, per pool
+max by (pool) (hearth_pool_queued)
+```
+
+Pool sizes are also in the custom resources' status (`kubectl get browserpools`), in
+`GET /api/pools` and in `hearth status`.
+
+### Prometheus Operator and Grafana
+
+```yaml
+metrics:
+  serviceMonitor:
+    enabled: true      # a ServiceMonitor for the gateway's /metrics
+    interval: 30s
+  dashboard:
+    enabled: true      # a ConfigMap labelled grafana_dashboard: "1"
+```
+
+The ServiceMonitor needs the Prometheus Operator's CRDs in the cluster. The dashboard ConfigMap is
+picked up by Grafana's dashboard sidecar; the JSON is also in `charts/hearth/dashboards/hearth.json`
+if you import dashboards by hand.
 
 !!! note "Not built yet"
-    Metrics from the operator, OpenTelemetry traces and a Grafana dashboard are planned. The chart
-    has no ServiceMonitor; add scrape annotations or a ServiceMonitor for the gateway pods
-    yourself.
+    Metrics from the operator and OpenTelemetry traces are planned.
 
 ## Logs
 
@@ -77,11 +101,15 @@ What to look for:
 | gateway | `pod refused the session` | The browser pod failed to start the session |
 | gateway | `device allocated`, `device session finished` | Device sessions |
 | gateway | `the device's agent lost the session` | An agent restarted during a session |
+| gateway | `pod registered` | A browser pod offered itself through `/internal/node/register` |
+| gateway | `failed an abandoned queued session` | A request waited 30 minutes with no gateway serving it |
 | operator | `added pods`, `removed idle pods` | Scaling decisions |
 | operator | `replacing an out-of-date idle pod` | An upgrade is rolling through a pool |
+| operator | `removing a pod that never became ready` | A pod did not register in time (10 minutes; 90 s for an out-of-date one) |
 | operator | `invalid pool: ...` | A `BrowserPool` is misconfigured and skipped |
 | browser pod | `ready for a session`, `session started`, `session finished` | One pod's life |
-| browser pod | `artifact upload failed` | The video could not be stored; check storage and the NetworkPolicy |
+| browser pod | `artifact upload failed` | The video could not be stored through the gateway; check the gateway's storage settings |
+| browser pod | `heartbeat failed` | The pod cannot reach the gateway, or its token is unknown |
 
 Browser pods are deleted after their session, so their logs go with them. Ship pod logs to your
 log store if you need them later.
@@ -103,7 +131,8 @@ log store if you need them later.
 
 What happens:
 
-- **Gateway**: a rolling update. A stopping gateway first waits 10 s so the Service stops sending
+- **Gateway**: a rolling update. With more than one replica, a PodDisruptionBudget keeps at least
+  one gateway up during node drains. A stopping gateway first waits 10 s so the Service stops sending
   it new connections, then stops accepting and keeps proxying open sessions for up to
   `gateway.drainSeconds` (one hour by default). Lower it if you prefer faster rollouts over
   letting long sessions finish.
@@ -112,7 +141,8 @@ What happens:
 - **Browser pods**: idle pods from the old template are replaced at once; busy pods finish their
   session first. See [Pools and scaling](pools-and-scaling.md#upgrades-replace-idle-pods).
 
-Keys, agent tokens and the bundled store's credentials are kept across upgrades.
+Keys, agent tokens, the Redis password and the bundled store's credentials are kept across
+upgrades.
 
 ## What state matters
 
@@ -121,13 +151,15 @@ Keys, agent tokens and the bundled store's credentials are kept across upgrades.
 | Pools, teams | `BrowserPool`, `DevicePool`, `Team` | Back them up with your other manifests, or keep them in values |
 | API keys, agent tokens | Secrets `<release>-key-*`, `<release>-agent-*` | Clients and agents stop working until you issue new ones. Back them up like any secret |
 | Recordings, apps | The S3 bucket | Gone. Use a bucket with the durability you need |
-| Sessions, queue, pod and device registrations, UI sign-ins | Redis | Running sessions fail, the session list empties and people must sign in to the UI again. Pools, teams, keys and agent tokens are published again by the operator within seconds, and agents report their devices again on their next heartbeat |
+| Sessions, queue, pod and device registrations, pod token hashes, UI sign-ins | Redis | Running sessions fail, the session list empties and people must sign in to the UI again. Pools, teams, keys and agent tokens are published again by the operator within seconds, and agents report their devices again on their next heartbeat |
 
 The bundled Valkey runs without persistence on purpose: everything in it is live state or a
 7-day session list. There is nothing to back up in Redis.
 
-After Redis restarts, idle browser pods have lost their registration and will not be handed out.
-Delete them and the operator creates fresh ones:
+After Redis restarts, existing browser pods have lost their registration, and the hashes of their
+pod tokens are gone with it, so they cannot register again. The operator removes a pod that is not
+registered once it is 10 minutes old and creates a fresh one, so the farm recovers by itself
+within about 10 minutes. To recover at once, delete the browser pods:
 
 ```bash
 kubectl -n hearth delete pod -l app.kubernetes.io/component=browser

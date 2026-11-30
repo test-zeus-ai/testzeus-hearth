@@ -164,7 +164,11 @@ them with what it needs:
   `--window-position` to fill the screen and drops any you passed.
 - **`headless: true` is honoured.** The session then has no video and the live view shows an empty
   screen.
-- Other options, such as `args` or `slowMo`, pass through.
+- Only `headless`, `args`, `slowMo`, `timeout`, `proxy`, `ignoreDefaultArgs`, `firefoxUserPrefs`
+  and `chromiumSandbox` are kept. Options that pick a binary or set the environment
+  (`executablePath`, `env`, `downloadsPath`, ...) are dropped, and so are browser flags that
+  launch other programs or open remote debugging; see
+  [Security](security.md#launch-options-and-browser-flags).
 
 ```js
 const browser = await chromium.connect(`${ws}/playwright/chromium`, {
