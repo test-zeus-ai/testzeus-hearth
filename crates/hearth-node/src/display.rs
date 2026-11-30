@@ -75,6 +75,8 @@ impl Recorder {
                 "zerolatency",
             ])
             .args(["-crf", "30", "-pix_fmt", "yuv420p"])
+            // A keyframe every second, so even a short recording has a complete fragment.
+            .args(["-g", &cfg.fps.to_string()])
             // Fragmented MP4 stays playable even if ffmpeg is killed before it finishes.
             .args(["-movflags", "+frag_keyframe+empty_moov+default_base_moof"])
             .arg(&path)
@@ -95,6 +97,17 @@ impl Recorder {
     pub async fn stop(mut self) -> PathBuf {
         if let Some(rest) = MIN_RECORDING.checked_sub(self.started.elapsed()) {
             tokio::time::sleep(rest).await;
+        }
+        // On a busy node ffmpeg can start late; give it a few seconds to write its first frames.
+        for _ in 0..50 {
+            let written = tokio::fs::metadata(&self.path)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
+            if written > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
         if let Some(mut stdin) = self.child.stdin.take() {
             let _ = stdin.write_all(b"q").await;
