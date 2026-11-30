@@ -2,6 +2,15 @@
   "name": "hearth-e2e",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node smoke.mjs" },
-  "dependencies": { "playwright": "1.64.1" }
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-timeout=600000 tests/",
+    "test:browsers": "node --test --test-concurrency=1 tests/playwright.test.mjs tests/cdp.test.mjs tests/selenium.test.mjs",
+    "test:devices": "node --test --test-concurrency=1 tests/devices.test.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.64.1",
+    "selenium-webdriver": "4.38.0",
+    "webdriverio": "9.20.0",
+    "ws": "8.18.3"
+  }
 }

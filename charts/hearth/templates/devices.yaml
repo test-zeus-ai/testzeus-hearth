@@ -1,0 +1,32 @@
+{{- range .Values.devicePools }}
+apiVersion: hearth.dev/v1alpha1
+kind: DevicePool
+metadata:
+  name: {{ .name }}
+  labels: {{- include "hearth.labels" $ | nindent 4 }}
+spec:
+  {{- toYaml (omit . "name") | nindent 2 }}
+---
+{{- end }}
+{{- /* Agent tokens: one per host, plus one for in-cluster emulator pods. Generated once, kept. */}}
+{{- $hosts := list "cluster" }}
+{{- range .Values.agents }}{{ $hosts = append $hosts .host }}{{ end }}
+{{- range $hosts }}
+{{- $name := printf "%s-agent-%s" (include "hearth.name" $) . }}
+{{- $existing := lookup "v1" "Secret" $.Release.Namespace $name }}
+{{- $token := "" }}
+{{- if $existing }}{{ $token = index $existing.data "token" | b64dec }}{{ else }}{{ $token = randAlphaNum 48 }}{{ end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "hearth.labels" $ | nindent 4 }}
+    hearth.dev/agent: {{ . | quote }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+stringData:
+  token: {{ $token | quote }}
+---
+{{- end }}

@@ -16,3 +16,5 @@ clap.workspace = true
 kube.workspace = true
 k8s-openapi.workspace = true
 schemars.workspace = true
+sha2.workspace = true
+hex.workspace = true

@@ -116,6 +116,7 @@ fn up(cluster: &str, chart: &str, local: bool, tag: &str, pw: &str, sets: &[Stri
         for image in [
             format!("hearth-gateway:{tag}"),
             format!("hearth-operator:{tag}"),
+            format!("hearth-browser-webdriver:{tag}"),
             browser,
         ] {
             run("kind", &["load", "docker-image", &image, "--name", cluster])?;
@@ -125,6 +126,7 @@ fn up(cluster: &str, chart: &str, local: bool, tag: &str, pw: &str, sets: &[Stri
             format!("image.tag={tag}"),
             "image.pullPolicy=IfNotPresent".to_string(),
             "browser.image=docker.io/library/hearth-browser:{version}".to_string(),
+            format!("browser.webdriverImage=docker.io/library/hearth-browser-webdriver:{tag}"),
         ] {
             args.extend(["--set".to_string(), s]);
         }
@@ -132,6 +134,11 @@ fn up(cluster: &str, chart: &str, local: bool, tag: &str, pw: &str, sets: &[Stri
     for s in sets {
         args.extend(["--set".to_string(), s.clone()]);
     }
+    // Helm never upgrades CRDs; apply them first so new fields reach the cluster.
+    let crds = format!(
+        "helm show crds {chart} | kubectl --context {context} apply --server-side --force-conflicts -f -"
+    );
+    run("sh", &["-c", &crds])?;
     run("helm", &args.iter().map(String::as_str).collect::<Vec<_>>())?;
     let key = team_key_ctx("default", "hearth", Some(&context))?;
     println!(

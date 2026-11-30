@@ -26,12 +26,31 @@ ENTRYPOINT ["/usr/local/bin/hearth-operator"]
 FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble AS browser
 ARG PLAYWRIGHT_VERSION
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ffmpeg xvfb tini \
+ && apt-get install -y --no-install-recommends ffmpeg xvfb xdotool tini \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g playwright@${PLAYWRIGHT_VERSION} \
  && npm cache clean --force
 COPY --from=build /out/hearth-node /usr/local/bin/hearth-node
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 USER pwuser
+EXPOSE 3000
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/hearth-node"]
+
+# A WebDriver pod for Selenium: Debian's Chromium and Firefox ESR with drivers that match them.
+FROM debian:trixie-slim AS browser-webdriver
+ARG GECKODRIVER_VERSION=0.36.0
+ARG TARGETARCH
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium chromium-driver firefox-esr \
+      xvfb xdotool ffmpeg tini ca-certificates curl fonts-liberation fonts-noto-color-emoji \
+ && case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
+      amd64) GD=linux64 ;; arm64) GD=linux-aarch64 ;; *) echo "unsupported arch" && exit 1 ;; esac \
+ && curl -fsSL "https://github.com/mozilla/geckodriver/releases/download/v${GECKODRIVER_VERSION}/geckodriver-v${GECKODRIVER_VERSION}-${GD}.tar.gz" \
+      | tar -xz -C /usr/local/bin geckodriver \
+ && apt-get purge -y curl && apt-get autoremove -y && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 1000 hearth
+COPY --from=build /out/hearth-node /usr/local/bin/hearth-node
+ENV HEARTH_PROTOCOL=webdriver
+USER 1000
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/hearth-node"]

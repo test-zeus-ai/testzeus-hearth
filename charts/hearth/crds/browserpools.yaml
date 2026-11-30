@@ -25,6 +25,11 @@
             "type": "string"
           },
           {
+            "jsonPath": ".spec.protocol",
+            "name": "Protocol",
+            "type": "string"
+          },
+          {
             "jsonPath": ".spec.playwrightVersion",
             "name": "Playwright",
             "type": "string"
@@ -88,7 +93,17 @@
                     "type": "object"
                   },
                   "playwrightVersion": {
-                    "description": "Playwright `major.minor` the pool runs. Clients must use the same.",
+                    "default": "",
+                    "description": "Playwright `major.minor` the pool runs; clients must use the same. Ignored for `webdriver`.",
+                    "type": "string"
+                  },
+                  "protocol": {
+                    "default": "playwright",
+                    "description": "`playwright` (Playwright and CDP clients) or `webdriver` (Selenium; chromium and firefox).",
+                    "enum": [
+                      "playwright",
+                      "webdriver"
+                    ],
                     "type": "string"
                   },
                   "queueTimeoutSeconds": {
@@ -137,8 +152,7 @@
                   }
                 },
                 "required": [
-                  "engine",
-                  "playwrightVersion"
+                  "engine"
                 ],
                 "type": "object"
               },

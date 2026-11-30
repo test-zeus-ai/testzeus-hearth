@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium, firefox, webkit } from "playwright";
+import { api, finished, key, newest, page, ws } from "./farm.mjs";
+
+const connect = (type, extra = "") => type.connect(`${ws}/playwright/${type.name()}?token=${key}${extra}`);
+
+for (const type of [chromium, firefox, webkit]) {
+  test(`${type.name()}: a whole browser per session, with a video`, async () => {
+    const browser = await connect(type);
+    const context = await browser.newContext({ viewport: { width: 1000, height: 600 } });
+    const p = await context.newPage();
+    await p.goto(page(`hello from ${type.name()}`));
+    assert.equal(await p.title(), "hearth");
+    const second = await browser.newContext(); // several contexts work
+    await (await second.newPage()).goto(page("second"));
+    await p.waitForTimeout(1200);
+    await browser.close();
+    const s = await newest((x) => x.engine === type.name() && x.protocol === "playwright");
+    const done = await finished(s.id);
+    assert.equal(done.state, "done", done.error);
+    assert.ok(done.artifacts.includes("video.mp4"), `artifacts: ${done.artifacts}`);
+  });
+}
+
+test("a headless launch is honoured and has no video", async () => {
+  const browser = await chromium.connect(`${ws}/playwright/chromium?token=${key}`, {
+    headers: { "x-playwright-launch-options": JSON.stringify({ headless: true }) },
+  });
+  const p = await browser.newPage();
+  await p.goto(page());
+  await browser.close();
+  const s = await finished((await newest((x) => x.engine === "chromium")).id);
+  assert.equal(s.state, "done");
+  assert.ok(!s.artifacts.includes("video.mp4"));
+});
+
+test("more sessions than warm browsers queue and all finish", async () => {
+  const n = Number(process.env.HEARTH_BURST ?? 5);
+  const times = await Promise.all(
+    Array.from({ length: n }, async () => {
+      const t = Date.now();
+      const b = await connect(chromium);
+      const p = await b.newPage();
+      await p.goto(page());
+      await b.close();
+      return Date.now() - t;
+    }),
+  );
+  assert.equal(times.length, n);
+});
+
+test("a client on another Playwright version is refused before connecting", async () => {
+  await assert.rejects(connect(chromium, "&version=1.10"), /runs Playwright 1\.64 for chromium, not 1\.10/);
+});
+
+test("an unknown engine or key is refused", async () => {
+  await assert.rejects(chromium.connect(`${ws}/playwright/chromium?token=hth_nope`), /401|not known/);
+  const res = await fetch(`${ws.replace(/^ws/, "http")}/playwright/edge?token=${key}`, {
+    headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" },
+  });
+  assert.equal(res.status, 404);
+});
+
+test("the video downloads and is a real MP4", async () => {
+  const s = await newest((x) => x.state === "done" && x.artifacts.includes("video.mp4"));
+  const res = await fetch(`${ws.replace(/^ws/, "http")}/api/sessions/${s.id}/artifacts/video.mp4`, {
+    headers: { authorization: `Bearer ${key}` },
+  });
+  assert.equal(res.status, 200);
+  const buf = Buffer.from(await res.arrayBuffer());
+  assert.ok(buf.length > 10_000, `only ${buf.length} bytes`);
+  assert.equal(buf.subarray(4, 8).toString(), "ftyp");
+  await api(`/api/sessions/${s.id}/artifacts/nope.mp4`, { expect: 404 });
+});

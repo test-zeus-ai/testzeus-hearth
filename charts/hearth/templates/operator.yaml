@@ -11,10 +11,10 @@ metadata:
   labels: {{- include "hearth.labels" . | nindent 4 }}
 rules:
   - apiGroups: [hearth.dev]
-    resources: [browserpools, teams]
+    resources: [browserpools, devicepools, teams]
     verbs: [get, list, watch]
   - apiGroups: [hearth.dev]
-    resources: [browserpools/status]
+    resources: [browserpools/status, devicepools/status]
     verbs: [get, patch, update]
   - apiGroups: [""]
     resources: [pods]
@@ -70,6 +70,12 @@ spec:
             - { name: HEARTH_NODE_ENV_SECRET, value: {{ include "hearth.name" . }}-node }
             - name: HEARTH_BROWSER_IMAGE
               value: {{ .Values.browser.image | default (printf "%s/hearth-browser:{version}" .Values.image.registry) | quote }}
+            - name: HEARTH_WEBDRIVER_IMAGE
+              value: {{ .Values.browser.webdriverImage | default (printf "%s/hearth-browser-webdriver:%s" .Values.image.registry (include "hearth.tag" .)) | quote }}
+            - name: HEARTH_ANDROID_IMAGE
+              value: {{ .Values.android.image | default (printf "%s/hearth-android:35" .Values.image.registry) | quote }}
+            - { name: HEARTH_GATEWAY_URL, value: "http://{{ include "hearth.name" . }}-gateway:{{ .Values.gateway.service.port }}" }
+            - { name: HEARTH_AGENT_SECRET, value: {{ include "hearth.name" . }}-agent-cluster }
             - { name: HEARTH_BROWSER_PULL_POLICY, value: {{ .Values.browser.pullPolicy | default .Values.image.pullPolicy | quote }} }
             - name: HEARTH_REDIS_URL
               valueFrom:

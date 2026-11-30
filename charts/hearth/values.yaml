@@ -31,8 +31,10 @@ operator:
     limits: { memory: 256Mi }
 
 browser:
-  # Image for browser pods; {version} is the pool's Playwright version.
+  # Image for Playwright browser pods; {version} is the pool's Playwright version.
   image: ""          # defaults to <registry>/hearth-browser:{version}
+  # Image for Selenium (webdriver) pods.
+  webdriverImage: "" # defaults to <registry>/hearth-browser-webdriver:<tag>
   pullPolicy: ""     # defaults to image.pullPolicy
   # Block browser pods from private networks (the cluster, the VPC). Turn off to test apps that
   # only live inside your network, or list them under allowCIDRs.
@@ -41,6 +43,7 @@ browser:
     allowCIDRs: []
 
 # One BrowserPool per entry. See `kubectl explain browserpool.spec` for every field.
+# protocol: playwright (default; Playwright and CDP clients) or webdriver (Selenium).
 pools:
   - name: chromium
     engine: chromium
@@ -57,6 +60,38 @@ pools:
     playwrightVersion: "1.64"
     warm: 1
     maxSessions: 20
+  - name: selenium-chrome
+    engine: chromium
+    protocol: webdriver
+    warm: 1
+    maxSessions: 20
+  - name: selenium-firefox
+    engine: firefox
+    protocol: webdriver
+    warm: 0
+    maxSessions: 10
+
+# Mobile devices. Each DevicePool is a set of identical devices. They come from agents on hosts
+# (macOS for iOS simulators; any machine with the Android emulator), or, for Android with
+# `cluster:` set, from emulator pods (nodes need /dev/kvm). See docs/guide/devices.md.
+devicePools: []
+#  - name: pixel8
+#    platform: android
+#    deviceName: Pixel 8
+#    osVersion: "15"
+#    cluster: { warm: 1 }          # omit to use agents on hosts
+#  - name: ipad-air
+#    platform: ios
+#    deviceName: iPad Air 11-inch (M3)
+#    osVersion: "27.2"
+
+# Hosts that may run a hearth-agent. Each gets a token (Secret <release>-agent-<host>); the agent
+# may only report devices whose ids start with "<host>-".
+agents: []
+#  - host: mac-1
+
+android:
+  image: ""          # defaults to <registry>/hearth-android:35
 
 teams:
   - name: default

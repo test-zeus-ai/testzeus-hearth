@@ -124,21 +124,33 @@ impl Operator {
     /// Cleans up finished pods, forgets registrations of gone pods, and creates or retires pods.
     pub async fn reconcile_group(&mut self, g: &Group<'_>) -> Result<Observed> {
         let selector = ListParams::default().labels(&format!("{POOL_LABEL}={}", g.name));
+        let hash = template_hash(&g.template);
         let mut alive = HashSet::new();
         for p in self.pods.list(&selector).await?.items {
             let pod_name = p.metadata.name.clone().unwrap_or_default();
+            let registered = (g.registered_as)(&pod_name);
             let phase = p
                 .status
                 .as_ref()
                 .and_then(|s| s.phase.clone())
                 .unwrap_or_default();
+            let stale = p
+                .metadata
+                .labels
+                .as_ref()
+                .and_then(|l| l.get(TEMPLATE_LABEL))
+                != Some(&hash);
             if phase == "Succeeded" || phase == "Failed" {
-                self.store
-                    .forget_pod(&g.name, &(g.registered_as)(&pod_name))
-                    .await?;
+                self.store.forget_pod(&g.name, &registered).await?;
                 self.delete_pod(&pod_name).await;
-            } else if p.metadata.deletion_timestamp.is_none() {
-                alive.insert((g.registered_as)(&pod_name));
+            } else if p.metadata.deletion_timestamp.is_some() {
+                continue;
+            } else if stale && self.store.retire_ready(&g.name, &registered).await? {
+                // An idle pod from an older template (an upgrade): replace it. Busy ones finish first.
+                tracing::info!(pool = %g.name, pod = %pod_name, "replacing an out-of-date idle pod");
+                self.delete_pod(&pod_name).await;
+            } else {
+                alive.insert(registered);
             }
         }
         let registered = self
@@ -171,10 +183,13 @@ impl Operator {
         };
         match action {
             Action::Create(n) => {
+                let mut pod = g.template.clone();
+                pod.metadata
+                    .labels
+                    .get_or_insert_with(Default::default)
+                    .insert(TEMPLATE_LABEL.into(), hash.clone());
                 for _ in 0..n {
-                    self.pods
-                        .create(&PostParams::default(), &g.template)
-                        .await?;
+                    self.pods.create(&PostParams::default(), &pod).await?;
                 }
                 tracing::info!(pool = %g.name, created = n, "added pods");
             }
@@ -219,6 +234,15 @@ impl Operator {
             tracing::debug!(pod = name, error = %e, "pod delete failed");
         }
     }
+}
+
+const TEMPLATE_LABEL: &str = "hearth.dev/template";
+
+/// A short, stable hash of a pod template, so pods made from an older one can be found.
+pub fn template_hash(pod: &Pod) -> String {
+    use sha2::{Digest, Sha256};
+    let json = serde_json::to_vec(pod).unwrap_or_default();
+    hex::encode(&Sha256::digest(&json)[..8])
 }
 
 fn status_of(obs: Observed) -> PoolStatus {
