@@ -37,6 +37,7 @@ Short guides, one task each. Start with [Getting started](getting-started.md).
 | --- | --- |
 | [HTTP API](api.md) | Every route the gateway serves, with request and response shapes |
 | [Development](development.md) | Building images, running a local farm from source, the test suites |
+| [Testing](testing.md) | What each test suite and scenario covers |
 
 Runnable examples for every client live in the
 [`examples/`](https://github.com/hearth-dev/hearth/tree/main/examples) folder of the repository.

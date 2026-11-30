@@ -115,10 +115,12 @@ The session's `error` field (in the UI, or `GET /api/sessions/{id}`) says why:
 | `the client never connected` | The gateway claimed a pod but the client went away before the session started | Usually a client that timed out while queued |
 | `never got a browser` | The request never got a browser or device: the queue timed out, or the client gave up while queued | See `pool_busy` above; raise the client's connect timeout above the queue timeout |
 | `the device restarted during the session` | The device's agent restarted and reported the device free | Check the agent's host |
+| `the browser or device went away during the session` | The browser pod or emulator pod disappeared (deleted, evicted, node lost) | Check `kubectl get events`; the slot is freed |
+| `the request was abandoned while waiting` | The request was queued for 30 minutes and its gateway was gone (restarted or killed) | Retry; it happens when a gateway dies mid-queue |
 
 ## Pods
 
-### `the browser pod could not be reached; try again`
+### `the browser pod could not be reached; try again` / `the browser pod did not answer`
 
 `502 pod_unreachable`. The gateway claimed a pod but could not open a connection to it. The pod may
 have just died, or a NetworkPolicy blocks the gateway. The chart's policy lets only pods labelled
@@ -133,10 +135,28 @@ Raise the pool's `resources.memory` and `resources.shm`. Chromium needs a large 
 - The session was headless; only headed sessions are recorded.
 - No bucket is configured: the gateway's Secret has an empty `HEARTH_S3_BUCKET`.
 - The upload failed. The browser pod logs `artifact upload failed`; since the pod is deleted right
-  after, look in your log store. With your own bucket at a private address, add it to
-  `browser.networkPolicy.allowCIDRs`.
+  after, look in your log store. Pods upload through the gateway, so check the gateway's storage
+  settings and its log.
+
+### Browser pods stay `Running` but never become ready
+
+The pod could not register with the gateway. Its log says why (`registering failed (401 ...)` or
+`heartbeat failed` means its token is unknown, for example after Redis lost its state). The
+operator removes a pod that has not registered after 10 minutes (90 s if it was made from an older
+template) and creates a new one.
+
+### `this pod already served a session`
+
+`409 used`, in a browser pod's log. A pod tried to register again after serving a session; pods
+are single-use. It is harmless: the operator replaces it.
 
 ## The web UI
+
+### `this request must come from the farm's own UI`
+
+`403 cross_origin`. A request authenticated with the UI's cookie changed something or opened a
+WebSocket from another origin (another site, or a script without `Origin`). Use an API key in a
+header for scripts and tools.
 
 ### `this session has ended` / `this session has no browser yet`
 
@@ -151,9 +171,8 @@ there is nothing to show.
 
 ### ``upload the app first (POST /api/apps or `hearth app upload`) and pass its hearth:app:<sha256> reference``
 
-`400 app_not_uploaded`. `appium:app` was a URL or a path. Upload the app and use the reference;
-see [Mobile devices](devices.md#upload-your-app). (`hearth app upload` is not built yet; use the
-API or the UI.)
+`400 app_not_uploaded`. `appium:app` was a URL or a path. Upload it with `hearth app upload <file>`, the API or
+the UI, and pass the reference; see [Mobile devices](devices.md#upload-your-app).
 
 ### `no app hearth:app:... for your team`
 
@@ -163,7 +182,7 @@ team that uploaded them; upload it with your team's key.
 ### ``send the file name in `x-filename`: an .apk, or a .zip holding one simulator .app``
 
 `400 bad_app_name`. Set the `x-filename` header to a name ending in `.apk`, `.zip` or `.app.zip`,
-without slashes. `.ipa` files are refused.
+made of letters, digits, spaces, `.`, `-` and `_`. `.ipa` files are refused.
 
 ### `apps are limited to 2 GiB` / `the upload was empty`
 
@@ -182,22 +201,39 @@ without slashes. `.ipa` files are refused.
 ### `no android became free within 300s (you were number 2 in line)`
 
 `429 pool_busy`. Every device of the pool is busy or none is ready. Check that agents are
-heart-beating (`READY` in `kubectl get devicepools`).
+heart-beating (`READY` in `kubectl get devicepools`, or `hearth status`).
 
-### `the device's agent did not answer: ...`
+### `the device's agent did not answer; try again`
 
 `502 agent_unreachable`. The gateway could not reach the agent's `agentUrl`. See
-[Device agents on hosts](agents.md#3-networking).
+[Device agents on hosts](agents.md#4-networking).
 
-### `the device could not be prepared: ...`
+### `the device could not be prepared` / `the device could not be prepared: the app could not be installed`
 
-`500 prepare_failed`. The agent failed to install the app or start recording. Its message follows
-the colon; check the agent's log.
+`500 prepare_failed`. The agent failed to install the app or start recording; the device then
+resets. The agent's log has the details (the gateway keeps them out of the client's answer).
+Check that the app suits the device (an `.apk` for Android, a simulator build for iOS).
 
-### `Appium did not answer: ...` / Appium's own message
+### `the device did not answer; try again` / Appium's own message
 
-`502 appium_unreachable` when the gateway cannot reach the device's `appiumUrl`;
-`500 appium_refused` with Appium's message when Appium rejects the capabilities.
+`502 appium_unreachable` when the agent could not be reached for the new session (`502 unknown
+error` for a later command); `500 appium_refused` with Appium's message when Appium rejects the
+capabilities.
+
+### `installing apps or moving files is not allowed; upload apps with POST /api/apps`
+
+`403 unsupported operation`. The session called an install, push or pull endpoint. Upload the app
+and pass its `hearth:app:` reference instead.
+
+### `this mobile: command is not allowed on the farm`
+
+`403 unsupported operation`. `mobile: shell`, `mobile: installApp`, file transfer and a few other
+`mobile:` commands that reach the host are blocked. See
+[Mobile devices](devices.md#commands-the-farm-blocks).
+
+### `bad command path`
+
+`400 invalid argument`. A command path held `..`, `.`, `?`, `#`, a backslash or `%`.
 
 ## Agents
 
@@ -205,9 +241,12 @@ the colon; check the agent's log.
 | --- | --- | --- |
 | `401 missing_token` | ``agents send `Authorization: Bearer <agent token>` `` | Give the agent its token |
 | `401 bad_token` | `this agent token is not known to the farm` | Check the token, and that the Secret has the `hearth.dev/agent` label |
-| `403 wrong_host` | `this token speaks for host "mac-1"` | The heartbeat's `host` must be the token's host |
-| `403 wrong_device` | `device ids from mac-1 must start with "mac-1-"; got "..."` | Name devices `<host>-...` |
+| `403 wrong_host` | `this token speaks for host "mac-1"` | `host` in the agent's config must be the token's host |
+| `403 wrong_device` | `device ids from mac-1 must start with "mac-1-"; got "..."` | Device ids are `<host>-<pool>-<n>` |
+| `403 unknown_pool` | `device pool "x" (ios) is not a DevicePool on this farm; create it first` | Add the pool under `devicePools:` with the same name and platform |
+| `400 bad_agent_url` | `agentUrl must be an http(s) URL the gateway can reach (not loopback or link-local)` | Set `agent_url` to an address gateway pods can route to |
 | `400 bad_name` | `artifact names are letters, digits, '.', '-' and '_'` | Rename the artifact |
+| `413 too_large` | `artifact too large` | Artifacts are limited to 8 GiB |
 
 ## Still stuck?
 

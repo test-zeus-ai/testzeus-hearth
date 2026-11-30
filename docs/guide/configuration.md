@@ -19,7 +19,7 @@ helm show values oci://ghcr.io/hearth-dev/charts/hearth
 
 | Value | Default | Meaning |
 | --- | --- | --- |
-| `gateway.replicas` | `2` | Gateway replicas. They are stateless; any replica serves any session |
+| `gateway.replicas` | `2` | Gateway replicas. They are stateless; any replica serves any session. Above 1, the chart adds a PodDisruptionBudget (`minAvailable: 1`) |
 | `gateway.service.type` | `ClusterIP` | `NodePort` or `LoadBalancer` to expose the gateway directly |
 | `gateway.service.port` | `80` | Service port |
 | `gateway.service.nodePort` | `null` | Fixed node port when `type: NodePort` |
@@ -46,7 +46,7 @@ The operator always runs one replica; its loop is idempotent, so a restart just 
 | `browser.image` | `""` | Image for Playwright pools; `{version}` becomes the pool's Playwright version. Empty means `<registry>/hearth-browser:{version}` |
 | `browser.webdriverImage` | `""` | Image for WebDriver (Selenium) pools. Empty means `<registry>/hearth-browser-webdriver:<tag>` |
 | `browser.pullPolicy` | `""` | Pull policy of browser and emulator pods; empty means `image.pullPolicy` |
-| `browser.networkPolicy.enabled` | `true` | Block browser and emulator pods from private networks (see [Security](security.md)) |
+| `browser.networkPolicy.enabled` | `true` | Limit browser and emulator pods to the gateway, DNS and public addresses (see [Security](security.md#network-policies)) |
 | `browser.networkPolicy.allowCIDRs` | `[]` | Private ranges browser pods may still reach, e.g. a staging app in your VPC |
 
 A pool's own `image` field overrides `browser.image` and `browser.webdriverImage`.
@@ -93,7 +93,7 @@ Setting `pools` replaces the whole list, so copy the entries you want to keep.
 | --- | --- | --- |
 | `devicePools` | `[]` | Each entry becomes a `DevicePool` (`name` plus `spec`). See [Mobile devices](devices.md#declare-a-pool) |
 | `agents` | `[]` | Hosts that may run `hearth-agent`: `- host: mac-1`. Each gets a token in the Secret `<release>-agent-<host>`. See [Device agents on hosts](agents.md) |
-| `android.image` | `""` | Image for in-cluster Android emulators; empty means `<registry>/hearth-android:35` |
+| `android.image` | `""` | Image for in-cluster Android emulators; empty means `<registry>/hearth-android:35` (published for `linux/amd64`) |
 
 The chart always creates one more agent token, `<release>-agent-cluster`, for in-cluster emulator
 pods.
@@ -105,7 +105,7 @@ pods.
 | `teams` | one team, `default` | Each entry makes a `Team` and a key Secret `<release>-key-<name>` |
 | `teams[].name` | | Team name |
 | `teams[].maxSessions` | `0` | Sessions at once; `0` means no limit |
-| `teams[].key` | `""` | Empty generates a key on first install and keeps it; set it to use your own |
+| `teams[].key` | `""` | Empty generates a key on first install and keeps it; set it to use your own (at least 32 characters, or the chart refuses to render) |
 
 See [Teams and keys](teams-and-keys.md).
 
@@ -119,10 +119,10 @@ See [Teams and keys](teams-and-keys.md).
 | `redis.image` | `valkey/valkey:8.1-alpine` | Bundled Valkey image |
 | `redis.resources` | requests `50m` CPU, `64Mi`; limit `512Mi` | Bundled Valkey resources |
 
-Hearth needs Lua scripting (`EVAL`), which every Redis and Valkey has. Browser pods register
-themselves in Redis, and their NetworkPolicy only lets them reach the bundled Redis and storage
-pods and public addresses. If your own Redis has a private address (another pod, a managed service
-in your VPC), add its range to `browser.networkPolicy.allowCIDRs`.
+Hearth needs Lua scripting (`EVAL`), which every Redis and Valkey has. Only the gateway and the
+operator connect to Redis. The bundled Valkey requires a password, generated once into the Secret
+`<release>-redis` (key `password`) and kept on upgrades; for your own Redis, put the password in
+`redis.url` (`redis://:<password>@host:6379`).
 
 ## Storage
 
@@ -139,6 +139,16 @@ in your VPC), add its range to `browser.networkPolicy.allowCIDRs`.
 
 See [Artifacts](artifacts.md).
 
+## Metrics
+
+| Value | Default | Meaning |
+| --- | --- | --- |
+| `metrics.serviceMonitor.enabled` | `false` | A Prometheus Operator `ServiceMonitor` for the gateway's `/metrics` (needs the Prometheus Operator's CRDs) |
+| `metrics.serviceMonitor.interval` | `30s` | Scrape interval |
+| `metrics.dashboard.enabled` | `false` | A ConfigMap with the Grafana dashboard, labelled `grafana_dashboard: "1"` for Grafana's sidecar |
+
+See [Operations](operations.md#metrics).
+
 ## Settings that are not Helm values
 
 Some settings exist in the binaries but the chart does not expose them yet. They are listed here so
@@ -152,6 +162,15 @@ you know the defaults:
 | Virtual screen (`HEARTH_SCREEN_WIDTH`, `HEARTH_SCREEN_HEIGHT`) | 1280 x 800 | browser pods |
 | Video frame rate (`HEARTH_VIDEO_FPS`) | 10 | browser pods |
 | Log format (`HEARTH_LOG_FORMAT=json`) and level (`RUST_LOG`) | text, `info` | every binary |
+
+And some fixed times, set in the code:
+
+| What | Time |
+| --- | --- |
+| A pod that has not registered is replaced | after 10 minutes (90 s for a pod from an older template) |
+| A queued request whose gateway is gone is failed | after 30 minutes |
+| A browser pod or device whose heartbeat is older than this is not handed out | 15 seconds |
+| Finished session records are kept | 7 days |
 
 ## Custom resources
 

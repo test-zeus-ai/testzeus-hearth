@@ -36,7 +36,7 @@ both count. When a team is at its limit, a new session is refused at once with H
 `Retry-After: 10` and the message `your team is already running its limit of 20 sessions`. The
 slot comes back when a session ends.
 
-`GET /api/me` shows a team its own usage:
+`GET /api/me` (or `hearth status`) shows a team its own usage:
 
 ```json
 {"team": "checkout", "activeSessions": 3, "maxSessions": 20}
@@ -75,7 +75,7 @@ stringData:
 For each team in values, the chart creates `<release>-key-<team>`:
 
 - With `key: ""` (the default) a key is generated on first install and kept on every upgrade.
-- With `key: <value>` the chart uses your value. Prefer creating the Secret yourself (or with an
+- With `key: <value>` the chart uses your value, which must be at least 32 characters. Prefer creating the Secret yourself (or with an
   external secret manager) over putting keys in a values file.
 - These Secrets carry `helm.sh/resource-policy: keep`, so uninstalling the chart leaves them and a
   reinstall keeps the same keys.

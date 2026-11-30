@@ -73,7 +73,7 @@ Runnable examples:
 | --- | --- |
 | `browserName` | `chrome` (or `chromium`) and `firefox` pick the engine. Anything else is refused with `session not created`. |
 | `hearth:options` | Farm options, removed before the browser sees them. `{"pool": "<name>"}` picks a WebDriver pool by name. |
-| `goog:chromeOptions`, `moz:firefoxOptions` | Passed through. Hearth sets the browser binary, adds `--no-sandbox` (the pod is the sandbox) and sizes the window to the virtual screen. |
+| `goog:chromeOptions`, `moz:firefoxOptions` | Hearth always uses the pod's own browser binary, adds `--no-sandbox` for Chrome (the pod is the sandbox) and sizes the window to the virtual screen. Only `args`, `prefs`, `excludeSwitches`, `mobileEmulation`, `perfLoggingPrefs`, `windowTypes`, `log` and `profile` are kept, so `extensions` and `debuggerAddress` are dropped. Flags that launch other programs or open remote debugging are removed; see [Security](security.md#launch-options-and-browser-flags). |
 | `browserVersion`, `platformName` | Removed: each pool runs one browser build on Linux. |
 | `se:*` | Removed. |
 

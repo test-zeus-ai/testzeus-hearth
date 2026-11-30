@@ -96,3 +96,4 @@ nav:
   - Reference:
       - HTTP API: guide/api.md
       - Development: guide/development.md
+      - Testing: guide/testing.md

@@ -101,11 +101,16 @@ if idle > wanted:   once that has lasted scaleDownDelaySeconds, remove the extra
 - Any new demand resets the scale-down clock.
 - A finished browser pod exits; the operator deletes it and the formula above decides whether to
   replace it.
+- A pod that has not registered with the gateway 10 minutes after it was created (it failed to
+  boot, or the farm's state was lost) is deleted and replaced.
+- If a busy pod disappears (deleted, evicted, its node lost), its session is marked failed with
+  `the browser or device went away during the session` and the team's slot is freed.
 
 ### The queue
 
 When no pod is ready, the request waits in the pool's queue, oldest first, and the queued count
-makes the operator add pods. The client's connection stays open while it waits. After
+makes the operator add pods. A queued request whose gateway died (and so stopped waiting for it) is
+failed after 30 minutes and its team slot freed. The client's connection stays open while it waits. After
 `queueTimeoutSeconds` the gateway gives up with HTTP 429, `pool_busy`, `Retry-After: 15`, and a
 message with the client's place in line.
 
@@ -143,7 +148,8 @@ Use `nodeSelector` to keep browsers on a dedicated node group, sized so a node h
 Every pod is labelled with a hash of the pod template it was made from (`hearth.dev/template`).
 When the template changes, for example a new image after `helm upgrade` or a change to `resources`,
 the operator deletes idle pods made from the old template and creates new ones. Busy pods finish
-their session first, then are replaced as they exit. Clients see no interruption.
+their session first, then are replaced as they exit. A pod from the old template that has not
+registered within 90 seconds is replaced too. Clients see no interruption.
 
 ## DevicePool
 

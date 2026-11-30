@@ -1,34 +1,33 @@
 # Architecture
 
-Hearth is four programs written in Rust, a Redis (Valkey) for shared state and an S3-compatible
-store for artifacts.
+Hearth is five programs written in Rust, a Redis (Valkey) for shared state and an S3-compatible
+store for artifacts. Only the gateway and the operator hold Redis and storage credentials.
 
 ```mermaid
 flowchart TB
     runners["Playwright / Selenium / Appium runners<br/>and people in the web UI"]
     gw["hearth-gateway<br/>(stateless, any number of replicas)"]
-    redis[("Redis / Valkey<br/>sessions, queue, pods, devices, keys")]
-    s3[("S3-compatible store<br/>videos, apps, artifacts")]
+    redis[("Redis / Valkey<br/>sessions, queue, pods, devices, key hashes")]
+    s3[("S3-compatible store<br/>videos, device logs, apps")]
     op["hearth-operator<br/>(one replica)"]
     k8s["Kubernetes API<br/>BrowserPool, DevicePool, Team, Secrets"]
     subgraph cluster["Pods the operator runs"]
-        bp["browser pods<br/>hearth-node + Playwright server or WebDriver<br/>one session each"]
+        bp["browser pods<br/>hearth-node + Playwright server or WebDriver<br/>one session each, no farm credentials"]
         ep["emulator pods (optional)<br/>Android emulator + Appium + hearth-agent"]
     end
     hosts["hosts outside the cluster<br/>hearth-agent + simulators or emulators + Appium"]
 
     runners -- "one URL, API key" --> gw
     gw <--> redis
+    gw <--> s3
     gw -- "WebSocket / HTTP proxy" --> bp
-    gw -- "Appium W3C + agent calls" --> ep
-    gw -- "Appium W3C + agent calls" --> hosts
-    ep -- "heartbeats" --> gw
-    hosts -- "heartbeats, artifact uploads" --> gw
-    bp -- "register, heartbeat" --> redis
-    bp -- "upload video" --> s3
-    gw -- "stream artifacts, store apps" --> s3
+    bp -- "register, heartbeat, upload video<br/>(pod token, /internal/node)" --> gw
+    gw -- "prepare, release, live view,<br/>Appium commands (via the agent)" --> ep
+    gw -- "prepare, release, live view,<br/>Appium commands (via the agent)" --> hosts
+    ep -- "heartbeats, artifacts" --> gw
+    hosts -- "heartbeats, app downloads, artifacts<br/>(agent token, /internal/agent)" --> gw
     op -- "watch resources, create and delete pods" --> k8s
-    op -- "publish pools, teams, key hashes, agent tokens" --> redis
+    op -- "publish pools, teams, key and token hashes" --> redis
 ```
 
 ## The parts
@@ -37,8 +36,9 @@ flowchart TB
 queues the request if no browser is free, claims a browser pod or a device, and then proxies the
 session: it splices Playwright and CDP WebSockets straight through to the pod, and forwards
 Selenium and Appium HTTP commands. It also serves the web UI, the JSON API, live view, take
-control, artifact downloads and `/metrics`. All state is in Redis, so any replica can serve any
-session and replicas can come and go.
+control, artifact downloads and `/metrics`, and it is the only way browser pods and device agents
+reach the farm's state and storage. All state is in Redis, so any replica can serve any session
+and replicas can come and go.
 
 **hearth-operator** runs one reconcile loop every 3 seconds. Each pass it:
 
@@ -46,30 +46,32 @@ session and replicas can come and go.
    `hearth.dev/team`, and the hashes of agent tokens in Secrets labelled `hearth.dev/agent`.
 2. Publishes every `BrowserPool` and `DevicePool` for the gateway.
 3. Sizes each browser pool (and each `DevicePool` with `cluster:` set): deletes finished pods,
-   creates pods to cover the warm count plus the queue, and removes idle pods above it after a
-   delay. See [Pools and scaling](pools-and-scaling.md).
-4. Writes `ready`, `busy`, `starting` and `queued` counts into each pool's status.
+   creates pods to cover the warm count plus the queue, removes idle pods above it after a delay,
+   replaces idle pods made from an older template, and removes pods that never register. Each new
+   browser pod gets its own name and a random token (`HEARTH_POD_TOKEN`), whose hash it records.
+   See [Pools and scaling](pools-and-scaling.md).
+4. Fails sessions whose browser pod or emulator pod disappeared, and frees their team slots.
+5. Writes `ready`, `busy`, `starting` and `queued` counts into each pool's status.
 
 The loop is safe to restart at any point: every decision is made from what Kubernetes and Redis
 say at that moment.
 
 **hearth-node** runs inside every browser pod. On start it brings up a virtual screen (Xvfb) and
 either `playwright run-server` or a WebDriver (chromedriver or geckodriver), then registers the pod
-as ready in Redis and heartbeats every 2 seconds. It serves exactly one session: it records the
-screen with ffmpeg while the client works, uploads the video when the session ends, and exits.
+with the gateway (`/internal/node/register`, with its pod token) and heartbeats every 2 seconds.
+It serves exactly one session: it records the screen with ffmpeg while the client works, uploads
+the video through the gateway when the session ends, and exits. It holds no Redis or storage
+credentials.
 
 **hearth-agent** runs next to devices: on a Mac with iOS simulators, on a Linux or macOS host with
 Android emulators, or inside an in-cluster emulator pod. It reports its devices to the gateway by
-heartbeat, prepares a device for a session (installs the app, starts recording), and resets it
-afterwards. Agents never see Redis or object storage; everything goes through the gateway. See
-[Device agents on hosts](agents.md).
+heartbeat, prepares a device for a session (installs the app, starts recording), forwards the
+session's Appium commands to the device's Appium on its own host, and resets the device
+afterwards. See [Device agents on hosts](agents.md).
 
-!!! note
-    `hearth-agent` is being finished separately and is not in the repository yet. The gateway
-    side of the agent protocol is built.
-
-**hearth** is the command line: `hearth up` and `hearth down` for a local farm on kind, and
-`hearth key` to print a team's key.
+**hearth** is the command line: `hearth up` and `hearth down` for a local farm on kind,
+`hearth status` for pools and queues, `hearth key` and `hearth agent-token` to print a team's key
+or a host's token, and `hearth app upload` for device apps.
 
 ## How a Playwright session flows
 
@@ -89,7 +91,8 @@ sequenceDiagram
     G-->>C: 101 Switching Protocols (spliced to the pod)
     C->>N: Playwright protocol, end to end
     C->>G: close
-    N->>N: stop recording, upload video.mp4, mark the session done, exit
+    N->>G: upload video.mp4, report the outcome (pod token)
+    N->>N: exit
     Note over N: the operator deletes the pod and a fresh one replaces it
 ```
 
@@ -99,17 +102,20 @@ sequenceDiagram
    client's `User-Agent` (or `?version=`). A version with no pool is refused before the WebSocket
    upgrade, with a message that lists what the farm runs.
 3. It joins the pool's queue, oldest request first, and claims a ready pod with one atomic Redis
-   script. If none is free it keeps the client's upgrade request open and retries every 250 ms. A
-   request that gives up loses its place within a few seconds.
+   script, and marks the pod as used so it can never register as ready again. If none is free it
+   keeps the client's upgrade request open and retries every 250 ms. A request that gives up loses
+   its place within a few seconds; one whose gateway died is failed after 30 minutes.
 4. It opens a WebSocket to the pod, presenting the pod's own secret, and splices the two together.
    From here the client speaks Playwright's protocol with the pod.
 5. When the client disconnects, the session reaches its maximum duration, or someone presses Stop
-   in the UI, the pod stops recording, uploads the video, records the outcome, gives back the
-   team slot and exits. The operator deletes it and creates a fresh one if the pool needs it.
+   in the UI, the pod stops recording, uploads the video through the gateway, reports the outcome
+   (which gives back the team slot) and exits. The operator deletes it and creates a fresh one if the pool needs it.
 
 Selenium follows the same steps over HTTP: `POST /wd/hub/session` claims a WebDriver pod, and
 every later command for that session id is forwarded to it. Appium sessions claim a device instead
-of a pod; see [Mobile devices](devices.md).
+of a pod: the gateway asks the device's agent to prepare it, then sends the new-session request
+and every later command to the agent, which forwards them to the device's Appium. See
+[Mobile devices](devices.md).
 
 ## Why one session per pod
 
@@ -135,11 +141,12 @@ between sessions by their agent.
 
 | State | Where | Lifetime |
 | --- | --- | --- |
-| Sessions, queue, pod and device registrations, team counters, UI sign-ins | Redis, under a prefix (`hearth` by default) | Session records 7 days; the rest is live state |
+| Sessions, queue, pod and device registrations, pod token hashes, team counters, UI sign-ins | Redis, under a prefix (`hearth` by default) | Session records 7 days; the rest is live state |
 | Pools, teams | `BrowserPool`, `DevicePool`, `Team` resources | Until you delete them |
 | API keys, agent tokens | Secrets labelled `hearth.dev/team` or `hearth.dev/agent` | Kept even if the chart is uninstalled |
 | Videos, device artifacts, uploaded apps | The S3-compatible bucket | Until you delete them |
 
 The bundled Valkey keeps nothing on disk. Losing it ends running sessions and clears the session
-list; pools, teams and keys are published again by the operator within seconds. See
-[Operations](operations.md).
+list; pools, teams and keys are published again by the operator within seconds, and agents report
+their devices again on their next heartbeat. See [Operations](operations.md#what-state-matters)
+for how browser pods recover.

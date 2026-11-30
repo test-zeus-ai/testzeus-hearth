@@ -1,16 +1,14 @@
 # Appium with pytest (Python), Android and iOS
 
-Needs a farm with device pools that have devices (agents on hosts, or in-cluster emulators) and
-your app uploaded. See [Mobile devices](https://hearth.dev/guide/devices/).
+Needs a farm with device pools (`DevicePool`s) that have devices, from `hearth-agent` on a host or
+in-cluster emulators, and your app uploaded. See [Mobile devices](https://hearth.dev/guide/devices/).
 
 ```bash
 export HEARTH_URL=http://localhost:8080 HEARTH_KEY=hth_...
 
-# Upload once; the answer's "ref" is the reference.
-curl -sS -X POST "$HEARTH_URL/api/apps" -H "Authorization: Bearer $HEARTH_KEY" \
-  -H "x-filename: app-debug.apk" --data-binary @app-debug.apk
-export HEARTH_ANDROID_APP=hearth:app:<sha256>
-export HEARTH_IOS_APP=hearth:app:<sha256>      # a simulator .app packed as .zip
+# Upload once; each command prints the app's hearth:app:<sha256> reference.
+export HEARTH_ANDROID_APP=$(hearth app upload app-debug.apk)
+export HEARTH_IOS_APP=$(hearth app upload MyApp.app.zip)   # a simulator .app packed as .zip
 
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt

@@ -35,8 +35,8 @@ const browser = await chromium.connect(`ws://localhost:8080/playwright/chromium?
   See [Playwright](guide/playwright.md).
 - **Selenium**: a Grid-compatible W3C endpoint at `/wd/hub` for Chrome and Firefox. See
   [Selenium](guide/selenium.md).
-- **Appium**: the same `/wd/hub` serves Android emulators and iOS simulators that agents report
-  from hosts, or Android emulators that run as pods. See [Mobile devices](guide/devices.md).
+- **Appium**: the same `/wd/hub` serves Android emulators and iOS simulators that `hearth-agent`
+  reports from hosts, or Android emulators that run as pods. See [Mobile devices](guide/devices.md).
 
 And a web UI on the same URL: running sessions with a live view you can take control of,
 recordings, pools, app uploads and copy-paste connect snippets. See [The web UI](guide/ui.md).
@@ -56,6 +56,6 @@ recordings, pools, app uploads and copy-paste connect snippets. See [The web UI]
 All guides are listed in the [guide index](guide/index.md).
 
 !!! note "Status"
-    Hearth is early. Browsers (Playwright, CDP, Selenium), the web UI, teams, limits, warm pools
-    and video work today. Device sessions work on the gateway side; the device agent
-    (`hearth-agent`) is still being finished. Each guide says plainly what is not built yet.
+    Hearth is early: there is no release yet. Browsers (Playwright, CDP, Selenium), Android
+    emulators and iOS simulators, the web UI, teams, limits, warm pools and recordings work today.
+    Each guide says plainly what is not built yet.

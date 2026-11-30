@@ -6,8 +6,10 @@ Every route the gateway serves. All of them are on the one farm URL.
 
 - **Auth.** Routes marked *key* need an API key, sent as `Authorization: Bearer <key>`, as the
   password of HTTP basic auth, as `x-hearth-key: <key>`, or as `?token=<key>`. The web UI's
-  `hearth_session` cookie (from `POST /api/auth/login`) works on the same routes. Everything is
-  scoped to the key's team; another team's objects answer `404`.
+  `hearth_session` cookie (from `POST /api/auth/login`) works on the same routes, but a
+  cookie-authenticated request that is not a `GET`, or that opens a WebSocket, must come from the
+  farm's own pages (`Sec-Fetch-Site: same-origin` or a matching `Origin`), else
+  `403 cross_origin`. Everything is scoped to the key's team; another team's objects answer `404`.
 - **Errors.** JSON routes answer `{"error": {"code": "...", "message": "..."}}` with an HTTP
   status. WebDriver routes answer in W3C form: `{"value": {"error", "message", "stacktrace"}}`.
   Refusals that are worth retrying carry `Retry-After`. Codes are listed in
@@ -50,9 +52,10 @@ Served under `/wd/hub` and at the root, as Selenium Grid 4 does:
 | `GET /wd/hub/status`, `GET /status` | none | `{"value": {"ready": bool, "message": string}}` |
 | `POST /wd/hub/session`, `POST /session` | key | New session. The body is a W3C new-session request (`capabilities.alwaysMatch` merged with the first `firstMatch`, or legacy `desiredCapabilities`) |
 | `* /wd/hub/session/{id}`, `* /session/{id}` | key | `DELETE` ends the session; other methods are forwarded |
-| `* /wd/hub/session/{id}/{rest...}`, `* /session/{id}/{rest...}` | key | Any WebDriver or Appium command, forwarded to the session's browser or device |
+| `* /wd/hub/session/{id}/{rest...}`, `* /session/{id}/{rest...}` | key | Any WebDriver or Appium command, forwarded to the session's browser or device. Paths with `..`, `.`, `?`, `#`, `\` or `%` answer `400 invalid argument`; blocked device commands answer `403 unsupported operation` |
 
-The new-session answer is the driver's own, with `value.sessionId` replaced by the farm's session
+The key is checked before the request body is read; a missing or unknown key answers a W3C
+`session not created` error with status 401. The new-session answer is the driver's own, with `value.sessionId` replaced by the farm's session
 id. Capabilities the gateway reads: `browserName`, `platformName`, `appium:deviceName`,
 `appium:platformVersion`, `appium:app`, and `hearth:options` (`{"pool": "<name>"}`). See
 [Selenium](selenium.md#capabilities) and [Mobile devices](devices.md#capabilities-the-farm-owns).
@@ -183,8 +186,9 @@ gateway turns each input into an Appium call on the running session:
 
 ### `GET /api/sessions/{id}/artifacts/{name}` (key)
 
-Streams one artifact, for example `video.mp4`, with its content type. `404 not_found` if the
-session has no such artifact.
+Streams one artifact, for example `video.mp4` or `device.log`, with its content type,
+`X-Content-Type-Options: nosniff`, and `Content-Disposition: inline` for videos and images or
+`attachment` for everything else. `404 not_found` if the session has no such artifact.
 
 ### `GET /api/apps` (key)
 
@@ -197,7 +201,7 @@ The team's uploaded apps:
 ### `POST /api/apps` (key)
 
 Uploads an app. The body is the raw file; the `x-filename` header is its name (`.apk`, `.zip` or
-`.app.zip`). Answers the app record as above. Errors: `400 bad_app_name`, `400 empty`,
+`.app.zip`; letters, digits, spaces, `.`, `-` and `_`). `hearth app upload <file>` does the same. Answers the app record as above. Errors: `400 bad_app_name`, `400 empty`,
 `413 too_large` (over 2 GiB), `503 no_storage`.
 
 ## Agent routes
@@ -209,7 +213,25 @@ Used by `hearth-agent`; authenticated with `Authorization: Bearer <agent token>`
 | --- | --- |
 | `POST /internal/agent/heartbeat` | Reports the host's devices. `{"ok": true}` |
 | `GET /internal/agent/apps/{sha256}` | Downloads an uploaded app |
-| `PUT /internal/agent/sessions/{session}/artifacts/{name}` | Uploads a session artifact. `201` |
+| `PUT /internal/agent/sessions/{session}/artifacts/{name}` | Uploads a session artifact (up to 8 GiB). `201` |
+
+Heartbeat refusals: `403 wrong_host`, `403 wrong_device`, `403 unknown_pool`,
+`400 bad_agent_url`.
+
+## Browser pod routes
+
+Used by `hearth-node` inside browser pods; authenticated with `Authorization: Bearer <pod token>`
+(the `HEARTH_POD_TOKEN` the operator gave the pod). Each call is limited to that pod and the one
+session it was given; another session id answers `404`.
+
+| Route | What |
+| --- | --- |
+| `POST /internal/node/register` | `{"addr": "host:port", "token": "<secret for the gateway, 32+ chars>"}`. `204`; `409 used` if the pod already served a session, `409 busy` if it is not idle, `400 bad_registration` |
+| `POST /internal/node/heartbeat` | `{"known": bool, "state": "ready" \| "leased" \| ..., "session": id \| null}` |
+| `POST /internal/node/retire` | An idle pod is shutting down. `204` |
+| `POST /internal/node/sessions/{id}/running` | The session started. `204` |
+| `PUT /internal/node/sessions/{id}/artifacts/{name}` | Uploads an artifact (up to 8 GiB). `201` |
+| `POST /internal/node/sessions/{id}/finish` | `{"error": string \| null}`: records the outcome and frees the team slot. `204` |
 
 ## The web UI
 
