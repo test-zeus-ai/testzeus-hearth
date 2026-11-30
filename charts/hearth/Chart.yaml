@@ -1,0 +1,12 @@
+apiVersion: v2
+name: hearth
+description: A browser and device farm for Kubernetes. One URL for Playwright, Selenium and Appium.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://hearth.dev
+sources:
+  - https://github.com/hearth-dev/hearth
+keywords: [playwright, selenium, appium, browser, testing, grid]
+annotations:
+  licenses: Apache-2.0

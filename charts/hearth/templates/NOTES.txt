@@ -1,0 +1,13 @@
+Hearth is starting. Browser pods take a minute to pull on first install.
+
+Get the API key of the "default" team:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "hearth.name" . }}-key-default -o jsonpath='{.data.key}' | base64 -d
+
+Reach the gateway locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "hearth.name" . }}-gateway 8080:{{ .Values.gateway.service.port }}
+
+Then, from Playwright:
+  const browser = await chromium.connect(`ws://localhost:8080/playwright/chromium?token=${KEY}`);
+
+Pools:
+  kubectl -n {{ .Release.Namespace }} get browserpools

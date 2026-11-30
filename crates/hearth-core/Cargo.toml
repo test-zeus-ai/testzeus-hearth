@@ -1,0 +1,30 @@
+[package]
+name = "hearth-core"
+description = "Shared model, Redis state and proxy helpers for Hearth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+redis.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+sha2.workspace = true
+hex.workspace = true
+rand.workspace = true
+object_store.workspace = true
+clap.workspace = true
+rustls.workspace = true
+
+[dev-dependencies]
+redis.workspace = true

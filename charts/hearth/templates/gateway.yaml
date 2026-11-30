@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hearth.name" . }}-gateway
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels: {{- include "hearth.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+      annotations:
+        checksum/node: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      # Open sessions are WebSockets spliced through the gateway; give them time to finish.
+      terminationGracePeriodSeconds: {{ add .Values.gateway.drainSeconds 30 }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: gateway
+          image: {{ include "hearth.image" (dict "root" . "name" "hearth-gateway") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - secretRef: { name: {{ include "hearth.name" . }}-node }
+          env:
+            - { name: HEARTH_REDIS_PREFIX, value: {{ .Values.redis.prefix | quote }} }
+            - { name: HEARTH_DRAIN_SECS, value: {{ .Values.gateway.drainSeconds | quote }} }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          lifecycle:
+            # Let the Service stop sending new connections before the gateway stops accepting.
+            preStop:
+              sleep: { seconds: 10 }
+          resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "hearth.name" . }}-gateway
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.gateway.service.type }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: gateway
+  ports:
+    - name: http
+      port: {{ .Values.gateway.service.port }}
+      targetPort: http
+      {{- with .Values.gateway.service.nodePort }}
+      nodePort: {{ . }}
+      {{- end }}
+{{- with .Values.gateway.ingress }}
+{{- if .enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "hearth.name" $ }}-gateway
+  labels: {{- include "hearth.labels" $ | nindent 4 }}
+  annotations: {{- toYaml .annotations | nindent 4 }}
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .tls }}
+  tls: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "hearth.name" $ }}-gateway
+                port: { name: http }
+{{- end }}
+{{- end }}

@@ -1,0 +1,146 @@
+//! Getting a browser pod for a new session: team limit, fair queue, claim.
+
+use std::time::{Duration, Instant};
+
+use axum::http::StatusCode;
+use hearth_core::model::{PoolInfo, SessionState};
+use hearth_core::store::{Claim, PodInfo, SessionRecord, Store, now_ms};
+
+use crate::error::ApiError;
+use crate::metrics::Metrics;
+
+const POLL: Duration = Duration::from_millis(250);
+
+/// A session that has a pod. From here on the node owns the team slot and the outcome.
+pub struct Allocated {
+    pub session: SessionRecord,
+    pub pod: PodInfo,
+    pub waited: Duration,
+}
+
+/// Cleans up a session that never got a pod, including when the client hangs up mid-queue and
+/// the request future is dropped.
+struct Pending {
+    store: Store,
+    pool: String,
+    session: String,
+    team: String,
+    armed: bool,
+}
+
+impl Pending {
+    fn disarm(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let (store, pool, session, team) = (
+            self.store.clone(),
+            self.pool.clone(),
+            self.session.clone(),
+            self.team.clone(),
+        );
+        tokio::spawn(async move {
+            let _ = store.leave_queue(&pool, &session).await;
+            let _ = store.release_team_slot(&team).await;
+            let _ = store
+                .update_session(
+                    &session,
+                    &[
+                        ("state", SessionState::Failed.as_str().into()),
+                        ("endedMs", now_ms().to_string()),
+                        ("error", "never got a browser".into()),
+                    ],
+                )
+                .await;
+        });
+    }
+}
+
+pub async fn allocate(
+    store: &Store,
+    metrics: &Metrics,
+    pool: &PoolInfo,
+    team: &str,
+    protocol: &str,
+    client: Option<String>,
+) -> Result<Allocated, ApiError> {
+    if !store.reserve_team_slot(team).await? {
+        metrics.rejected(pool, "team_limit");
+        let max = store.team_limit(team).await?;
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "team_limit",
+            format!("your team is already running its limit of {max} sessions"),
+        )
+        .retry_after(10));
+    }
+    let id = uuid::Uuid::now_v7().simple().to_string();
+    let mut session = SessionRecord {
+        id: id.clone(),
+        team: team.to_string(),
+        pool: pool.name.clone(),
+        engine: pool.engine.to_string(),
+        protocol: protocol.to_string(),
+        state: SessionState::Queued.as_str().into(),
+        client,
+        created_ms: now_ms(),
+        ..Default::default()
+    };
+    let guard = Pending {
+        store: store.clone(),
+        pool: pool.name.clone(),
+        session: id.clone(),
+        team: team.to_string(),
+        armed: true,
+    };
+    store.save_session(&session).await?;
+    store.enqueue(&pool.name, &id).await?;
+
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(pool.queue_timeout_secs);
+    let pod_name = loop {
+        match store.claim(&pool.name, &id, &id).await? {
+            Claim::Pod(name) => break name,
+            Claim::Waiting { position } => {
+                if Instant::now() >= deadline {
+                    metrics.rejected(pool, "queue_timeout");
+                    return Err(ApiError::new(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        "pool_busy",
+                        format!(
+                            "no {} browser became free within {}s (you were number {} in line)",
+                            pool.engine,
+                            pool.queue_timeout_secs,
+                            position + 1
+                        ),
+                    )
+                    .retry_after(15));
+                }
+                store.touch_waiter(&id).await?;
+                tokio::time::sleep(POLL).await;
+            }
+        }
+    };
+    let waited = started.elapsed();
+    metrics.observe_wait(pool, waited);
+    let pod = store
+        .pod(&pod_name)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("claimed pod {pod_name} has no record"))?;
+    guard.disarm();
+    store
+        .update_session(&id, &[("pod", pod_name.clone())])
+        .await?;
+    session.pod = Some(pod_name);
+    Ok(Allocated {
+        session,
+        pod,
+        waited,
+    })
+}

@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "hearth.name" . }}-operator
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "hearth.name" . }}-operator
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [hearth.dev]
+    resources: [browserpools, teams]
+    verbs: [get, list, watch]
+  - apiGroups: [hearth.dev]
+    resources: [browserpools/status]
+    verbs: [get, patch, update]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "hearth.name" . }}-operator
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "hearth.name" . }}-operator
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "hearth.name" . }}-operator
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hearth.name" . }}-operator
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  # One operator; its loop is idempotent, so a restart just picks up where things are.
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: operator
+  template:
+    metadata:
+      labels: {{- include "hearth.labels" . | nindent 8 }}
+        app.kubernetes.io/component: operator
+    spec:
+      serviceAccountName: {{ include "hearth.name" . }}-operator
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: operator
+          image: {{ include "hearth.image" (dict "root" . "name" "hearth-operator") }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - { name: HEARTH_NAMESPACE, value: {{ .Release.Namespace | quote }} }
+            - { name: HEARTH_REDIS_PREFIX, value: {{ .Values.redis.prefix | quote }} }
+            - { name: HEARTH_NODE_ENV_SECRET, value: {{ include "hearth.name" . }}-node }
+            - name: HEARTH_BROWSER_IMAGE
+              value: {{ .Values.browser.image | default (printf "%s/hearth-browser:{version}" .Values.image.registry) | quote }}
+            - { name: HEARTH_BROWSER_PULL_POLICY, value: {{ .Values.browser.pullPolicy | default .Values.image.pullPolicy | quote }} }
+            - name: HEARTH_REDIS_URL
+              valueFrom:
+                secretKeyRef: { name: {{ include "hearth.name" . }}-node, key: HEARTH_REDIS_URL }
+          resources: {{- toYaml .Values.operator.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }

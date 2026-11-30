@@ -1,0 +1,44 @@
+{{- define "hearth.name" -}}{{ .Release.Name }}{{- end -}}
+
+{{- define "hearth.labels" -}}
+app.kubernetes.io/name: hearth
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+{{- end -}}
+
+{{- define "hearth.tag" -}}{{ .Values.image.tag | default .Chart.AppVersion }}{{- end -}}
+
+{{- define "hearth.image" -}}
+{{ .root.Values.image.registry }}/{{ .name }}:{{ include "hearth.tag" .root }}
+{{- end -}}
+
+{{- define "hearth.redisUrl" -}}
+{{- if .Values.redis.enabled -}}
+redis://{{ include "hearth.name" . }}-redis:6379
+{{- else -}}
+{{ required "redis.url is required when redis.enabled is false" .Values.redis.url }}
+{{- end -}}
+{{- end -}}
+
+{{- define "hearth.s3Endpoint" -}}
+{{- if .Values.storage.bundled.enabled -}}
+http://{{ include "hearth.name" . }}-s3:8333
+{{- else -}}
+{{ .Values.storage.s3.endpoint }}
+{{- end -}}
+{{- end -}}
+
+{{/* Bundled S3 store credentials: generated once, then reused from the existing Secret. */}}
+{{- define "hearth.s3Creds" -}}
+{{- $name := printf "%s-s3" (include "hearth.name" .) -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $name -}}
+{{- if $existing -}}
+user: {{ index $existing.data "AWS_ACCESS_KEY_ID" | b64dec }}
+password: {{ index $existing.data "AWS_SECRET_ACCESS_KEY" | b64dec }}
+{{- else -}}
+user: hearth
+password: {{ randAlphaNum 40 }}
+{{- end -}}
+{{- end -}}

@@ -1,0 +1,23 @@
+[package]
+name = "hearth-gateway"
+description = "The single public endpoint of a Hearth farm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hearth-core.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+axum.workspace = true
+hyper.workspace = true
+http.workspace = true
+bytes.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+clap.workspace = true
+uuid.workspace = true
+object_store.workspace = true
+prometheus-client.workspace = true

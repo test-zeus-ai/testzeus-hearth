@@ -1,0 +1,15 @@
+[package]
+name = "hearth-cli"
+description = "The hearth command: a local farm in one line, keys and status"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "hearth"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde_json.workspace = true

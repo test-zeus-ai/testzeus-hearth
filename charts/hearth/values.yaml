@@ -1,0 +1,91 @@
+# Hearth — a browser farm for Kubernetes.
+# Defaults give a working farm on any cluster: bundled Valkey and an S3 store, three browser pools and a
+# "default" team with a generated API key.
+
+image:
+  registry: ghcr.io/hearth-dev
+  tag: ""            # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+
+gateway:
+  replicas: 2
+  service:
+    type: ClusterIP   # NodePort or LoadBalancer to expose it directly
+    port: 80
+    nodePort: null
+  # How long a gateway keeps serving open sessions after it is asked to stop.
+  drainSeconds: 3600
+  resources:
+    requests: { cpu: 250m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  ingress:
+    enabled: false
+    className: ""
+    host: ""
+    tls: []
+    annotations: {}
+
+operator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+browser:
+  # Image for browser pods; {version} is the pool's Playwright version.
+  image: ""          # defaults to <registry>/hearth-browser:{version}
+  pullPolicy: ""     # defaults to image.pullPolicy
+  # Block browser pods from private networks (the cluster, the VPC). Turn off to test apps that
+  # only live inside your network, or list them under allowCIDRs.
+  networkPolicy:
+    enabled: true
+    allowCIDRs: []
+
+# One BrowserPool per entry. See `kubectl explain browserpool.spec` for every field.
+pools:
+  - name: chromium
+    engine: chromium
+    playwrightVersion: "1.64"
+    warm: 2
+    maxSessions: 50
+  - name: firefox
+    engine: firefox
+    playwrightVersion: "1.64"
+    warm: 1
+    maxSessions: 20
+  - name: webkit
+    engine: webkit
+    playwrightVersion: "1.64"
+    warm: 1
+    maxSessions: 20
+
+teams:
+  - name: default
+    maxSessions: 0     # 0 = no limit
+    # A key is generated on first install and kept on upgrades. Set one to use your own.
+    key: ""
+
+redis:
+  # Bundled Valkey. Set enabled: false and url to use your own Redis.
+  enabled: true
+  url: ""
+  prefix: hearth
+  image: valkey/valkey:8.1-alpine
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 512Mi }
+
+storage:
+  # Bundled SeaweedFS (Apache-2.0) serving the S3 API, so a fresh install keeps artifacts with no
+  # setup. Set enabled: false and fill s3 to use S3, GCS, R2, MinIO, ...
+  bundled:
+    enabled: true
+    image: chrislusf/seaweedfs:4.56
+    size: 20Gi
+    storageClass: ""
+  s3:
+    bucket: hearth
+    endpoint: ""       # empty means AWS S3
+    region: us-east-1
+    # Name of a Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or empty for workload
+    # identity. Ignored with the bundled store.
+    credentialsSecret: ""

@@ -1,0 +1,149 @@
+//! The JSON API used by the CLI and the UI. Every route is scoped to the caller's team.
+
+use axum::Json;
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use futures::TryStreamExt;
+use hearth_core::store::{PoolCounts, SessionRecord};
+use object_store::ObjectStoreExt;
+use object_store::path::Path as ObjectPath;
+use serde::{Deserialize, Serialize};
+
+use crate::AppState;
+use crate::auth::Team;
+use crate::error::ApiError;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolView {
+    name: String,
+    engine: String,
+    playwright_version: String,
+    max_sessions: u32,
+    #[serde(flatten)]
+    counts: PoolCounts,
+}
+
+pub async fn pools(
+    State(state): State<AppState>,
+    _team: Team,
+) -> Result<Json<Vec<PoolView>>, ApiError> {
+    let mut out = Vec::new();
+    for p in state.store.pools().await? {
+        let counts = state.store.pool_counts(&p.name).await?;
+        out.push(PoolView {
+            engine: p.engine.to_string(),
+            playwright_version: p.playwright_version.to_string(),
+            max_sessions: p.max_sessions,
+            name: p.name,
+            counts,
+        });
+    }
+    Ok(Json(out))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Me {
+    team: String,
+    active_sessions: u64,
+    max_sessions: u32,
+}
+
+pub async fn me(State(state): State<AppState>, team: Team) -> Result<Json<Me>, ApiError> {
+    Ok(Json(Me {
+        active_sessions: state.store.team_active(&team.0).await?,
+        max_sessions: state.store.team_limit(&team.0).await?,
+        team: team.0,
+    }))
+}
+
+#[derive(Deserialize)]
+pub struct ListQuery {
+    limit: Option<isize>,
+}
+
+pub async fn sessions(
+    State(state): State<AppState>,
+    team: Team,
+    Query(q): Query<ListQuery>,
+) -> Result<Json<Vec<SessionRecord>>, ApiError> {
+    let limit = q.limit.unwrap_or(100).clamp(1, 500);
+    Ok(Json(state.store.team_sessions(&team.0, limit).await?))
+}
+
+async fn own_session(state: &AppState, team: &Team, id: &str) -> Result<SessionRecord, ApiError> {
+    match state.store.session(id).await? {
+        // Another team's session looks exactly like a missing one.
+        Some(s) if s.team == team.0 => Ok(s),
+        _ => Err(ApiError::not_found("session")),
+    }
+}
+
+pub async fn session(
+    State(state): State<AppState>,
+    team: Team,
+    Path(id): Path<String>,
+) -> Result<Json<SessionRecord>, ApiError> {
+    Ok(Json(own_session(&state, &team, &id).await?))
+}
+
+/// Streams one artifact from object storage.
+pub async fn artifact(
+    State(state): State<AppState>,
+    team: Team,
+    Path((id, name)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    let s = own_session(&state, &team, &id).await?;
+    let (Some(objects), Some(prefix)) = (&state.objects, &s.artifact_prefix) else {
+        return Err(ApiError::not_found("artifact"));
+    };
+    if !s.artifacts.iter().any(|a| a == &name) {
+        return Err(ApiError::not_found("artifact"));
+    }
+    let got = objects
+        .get(&ObjectPath::from(format!("{prefix}/{name}")))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
+    let size = got.meta.size;
+    let stream = got.into_stream().map_err(std::io::Error::other);
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, content_type(&name).to_string()),
+            (header::CONTENT_LENGTH, size.to_string()),
+            (header::CACHE_CONTROL, "private, max-age=3600".to_string()),
+        ],
+        Body::from_stream(stream),
+    )
+        .into_response())
+}
+
+fn content_type(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or_default() {
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "zip" => "application/zip",
+        "har" | "json" => "application/json",
+        "png" => "image/png",
+        "log" | "txt" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::content_type;
+
+    #[test]
+    fn content_types_by_extension() {
+        assert_eq!(content_type("video.mp4"), "video/mp4");
+        assert_eq!(
+            content_type("playwright-server.log"),
+            "text/plain; charset=utf-8"
+        );
+        assert_eq!(content_type("weird"), "application/octet-stream");
+    }
+}

@@ -1,0 +1,103 @@
+{{- if .Values.storage.bundled.enabled }}
+{{- $b := .Values.storage.bundled }}
+{{- $name := printf "%s-s3" (include "hearth.name" .) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $b.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ $b.size }} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: s3
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: s3
+  template:
+    metadata:
+      labels: {{- include "hearth.labels" . | nindent 8 }}
+        app.kubernetes.io/component: s3
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: seaweedfs
+          image: {{ $b.image }}
+          args:
+            - server
+            - -dir=/data
+            - -s3
+            - -s3.port=8333
+            - -s3.config=/etc/hearth-s3/s3.json
+            - -volume.max=0
+          ports:
+            - { name: s3, containerPort: 8333 }
+            - { name: master, containerPort: 9333 }
+          readinessProbe:
+            tcpSocket: { port: s3 }
+            periodSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: config, mountPath: /etc/hearth-s3, readOnly: true }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: {{ $name }} }
+        - name: config
+          secret:
+            secretName: {{ $name }}
+            items: [{ key: s3.json, path: s3.json }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: s3
+  ports:
+    - { name: s3, port: 8333, targetPort: s3 }
+    - { name: master, port: 9333, targetPort: master }
+---
+# Creates the artifact bucket. Safe to run again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-bucket-{{ .Release.Revision }}
+  labels: {{- include "hearth.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 30
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      containers:
+        - name: bucket
+          image: {{ $b.image }}
+          command: [sh, -ec]
+          args:
+            - |
+              m={{ $name }}:9333
+              until echo "s3.bucket.list" | weed shell -master=$m 2>/dev/null | grep -qw "{{ .Values.storage.s3.bucket }}"; do
+                echo "s3.bucket.create -name {{ .Values.storage.s3.bucket }}" | weed shell -master=$m || true
+                sleep 3
+              done
+              echo "bucket {{ .Values.storage.s3.bucket }} is ready"
+{{- end }}

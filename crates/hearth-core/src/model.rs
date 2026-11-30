@@ -1,0 +1,245 @@
+//! Types shared by the gateway, the operator and the node.
+
+use std::fmt;
+use std::str::FromStr;
+
+use serde::{Deserialize, Serialize};
+
+/// A browser engine, as Playwright names its browser types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    Chromium,
+    Firefox,
+    Webkit,
+}
+
+impl Engine {
+    pub const ALL: [Engine; 3] = [Engine::Chromium, Engine::Firefox, Engine::Webkit];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Engine::Chromium => "chromium",
+            Engine::Firefox => "firefox",
+            Engine::Webkit => "webkit",
+        }
+    }
+}
+
+impl fmt::Display for Engine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for Engine {
+    type Err = UnknownEngine;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_ascii_lowercase().as_str() {
+            "chromium" | "chrome" => Ok(Engine::Chromium),
+            "firefox" => Ok(Engine::Firefox),
+            "webkit" | "safari" => Ok(Engine::Webkit),
+            _ => Err(UnknownEngine(s.to_string())),
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("unknown browser engine {0:?}; use chromium, firefox or webkit")]
+pub struct UnknownEngine(pub String);
+
+/// A Playwright `major.minor` version. Client and server must agree on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct MinorVersion {
+    pub major: u32,
+    pub minor: u32,
+}
+
+impl MinorVersion {
+    pub fn parse(s: &str) -> Option<Self> {
+        let mut parts = s.trim().split('.');
+        let major = parts.next()?.parse().ok()?;
+        let minor = parts.next()?.parse().ok()?;
+        Some(Self { major, minor })
+    }
+
+    /// The version in a Playwright client's `User-Agent`, e.g. `Playwright/1.64.1 (arm64; ...)`.
+    pub fn from_playwright_user_agent(user_agent: &str) -> Option<Self> {
+        let start = user_agent.find("Playwright/")? + "Playwright/".len();
+        let rest = &user_agent[start..];
+        let end = rest
+            .find(|c: char| c != '.' && !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        Self::parse(&rest[..end])
+    }
+}
+
+impl fmt::Display for MinorVersion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}", self.major, self.minor)
+    }
+}
+
+/// What the gateway knows about a browser pool. The operator publishes it from the `BrowserPool`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolInfo {
+    pub name: String,
+    pub engine: Engine,
+    pub playwright_version: MinorVersion,
+    /// Hard cap on sessions running in the pool at once.
+    pub max_sessions: u32,
+    /// How long a request may wait in the queue for a free browser.
+    pub queue_timeout_secs: u64,
+}
+
+/// Picks the pool for an engine and client version: an exact `major.minor` match, or, when the
+/// client did not say, the newest version for that engine.
+pub fn choose_pool(
+    pools: &[PoolInfo],
+    engine: Engine,
+    version: Option<MinorVersion>,
+) -> Result<&PoolInfo, NoPool> {
+    let mut candidates: Vec<&PoolInfo> = pools.iter().filter(|p| p.engine == engine).collect();
+    if candidates.is_empty() {
+        return Err(NoPool::Engine(engine));
+    }
+    candidates.sort_by_key(|p| std::cmp::Reverse(p.playwright_version));
+    match version {
+        None => Ok(candidates[0]),
+        Some(v) => candidates
+            .iter()
+            .find(|p| p.playwright_version == v)
+            .copied()
+            .ok_or_else(|| NoPool::Version {
+                engine,
+                wanted: v,
+                available: candidates.iter().map(|p| p.playwright_version).collect(),
+            }),
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum NoPool {
+    #[error("this farm has no {0} pool")]
+    Engine(Engine),
+    #[error(
+        "this farm runs Playwright {} for {engine}, not {wanted}; use a matching client version",
+        list(available)
+    )]
+    Version {
+        engine: Engine,
+        wanted: MinorVersion,
+        available: Vec<MinorVersion>,
+    },
+}
+
+fn list(versions: &[MinorVersion]) -> String {
+    versions
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Lifecycle of one session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionState {
+    Queued,
+    Running,
+    Finishing,
+    Done,
+    Failed,
+}
+
+impl SessionState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SessionState::Queued => "queued",
+            SessionState::Running => "running",
+            SessionState::Finishing => "finishing",
+            SessionState::Done => "done",
+            SessionState::Failed => "failed",
+        }
+    }
+}
+
+impl FromStr for SessionState {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, ()> {
+        Ok(match s {
+            "queued" => SessionState::Queued,
+            "running" => SessionState::Running,
+            "finishing" => SessionState::Finishing,
+            "done" => SessionState::Done,
+            "failed" => SessionState::Failed,
+            _ => return Err(()),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pool(name: &str, engine: Engine, v: &str) -> PoolInfo {
+        PoolInfo {
+            name: name.into(),
+            engine,
+            playwright_version: MinorVersion::parse(v).unwrap(),
+            max_sessions: 10,
+            queue_timeout_secs: 60,
+        }
+    }
+
+    #[test]
+    fn reads_version_from_playwright_user_agent() {
+        let ua = "Playwright/1.64.1 (arm64; macOS 27.0) node/22.12";
+        assert_eq!(
+            MinorVersion::from_playwright_user_agent(ua),
+            MinorVersion::parse("1.64")
+        );
+        assert_eq!(MinorVersion::from_playwright_user_agent("curl/8.0"), None);
+    }
+
+    #[test]
+    fn picks_exact_version_or_newest() {
+        let pools = vec![
+            pool("c63", Engine::Chromium, "1.63"),
+            pool("c64", Engine::Chromium, "1.64"),
+            pool("f64", Engine::Firefox, "1.64"),
+        ];
+        assert_eq!(
+            choose_pool(&pools, Engine::Chromium, None).unwrap().name,
+            "c64"
+        );
+        let v63 = MinorVersion::parse("1.63");
+        assert_eq!(
+            choose_pool(&pools, Engine::Chromium, v63).unwrap().name,
+            "c63"
+        );
+    }
+
+    #[test]
+    fn explains_a_version_with_no_pool() {
+        let pools = vec![pool("c64", Engine::Chromium, "1.64")];
+        let err = choose_pool(&pools, Engine::Chromium, MinorVersion::parse("1.60")).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("runs Playwright 1.64 for chromium, not 1.60")
+        );
+        assert_eq!(
+            choose_pool(&pools, Engine::Webkit, None).unwrap_err(),
+            NoPool::Engine(Engine::Webkit)
+        );
+    }
+
+    #[test]
+    fn parses_engine_aliases() {
+        assert_eq!("Chrome".parse::<Engine>().unwrap(), Engine::Chromium);
+        assert!("edge".parse::<Engine>().is_err());
+    }
+}

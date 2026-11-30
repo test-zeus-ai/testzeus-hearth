@@ -1,0 +1,592 @@
+//! Shared farm state in Redis. Every change that more than one process can race on is a Lua
+//! script, so any number of gateway replicas, nodes and the operator can run at once.
+
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use anyhow::{Context, Result};
+use redis::aio::ConnectionManager;
+use redis::{AsyncCommands, Script};
+use serde::{Deserialize, Serialize};
+
+use crate::model::{PoolInfo, SessionState};
+
+/// A node that misses heartbeats for this long is no longer handed out.
+pub const POD_STALE_MS: u64 = 15_000;
+/// A queued request that stops polling for this long loses its place.
+pub const WAITER_TTL_MS: u64 = 5_000;
+/// Finished sessions are kept for listing and artifacts for this long.
+pub const SESSION_RETENTION_SECS: u64 = 7 * 24 * 3600;
+
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
+/// Key names, all under one prefix so several farms can share a Redis.
+#[derive(Debug, Clone)]
+pub struct Keys {
+    prefix: String,
+}
+
+impl Keys {
+    pub fn new(prefix: impl Into<String>) -> Self {
+        let mut prefix = prefix.into();
+        if !prefix.is_empty() && !prefix.ends_with(':') {
+            prefix.push(':');
+        }
+        Self { prefix }
+    }
+    pub fn prefix(&self) -> &str {
+        &self.prefix
+    }
+    fn k(&self, rest: &str) -> String {
+        format!("{}{rest}", self.prefix)
+    }
+    pub fn pools(&self) -> String {
+        self.k("pools")
+    }
+    pub fn api_keys(&self) -> String {
+        self.k("apikeys")
+    }
+    pub fn team(&self, team: &str) -> String {
+        self.k(&format!("team:{team}"))
+    }
+    pub fn team_active(&self, team: &str) -> String {
+        self.k(&format!("team:{team}:active"))
+    }
+    pub fn team_sessions(&self, team: &str) -> String {
+        self.k(&format!("team:{team}:sessions"))
+    }
+    pub fn ready(&self, pool: &str) -> String {
+        self.k(&format!("pool:{pool}:ready"))
+    }
+    pub fn leased(&self, pool: &str) -> String {
+        self.k(&format!("pool:{pool}:leased"))
+    }
+    pub fn queue(&self, pool: &str) -> String {
+        self.k(&format!("pool:{pool}:queue"))
+    }
+    pub fn waiter(&self, id: &str) -> String {
+        self.k(&format!("waiter:{id}"))
+    }
+    pub fn pod(&self, pod: &str) -> String {
+        self.k(&format!("pod:{pod}"))
+    }
+    pub fn session(&self, id: &str) -> String {
+        self.k(&format!("session:{id}"))
+    }
+}
+
+/// A browser pod as it registered itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PodInfo {
+    pub name: String,
+    pub pool: String,
+    /// `host:port` the gateway dials.
+    pub addr: String,
+    /// Secret the gateway must present to the pod.
+    pub token: String,
+    pub state: String,
+    pub session: Option<String>,
+    pub heartbeat_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Claim {
+    /// The waiter got this pod.
+    Pod(String),
+    /// Still waiting; `position` is 0 for the head of the queue.
+    Waiting { position: u64 },
+}
+
+/// One session, as listed by the API and UI.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRecord {
+    pub id: String,
+    pub team: String,
+    pub pool: String,
+    pub engine: String,
+    pub protocol: String,
+    pub state: String,
+    pub pod: Option<String>,
+    pub client: Option<String>,
+    pub created_ms: u64,
+    pub started_ms: Option<u64>,
+    pub ended_ms: Option<u64>,
+    pub error: Option<String>,
+    /// Artifact names under the session's storage prefix, e.g. `video.mp4`.
+    pub artifacts: Vec<String>,
+    /// Storage prefix of the session's artifacts.
+    pub artifact_prefix: Option<String>,
+}
+
+impl SessionRecord {
+    fn to_fields(&self) -> Vec<(&'static str, String)> {
+        let mut f = vec![
+            ("id", self.id.clone()),
+            ("team", self.team.clone()),
+            ("pool", self.pool.clone()),
+            ("engine", self.engine.clone()),
+            ("protocol", self.protocol.clone()),
+            ("state", self.state.clone()),
+            ("createdMs", self.created_ms.to_string()),
+            (
+                "artifacts",
+                serde_json::to_string(&self.artifacts).unwrap_or_default(),
+            ),
+        ];
+        let opt = |name, v: &Option<String>| v.clone().map(|v| (name, v));
+        f.extend(opt("pod", &self.pod));
+        f.extend(opt("client", &self.client));
+        f.extend(opt("error", &self.error));
+        f.extend(opt("artifactPrefix", &self.artifact_prefix));
+        f.extend(self.started_ms.map(|v| ("startedMs", v.to_string())));
+        f.extend(self.ended_ms.map(|v| ("endedMs", v.to_string())));
+        f
+    }
+
+    fn from_fields(mut m: HashMap<String, String>) -> Option<Self> {
+        let id = m.remove("id")?;
+        let num = |v: Option<String>| v.and_then(|v| v.parse().ok());
+        Some(Self {
+            id,
+            team: m.remove("team").unwrap_or_default(),
+            pool: m.remove("pool").unwrap_or_default(),
+            engine: m.remove("engine").unwrap_or_default(),
+            protocol: m.remove("protocol").unwrap_or_default(),
+            state: m.remove("state").unwrap_or_default(),
+            pod: m.remove("pod"),
+            client: m.remove("client"),
+            created_ms: num(m.remove("createdMs")).unwrap_or_default(),
+            started_ms: num(m.remove("startedMs")),
+            ended_ms: num(m.remove("endedMs")),
+            error: m.remove("error"),
+            artifacts: m
+                .remove("artifacts")
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default(),
+            artifact_prefix: m.remove("artifactPrefix"),
+        })
+    }
+}
+
+/// Counts the operator sizes a pool from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolCounts {
+    pub ready: u64,
+    pub leased: u64,
+    pub queued: u64,
+}
+
+// Reserve one of a team's session slots; 0 = unlimited.
+const RESERVE_TEAM: &str = r#"
+local max = tonumber(ARGV[1])
+local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+if max > 0 and n >= max then return 0 end
+redis.call('INCR', KEYS[1])
+return 1
+"#;
+
+const RELEASE_TEAM: &str = r#"
+local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+if n > 0 then redis.call('DECR', KEYS[1]) end
+return 1
+"#;
+
+// KEYS: queue, ready, leased. ARGV: waiter, session, now, waiter key prefix, pod key prefix, stale ms.
+// Oldest live waiter first; a stale ready pod is dropped, never handed out.
+const CLAIM: &str = r#"
+local queue, ready, leased = KEYS[1], KEYS[2], KEYS[3]
+local waiter, session, now = ARGV[1], ARGV[2], tonumber(ARGV[3])
+local wprefix, pprefix, stale = ARGV[4], ARGV[5], tonumber(ARGV[6])
+for _, w in ipairs(redis.call('ZRANGE', queue, 0, 49)) do
+  if w == waiter or redis.call('EXISTS', wprefix .. w) == 1 then break end
+  redis.call('ZREM', queue, w)
+end
+local rank = redis.call('ZRANK', queue, waiter)
+if rank == false then return {-1, 0} end
+if rank > 0 then return {0, rank} end
+while true do
+  local pod = redis.call('SPOP', ready)
+  if not pod then return {0, 0} end
+  local key = pprefix .. pod
+  local hb = tonumber(redis.call('HGET', key, 'heartbeatMs') or '0')
+  if redis.call('HGET', key, 'state') == 'ready' and now - hb <= stale then
+    redis.call('HSET', key, 'state', 'leased', 'session', session)
+    redis.call('SADD', leased, pod)
+    redis.call('ZREM', queue, waiter)
+    return {1, pod}
+  end
+end
+"#;
+
+// KEYS: ready, pod. Takes an idle pod out of service only if it is still idle.
+const RETIRE_READY: &str = r#"
+if redis.call('SREM', KEYS[1], ARGV[1]) == 1 then
+  redis.call('HSET', KEYS[2], 'state', 'retiring')
+  return 1
+end
+return 0
+"#;
+
+#[derive(Clone)]
+pub struct Store {
+    conn: ConnectionManager,
+    keys: Keys,
+}
+
+impl Store {
+    pub async fn connect(url: &str, prefix: &str) -> Result<Self> {
+        let client = redis::Client::open(url).context("invalid Redis URL")?;
+        let conn = ConnectionManager::new(client)
+            .await
+            .context("cannot connect to Redis")?;
+        Ok(Self {
+            conn,
+            keys: Keys::new(prefix),
+        })
+    }
+
+    pub fn keys(&self) -> &Keys {
+        &self.keys
+    }
+
+    fn c(&self) -> ConnectionManager {
+        self.conn.clone()
+    }
+
+    pub async fn ping(&self) -> Result<()> {
+        let _: String = redis::cmd("PING").query_async(&mut self.c()).await?;
+        Ok(())
+    }
+
+    // ---- pools (written by the operator) ----
+
+    pub async fn publish_pools(&self, pools: &[PoolInfo]) -> Result<()> {
+        let json = serde_json::to_string(pools)?;
+        let _: () = self.c().set(self.keys.pools(), json).await?;
+        Ok(())
+    }
+
+    pub async fn pools(&self) -> Result<Vec<PoolInfo>> {
+        let json: Option<String> = self.c().get(self.keys.pools()).await?;
+        Ok(match json {
+            Some(j) => serde_json::from_str(&j).context("bad pool list in Redis")?,
+            None => Vec::new(),
+        })
+    }
+
+    pub async fn pool_counts(&self, pool: &str) -> Result<PoolCounts> {
+        let (ready, leased, queued): (u64, u64, u64) = redis::pipe()
+            .scard(self.keys.ready(pool))
+            .scard(self.keys.leased(pool))
+            .zcard(self.keys.queue(pool))
+            .query_async(&mut self.c())
+            .await?;
+        Ok(PoolCounts {
+            ready,
+            leased,
+            queued,
+        })
+    }
+
+    pub async fn ready_pods(&self, pool: &str) -> Result<Vec<String>> {
+        Ok(self.c().smembers(self.keys.ready(pool)).await?)
+    }
+
+    pub async fn leased_pods(&self, pool: &str) -> Result<Vec<String>> {
+        Ok(self.c().smembers(self.keys.leased(pool)).await?)
+    }
+
+    /// Takes an idle pod out of the ready set. False if a client claimed it first.
+    pub async fn retire_ready(&self, pool: &str, pod: &str) -> Result<bool> {
+        let n: i64 = Script::new(RETIRE_READY)
+            .key(self.keys.ready(pool))
+            .key(self.keys.pod(pod))
+            .arg(pod)
+            .invoke_async(&mut self.c())
+            .await?;
+        Ok(n == 1)
+    }
+
+    /// Forgets a pod that no longer exists.
+    pub async fn forget_pod(&self, pool: &str, pod: &str) -> Result<()> {
+        let _: () = redis::pipe()
+            .srem(self.keys.ready(pool), pod)
+            .srem(self.keys.leased(pool), pod)
+            .del(self.keys.pod(pod))
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    // ---- teams and keys (written by the operator) ----
+
+    /// Replaces the whole key table at once.
+    pub async fn replace_api_keys(&self, hashes: &HashMap<String, String>) -> Result<()> {
+        let tmp = format!("{}:next", self.keys.api_keys());
+        let mut pipe = redis::pipe();
+        pipe.atomic().del(&tmp);
+        if !hashes.is_empty() {
+            pipe.hset_multiple(&tmp, &hashes.iter().collect::<Vec<_>>());
+            pipe.rename(&tmp, self.keys.api_keys());
+        } else {
+            pipe.del(self.keys.api_keys());
+        }
+        let _: () = pipe.query_async(&mut self.c()).await?;
+        Ok(())
+    }
+
+    pub async fn team_for_key_hash(&self, hash: &str) -> Result<Option<String>> {
+        Ok(self.c().hget(self.keys.api_keys(), hash).await?)
+    }
+
+    pub async fn set_team_limit(&self, team: &str, max_sessions: u32) -> Result<()> {
+        let _: () = self
+            .c()
+            .hset(self.keys.team(team), "maxSessions", max_sessions)
+            .await?;
+        Ok(())
+    }
+
+    /// 0 means no limit.
+    pub async fn team_limit(&self, team: &str) -> Result<u32> {
+        let v: Option<u32> = self.c().hget(self.keys.team(team), "maxSessions").await?;
+        Ok(v.unwrap_or(0))
+    }
+
+    pub async fn team_active(&self, team: &str) -> Result<u64> {
+        let v: Option<u64> = self.c().get(self.keys.team_active(team)).await?;
+        Ok(v.unwrap_or(0))
+    }
+
+    pub async fn reserve_team_slot(&self, team: &str) -> Result<bool> {
+        let max = self.team_limit(team).await?;
+        let ok: i64 = Script::new(RESERVE_TEAM)
+            .key(self.keys.team_active(team))
+            .arg(max)
+            .invoke_async(&mut self.c())
+            .await?;
+        Ok(ok == 1)
+    }
+
+    pub async fn release_team_slot(&self, team: &str) -> Result<()> {
+        let _: i64 = Script::new(RELEASE_TEAM)
+            .key(self.keys.team_active(team))
+            .invoke_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    // ---- queue and claim (gateway) ----
+
+    pub async fn enqueue(&self, pool: &str, waiter: &str) -> Result<()> {
+        let _: () = redis::pipe()
+            .cmd("ZADD")
+            .arg(self.keys.queue(pool))
+            .arg("NX")
+            .arg(now_ms())
+            .arg(waiter)
+            .ignore()
+            .cmd("SET")
+            .arg(self.keys.waiter(waiter))
+            .arg(1)
+            .arg("PX")
+            .arg(WAITER_TTL_MS)
+            .ignore()
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn touch_waiter(&self, waiter: &str) -> Result<()> {
+        let _: () = redis::cmd("SET")
+            .arg(self.keys.waiter(waiter))
+            .arg(1)
+            .arg("PX")
+            .arg(WAITER_TTL_MS)
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn leave_queue(&self, pool: &str, waiter: &str) -> Result<()> {
+        let _: () = redis::pipe()
+            .zrem(self.keys.queue(pool), waiter)
+            .del(self.keys.waiter(waiter))
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    /// Tries to hand the waiter a ready pod. The waiter must be enqueued first.
+    pub async fn claim(&self, pool: &str, waiter: &str, session: &str) -> Result<Claim> {
+        let (code, value): (i64, redis::Value) = Script::new(CLAIM)
+            .key(self.keys.queue(pool))
+            .key(self.keys.ready(pool))
+            .key(self.keys.leased(pool))
+            .arg(waiter)
+            .arg(session)
+            .arg(now_ms())
+            .arg(self.keys.waiter(""))
+            .arg(self.keys.pod(""))
+            .arg(POD_STALE_MS)
+            .invoke_async(&mut self.c())
+            .await?;
+        match code {
+            1 => Ok(Claim::Pod(redis::from_redis_value(value)?)),
+            0 => Ok(Claim::Waiting {
+                position: redis::from_redis_value(value)?,
+            }),
+            _ => anyhow::bail!("lost our place in the queue"),
+        }
+    }
+
+    // ---- pods (node) ----
+
+    pub async fn register_pod(&self, pod: &PodInfo) -> Result<()> {
+        let key = self.keys.pod(&pod.name);
+        let _: () = redis::pipe()
+            .atomic()
+            .del(&key)
+            .hset_multiple(
+                &key,
+                &[
+                    ("name", pod.name.as_str()),
+                    ("pool", pod.pool.as_str()),
+                    ("addr", pod.addr.as_str()),
+                    ("token", pod.token.as_str()),
+                    ("state", "ready"),
+                    ("heartbeatMs", &now_ms().to_string()),
+                ],
+            )
+            .sadd(self.keys.ready(&pod.pool), &pod.name)
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn heartbeat_pod(&self, pod: &str) -> Result<()> {
+        let _: () = self
+            .c()
+            .hset(self.keys.pod(pod), "heartbeatMs", now_ms())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn pod(&self, pod: &str) -> Result<Option<PodInfo>> {
+        let m: HashMap<String, String> = self.c().hgetall(self.keys.pod(pod)).await?;
+        if m.is_empty() {
+            return Ok(None);
+        }
+        let get = |k: &str| m.get(k).cloned().unwrap_or_default();
+        Ok(Some(PodInfo {
+            name: get("name"),
+            pool: get("pool"),
+            addr: get("addr"),
+            token: get("token"),
+            state: get("state"),
+            session: m.get("session").cloned(),
+            heartbeat_ms: get("heartbeatMs").parse().unwrap_or_default(),
+        }))
+    }
+
+    /// Marks a pod finished: it served its session and is about to exit.
+    pub async fn finish_pod(&self, pool: &str, pod: &str) -> Result<()> {
+        let _: () = redis::pipe()
+            .srem(self.keys.leased(pool), pod)
+            .srem(self.keys.ready(pool), pod)
+            .hset(self.keys.pod(pod), "state", "done")
+            .expire(self.keys.pod(pod), 600)
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    // ---- sessions ----
+
+    pub async fn save_session(&self, s: &SessionRecord) -> Result<()> {
+        let key = self.keys.session(&s.id);
+        let _: () = redis::pipe()
+            .hset_multiple(&key, &s.to_fields())
+            .expire(&key, SESSION_RETENTION_SECS as i64)
+            .zadd(self.keys.team_sessions(&s.team), &s.id, s.created_ms)
+            .query_async(&mut self.c())
+            .await?;
+        Ok(())
+    }
+
+    pub async fn update_session(&self, id: &str, fields: &[(&str, String)]) -> Result<()> {
+        let _: () = self
+            .c()
+            .hset_multiple(self.keys.session(id), fields)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_session_state(&self, id: &str, state: SessionState) -> Result<()> {
+        self.update_session(id, &[("state", state.as_str().to_string())])
+            .await
+    }
+
+    pub async fn session(&self, id: &str) -> Result<Option<SessionRecord>> {
+        let m: HashMap<String, String> = self.c().hgetall(self.keys.session(id)).await?;
+        Ok(SessionRecord::from_fields(m))
+    }
+
+    /// Newest first.
+    pub async fn team_sessions(&self, team: &str, limit: isize) -> Result<Vec<SessionRecord>> {
+        let key = self.keys.team_sessions(team);
+        let cutoff = now_ms().saturating_sub(SESSION_RETENTION_SECS * 1000);
+        let _: () = self.c().zrembyscore(&key, 0, cutoff).await?;
+        let ids: Vec<String> = self.c().zrevrange(&key, 0, limit - 1).await?;
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(s) = self.session(&id).await? {
+                out.push(s);
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_share_one_prefix() {
+        let k = Keys::new("hearth");
+        assert_eq!(k.ready("c64"), "hearth:pool:c64:ready");
+        assert_eq!(k.waiter(""), "hearth:waiter:");
+        assert_eq!(Keys::new("").pod("p"), "pod:p");
+    }
+
+    #[test]
+    fn session_record_round_trips_through_a_hash() {
+        let s = SessionRecord {
+            id: "s1".into(),
+            team: "t".into(),
+            pool: "c64".into(),
+            engine: "chromium".into(),
+            protocol: "playwright".into(),
+            state: "running".into(),
+            pod: Some("pod-1".into()),
+            created_ms: 5,
+            started_ms: Some(6),
+            artifacts: vec!["video.mp4".into()],
+            ..Default::default()
+        };
+        let m = s
+            .to_fields()
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect();
+        assert_eq!(SessionRecord::from_fields(m).unwrap(), s);
+    }
+}

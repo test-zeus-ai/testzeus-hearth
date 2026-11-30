@@ -1,0 +1,10 @@
+{{- range .Values.pools }}
+apiVersion: hearth.dev/v1alpha1
+kind: BrowserPool
+metadata:
+  name: {{ .name }}
+  labels: {{- include "hearth.labels" $ | nindent 4 }}
+spec:
+  {{- toYaml (omit . "name") | nindent 2 }}
+---
+{{- end }}
