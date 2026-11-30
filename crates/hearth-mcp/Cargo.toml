@@ -1,0 +1,23 @@
+[package]
+name = "hearth-mcp"
+description = "An MCP server that lets coding agents use a Hearth farm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+base64.workspace = true
+schemars.workspace = true
+tracing.workspace = true
+url.workspace = true
+rmcp = { version = "3.12", default-features = false, features = ["server", "macros", "transport-io"] }
+
+[dev-dependencies]
+axum.workspace = true
