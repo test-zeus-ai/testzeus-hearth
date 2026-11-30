@@ -1,0 +1,77 @@
+name: Bug report
+description: Something in Hearth does not work as the docs say.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please remove API keys, agent tokens and internal host names from
+        anything you paste. For security issues, use a private
+        [security advisory](https://github.com/hearth-dev/hearth/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest steps, test or client snippet that shows the problem.
+      placeholder: |
+        1. hearth up local
+        2. npx playwright test --project chromium
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: The gateway's error message
+      description: >-
+        The `code` and `message` the client got (for example `428 no_pool`), or the session's
+        `error` field from the UI or `GET /api/sessions/{id}`.
+      render: text
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Playwright / CDP
+        - Selenium
+        - Appium / devices
+        - hearth-agent
+        - Web UI
+        - Operator / pools / scaling
+        - Helm chart
+        - CLI / installer
+        - MCP server / coding agents
+        - Docs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Hearth version
+      description: "`hearth --version`, the chart version, or the commit."
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Kubernetes distribution and version, client library and version, OS of agent hosts.
+      placeholder: |
+        Kubernetes: kind 0.30 / EKS 1.33 / ...
+        Client: @playwright/test 1.64.1, Node 22
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >-
+        Relevant lines from `kubectl -n hearth logs deploy/hearth-gateway` and
+        `deploy/hearth-operator`, or the agent's log, with keys and tokens removed.
+      render: text

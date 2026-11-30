@@ -6,6 +6,18 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Added (install, coding agents, project)
+- One-line installer: `curl -fsSL https://hearth.dev/install.sh | sh` installs `hearth` and
+  `hearth-agent` after checking the archive against the release's `SHA256SUMS`. Releases also
+  publish a macOS x86_64 archive, `install.sh` and `SHA256SUMS`.
+- Agent skills in `skills/` (`hearth-setup`, `hearth-connect-tests`, `hearth-debug-session`,
+  `hearth-devices`), and the repository as a Claude Code plugin marketplace with the skills and
+  the `hearth mcp` server.
+- Guides: Install the CLI, Coding agents.
+- Project: `AGENTS.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `ROADMAP.md`, `SUPPORT.md`, issue
+  forms, a pull request template, CODEOWNERS, Dependabot, CodeQL, OpenSSF Scorecard, cargo-deny,
+  actions pinned to commit SHAs, a `Makefile`, a dev container and pre-commit hooks.
+
 ### Fixed (correctness review)
 - One atomic end-of-session path; a team slot is freed exactly once.
 - Pods drained mid-session keep their session until it ends.

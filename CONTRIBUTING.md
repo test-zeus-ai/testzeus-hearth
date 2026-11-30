@@ -5,34 +5,47 @@ Apache-2.0. Contributions of every size are welcome: bug reports, docs fixes, ex
 
 ## Before you start
 
+- **Questions and ideas**: [Discussions](https://github.com/hearth-dev/hearth/discussions).
 - **Bugs**: open an issue with what you ran, what you expected, what happened, and the gateway's
   error message. Remove API keys, agent tokens and internal host names from logs you paste.
 - **Features**: open an issue first for anything bigger than a small fix, so we can agree on the
-  approach before you write it. `docs/DESIGN.md` describes where the project is going.
+  approach before you write it. [ROADMAP.md](ROADMAP.md) and `docs/DESIGN.md` describe where the
+  project is going.
 - **Security issues**: do not open a public issue. See [SECURITY.md](SECURITY.md).
 
-By taking part you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+By taking part you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md). How decisions are
+made is in [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Set up
 
-You need Rust (stable), Docker, kind, Helm, kubectl and Node.js 22. Then:
+You need Rust (stable; `rust-toolchain.toml` picks it), Docker, kind, Helm, kubectl, Node.js 22,
+Python 3 (docs) and shellcheck. Or open the repository in the dev container
+(`.devcontainer/devcontainer.json`), which has them all.
 
 ```bash
-cargo test --workspace
-cd ui && npm ci && npm test && cd ..
+make help              # every target below, with what it runs
+make build test        # Rust and UI
+pre-commit install     # optional: format and lint checks on every commit
 ```
 
-To run a whole farm from your working copy on a local kind cluster, see
-[Development](https://hearth.dev/guide/development/):
+Coding agents working on this repository: read [AGENTS.md](AGENTS.md).
 
-```bash
-docker build --target gateway -t hearth-gateway:dev .
-docker build --target operator -t hearth-operator:dev .
-docker build --target browser -t hearth-browser:1.64 .
-docker build --target browser-webdriver -t hearth-browser-webdriver:dev .
-cargo run -p hearth-cli -- up --chart charts/hearth --local-images
-cd e2e && ./run.sh
-```
+## Run everything
+
+| What | Command |
+| --- | --- |
+| Rust format, clippy, cargo-deny, UI lint and types, helm lint, shellcheck | `make lint` |
+| Rust and UI unit tests | `make test` (Redis script tests need `HEARTH_TEST_REDIS`, see [Development](docs/guide/development.md#rust)) |
+| Images from your working copy | `make images` |
+| A farm on kind from those images | `make up` |
+| End-to-end tests against it | `make e2e` |
+| Device tests (Mac with Xcode and an Android SDK) | `cd e2e && ./run-devices.sh` |
+| The installer against a fake release | `make installer` |
+| Docs site with `--strict` | `make docs` (or `make docs-serve`) |
+| UI against a mock gateway | `cd ui && npm run dev` |
+
+The commands behind each target, and the device setup, are in
+[Development](https://hearth.dev/guide/development/).
 
 ## Make a change
 
@@ -44,27 +57,39 @@ cd e2e && ./run.sh
    messages, CRD fields. If you add or rename a Helm value, update
    [Configuration](docs/guide/configuration.md).
 5. If you change `crates/hearth-operator/src/crd.rs`, run `./scripts/gen-crds.sh`.
-6. Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+6. If you change `install.sh`, copy it to `docs/install.sh`.
+7. Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 
 ## Checks
 
-CI runs these on every pull request; run them before you push:
+CI runs these on every pull request (`make lint test` covers most of them):
 
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo deny check
 (cd ui && npm run lint && npm run typecheck && npm test && npm run build)
 helm lint charts/hearth
+shellcheck -s sh install.sh && scripts/test-install.sh
 mkdocs build --strict -f site/mkdocs.yml     # if you touched docs/
 ```
+
+plus the end-to-end suite on kind, CodeQL and the OpenSSF Scorecard.
 
 ## Commits and pull requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`,
   `test:`, `refactor:`, `chore:`, `ci:`, `perf:`, with an optional scope such as
-  `fix(gateway): ...`.
-- Describe what changed and why in the pull request, and how you tested it.
+  `fix(gateway): ...`. Mark breaking changes with `!` (`feat(chart)!: ...`) and a
+  `BREAKING CHANGE:` footer.
+- **Sign off every commit** ([Developer Certificate of Origin](https://developercertificate.org/)):
+  `git commit -s` adds `Signed-off-by: Your Name <you@example.com>`, which certifies you wrote the
+  change or have the right to submit it under the project's license. To sign off commits you
+  already made: `git rebase --signoff main`.
+- Fill in the pull request template: what changed and why, and how you tested it.
+- A maintainer reviews it; changes to the security model, HTTP API, CRDs or release process need
+  two approvals.
 
 ## Style
 
@@ -72,6 +97,9 @@ mkdocs build --strict -f site/mkdocs.yml     # if you touched docs/
 - Error messages are for people: say what happened and what to do, in one plain sentence.
 - Docs: short sentences, concrete commands, and say what the user should see. Mark anything not
   built yet as such.
+- Shell: POSIX `sh` for anything users pipe into a shell; `shellcheck` clean.
+- Workflows: actions pinned to a commit SHA with a version comment, least-privilege
+  `permissions:`.
 
 ## License
 

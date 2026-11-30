@@ -69,7 +69,7 @@ heartbeat, prepares a device for a session (installs the app, starts recording),
 session's Appium commands to the device's Appium on its own host, and resets the device
 afterwards. See [Device agents on hosts](agents.md).
 
-**hearth** is the command line: `hearth up` and `hearth down` for a local farm on kind,
+**hearth** is the command line: `hearth up local` and `hearth down` for a local farm on kind,
 `hearth status` for pools and queues, `hearth key` and `hearth agent-token` to print a team's key
 or a host's token, and `hearth app upload` for device apps.
 

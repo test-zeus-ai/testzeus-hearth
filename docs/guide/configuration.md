@@ -1,7 +1,7 @@
 # Configuration
 
 Every value of the Helm chart (`charts/hearth/values.yaml`), with its default. Set them with
-`-f values.yaml` or `--set key=value`; with `hearth up`, pass `--set key=value`.
+`-f values.yaml` or `--set key=value`; with `hearth up local`, pass `--set key=value`.
 
 ```bash
 helm show values oci://ghcr.io/hearth-dev/charts/hearth

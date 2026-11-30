@@ -5,8 +5,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
@@ -14,6 +13,9 @@ env:
 jobs:
   images:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     strategy:
       matrix:
         include:
@@ -23,24 +25,29 @@ jobs:
           - { target: browser, image: hearth-browser, tag: "1.64", playwright: "1.64.1" }
           - { target: android, image: hearth-android, tag: "35", platforms: "linux/amd64" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Tags
         id: tags
+        env:
+          IMAGE: ${{ matrix.image }}
+          FIXED_TAG: ${{ matrix.tag }}
         run: |
           v="${GITHUB_REF_NAME#v}"
-          if [ -n "${{ matrix.tag }}" ]; then
-            echo "tags=$REGISTRY/${{ matrix.image }}:${{ matrix.tag }}" >> "$GITHUB_OUTPUT"
+          if [ -n "$FIXED_TAG" ]; then
+            echo "tags=$REGISTRY/$IMAGE:$FIXED_TAG" >> "$GITHUB_OUTPUT"
           else
-            echo "tags=$REGISTRY/${{ matrix.image }}:$v,$REGISTRY/${{ matrix.image }}:latest" >> "$GITHUB_OUTPUT"
+            echo "tags=$REGISTRY/$IMAGE:$v,$REGISTRY/$IMAGE:latest" >> "$GITHUB_OUTPUT"
           fi
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           target: ${{ matrix.target }}
@@ -55,16 +62,26 @@ jobs:
   chart:
     needs: images
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
-      - run: |
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
           v="${GITHUB_REF_NAME#v}"
           sed -i "s/^version: .*/version: $v/; s/^appVersion: .*/appVersion: \"$v\"/" charts/hearth/Chart.yaml
           helm package charts/hearth
-          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u ${{ github.actor }} --password-stdin
-          helm push hearth-$v.tgz oci://$REGISTRY/charts
+          echo "$REGISTRY_TOKEN" | helm registry login ghcr.io -u "$REGISTRY_USER" --password-stdin
+          helm push "hearth-$v.tgz" "oci://$REGISTRY/charts"
 
+  # `hearth` and `hearth-agent` for each platform, as hearth-<target>.tar.gz. install.sh picks the
+  # archive by target triple and checks it against SHA256SUMS, so keep these names stable.
   binaries:
     strategy:
       matrix:
@@ -72,14 +89,57 @@ jobs:
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: macos-15, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release -p hearth-cli -p hearth-agent
-      - run: |
-          mkdir dist
-          tar -czf dist/hearth-${{ matrix.target }}.tar.gz -C target/release hearth hearth-agent
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          files: dist/*
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --release --locked --target "$TARGET" -p hearth-cli -p hearth-agent
+      - name: Package
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir dist
+          tar -czf "dist/hearth-$TARGET.tar.gz" -C "target/$TARGET/release" hearth hearth-agent
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hearth-${{ matrix.target }}
+          path: dist/hearth-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: binaries
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: hearth-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cp install.sh dist/install.sh
+          cd dist
+          sha256sum hearth-*.tar.gz install.sh > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/hearth-*.tar.gz
+            dist/install.sh
+            dist/SHA256SUMS
