@@ -1,0 +1,14 @@
+# Appium with WebdriverIO (Node.js)
+
+Needs a farm with device pools that have devices, and your app uploaded (see
+[Mobile devices](https://hearth.dev/guide/devices/)).
+
+```bash
+export HEARTH_URL=http://localhost:8080 HEARTH_KEY=hth_...
+export HEARTH_APP=hearth:app:<sha256>     # from POST /api/apps or the web UI's Apps page
+npm install
+npm start                  # Android
+node example.mjs ios       # iOS simulator
+```
+
+`HEARTH_POOL` picks a device pool by name. The key goes in an `Authorization: Bearer` header.

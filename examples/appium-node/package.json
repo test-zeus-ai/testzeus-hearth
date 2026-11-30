@@ -1,0 +1,11 @@
+{
+  "name": "hearth-example-appium-node",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node example.mjs"
+  },
+  "dependencies": {
+    "webdriverio": "9.20.0"
+  }
+}
