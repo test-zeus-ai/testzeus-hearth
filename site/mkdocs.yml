@@ -79,6 +79,8 @@ nav:
       - guide/index.md
       - Install the CLI: guide/install.md
       - Getting started: guide/getting-started.md
+      - AWS and Google Cloud: guide/cloud.md
+      - The hearth command: guide/cli.md
       - Architecture: guide/architecture.md
       - Coding agents: guide/coding-agents.md
   - Connect your tests:

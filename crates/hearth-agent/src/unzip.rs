@@ -23,7 +23,11 @@ pub fn extract(zip: &Path, dest: &Path) -> Result<()> {
     let mut total = 0u64;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i)?;
-        let rel = safe_relative(entry.name())?;
+        let name = entry
+            .name()
+            .context("zip entry name is not valid")?
+            .into_owned();
+        let rel = safe_relative(&name)?;
         let out = dest.join(&rel);
         if entry.is_dir() {
             fs::create_dir_all(&out)?;

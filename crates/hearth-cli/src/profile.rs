@@ -74,9 +74,11 @@ impl FarmArgs {
         let saved = load();
         let url = self
             .url
+            .filter(|u| !u.trim().is_empty())
             .or_else(|| saved.as_ref().map(|p| p.url.clone()))
             .unwrap_or_else(|| "http://localhost:8080".into());
-        let key = match self.key {
+        // An empty HEARTH_KEY (as `${HEARTH_KEY:-}` expands to) counts as unset.
+        let key = match self.key.filter(|k| !k.trim().is_empty()) {
             Some(k) => k,
             None => {
                 let p = saved

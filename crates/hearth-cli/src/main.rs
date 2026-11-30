@@ -12,6 +12,7 @@ mod kube;
 mod local;
 mod profile;
 mod remote;
+mod skills;
 
 use std::path::PathBuf;
 
@@ -90,8 +91,13 @@ enum Cmd {
         #[command(flatten)]
         farm: FarmArgs,
     },
-    /// Open the web UI in your browser.
-    Open(FarmArgs),
+    /// Open the web UI in your browser (or one session in it).
+    Open {
+        /// A session to open.
+        id: Option<String>,
+        #[command(flatten)]
+        farm: FarmArgs,
+    },
     /// Check tools, cluster, farm and key, and say what to fix.
     Doctor(FarmArgs),
     /// Print a team's API key.
@@ -107,6 +113,21 @@ enum Cmd {
     /// Apps for device sessions.
     #[command(subcommand)]
     App(AppCmd),
+    /// Run the MCP server on stdio, for coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI).
+    Mcp(FarmArgs),
+    /// Skills that teach coding agents to set up and use Hearth.
+    #[command(subcommand)]
+    Skills(SkillsCmd),
+}
+
+#[derive(Debug, Subcommand)]
+enum SkillsCmd {
+    /// Install the skills into ~/.claude/skills (or ./.claude/skills with --project).
+    Install {
+        /// Install into this project (./.claude/skills) instead of your home folder.
+        #[arg(long)]
+        project: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -183,19 +204,8 @@ fn main() -> Result<()> {
             lang,
             engine,
             farm,
-        } => {
-            let url = farm
-                .url
-                .clone()
-                .or_else(|| profile::load().map(|p| p.url))
-                .unwrap_or_else(|| "http://localhost:8080".into());
-            println!(
-                "export HEARTH_KEY=...   # `hearth key` prints it\n\n{}",
-                connect::snippet(&url, framework, lang, &engine)?
-            );
-            Ok(())
-        }
-        Cmd::Open(f) => open(f),
+        } => connect(framework, lang, &engine, farm),
+        Cmd::Open { id, farm } => open(id, farm),
         Cmd::Doctor(f) => doctor::run(f),
         Cmd::Key { team } => {
             println!("{}", kube::team_key(&saved()?, &team)?);
@@ -225,6 +235,15 @@ fn main() -> Result<()> {
         }
         Cmd::App(AppCmd::Upload { file, farm }) => remote::upload_app(&farm.farm()?, &file),
         Cmd::App(AppCmd::List(f)) => remote::apps(&f.farm()?),
+        Cmd::Mcp(f) => mcp(f),
+        Cmd::Skills(SkillsCmd::Install { project }) => {
+            let dir = skills::target_dir(project);
+            for path in skills::install(&dir)? {
+                println!("{}", path.display());
+            }
+            println!("Installed. Restart your coding agent so it loads them.");
+            Ok(())
+        }
     }
 }
 
@@ -248,11 +267,15 @@ fn down(d: DownArgs) -> Result<()> {
     Ok(())
 }
 
-fn open(f: FarmArgs) -> Result<()> {
-    let url = f
+fn open(id: Option<String>, f: FarmArgs) -> Result<()> {
+    let base = f
         .url
         .or_else(|| profile::load().map(|p| p.url))
         .unwrap_or_else(|| "http://localhost:8080".into());
+    let url = match id {
+        Some(id) => format!("{}/sessions/{id}", base.trim_end_matches('/')),
+        None => base,
+    };
     let opener = if cfg!(target_os = "macos") {
         "open"
     } else {
@@ -260,4 +283,65 @@ fn open(f: FarmArgs) -> Result<()> {
     };
     println!("{url}");
     exec::Runner { dry_run: false }.run(opener, &[&url])
+}
+
+/// Serves MCP on stdio. stdout carries the protocol, so nothing else may be printed there.
+fn mcp(f: FarmArgs) -> Result<()> {
+    let farm = f.farm()?;
+    let config = hearth_mcp::Config::new(&farm.url, &farm.key)?;
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(hearth_mcp::serve_stdio(config))
+}
+
+/// Endpoints of the farm (with pool versions when the farm answers) and a snippet.
+fn connect(
+    framework: connect::Framework,
+    lang: connect::Lang,
+    engine: &str,
+    farm: FarmArgs,
+) -> Result<()> {
+    let explicit = farm.url.clone();
+    let url = explicit
+        .clone()
+        .or_else(|| profile::load().map(|p| p.url))
+        .unwrap_or_else(|| "http://localhost:8080".into());
+    let base = url.trim_end_matches('/');
+    let ws = base.replacen("http", "ws", 1);
+    println!("Endpoints of {base}");
+    println!("  Playwright   {ws}/playwright/<chromium|firefox|webkit>?token=$HEARTH_KEY");
+    println!("  CDP          {ws}/cdp/chromium?token=$HEARTH_KEY");
+    println!(
+        "  WebDriver    {base}/wd/hub   (Selenium and Appium; the key is the basic-auth password)"
+    );
+    println!("  Web UI       {base}");
+    if let Ok(pools) = farm.farm().and_then(|f| f.get("/api/pools")) {
+        println!("\nPools");
+        for p in pools.as_array().into_iter().flatten() {
+            let what = match p["kind"].as_str() {
+                Some("device") => format!(
+                    "{} {} {}",
+                    p["platform"].as_str().unwrap_or(""),
+                    p["deviceName"].as_str().unwrap_or(""),
+                    p["osVersion"].as_str().unwrap_or("")
+                ),
+                _ => format!(
+                    "{} over {}{}",
+                    p["engine"].as_str().unwrap_or(""),
+                    p["protocol"].as_str().unwrap_or(""),
+                    p["playwrightVersion"]
+                        .as_str()
+                        .map(|v| format!(" (client Playwright {v}.x)"))
+                        .unwrap_or_default()
+                ),
+            };
+            println!("  {:<20} {}", p["name"].as_str().unwrap_or(""), what.trim());
+        }
+    }
+    println!(
+        "\nexport HEARTH_KEY=...   # `hearth key` prints it\n\n{}",
+        connect::snippet(&url, framework, lang, engine)?
+    );
+    Ok(())
 }

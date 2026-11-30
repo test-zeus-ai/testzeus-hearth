@@ -31,6 +31,20 @@ pub fn run(args: FarmArgs) -> Result<()> {
         );
     }
     let saved = profile::load();
+    // Docker and kind matter for a local farm (or before the first `hearth up local`).
+    if saved.as_ref().is_none_or(|p| p.kind == "local") {
+        r.check(
+            installed("kind"),
+            "kind",
+            "install kind: https://kind.sigs.k8s.io/docs/user/quick-start/",
+        );
+        let docker_up = output("docker", &["info", "--format", "{{.ServerVersion}}"]).is_ok();
+        r.check(
+            docker_up,
+            "Docker running",
+            "start Docker Desktop (or the Docker daemon)",
+        );
+    }
     println!("Farm");
     match &saved {
         Some(p) => {

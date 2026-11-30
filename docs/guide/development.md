@@ -67,7 +67,7 @@ The device agent is a plain binary: `cargo build --release -p hearth-agent`.
 ## Run a farm from your builds
 
 ```bash
-cargo run -p hearth-cli -- up --chart charts/hearth --local-images
+cargo run -p hearth-cli -- up local --chart charts/hearth --local-images
 ```
 
 `--local-images` loads your local images into kind and points the chart at them. Each image is

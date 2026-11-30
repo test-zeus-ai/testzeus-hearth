@@ -31,6 +31,19 @@ helm show values oci://ghcr.io/hearth-dev/charts/hearth
 | `gateway.ingress.tls` | `[]` | Ingress `tls` entries |
 | `gateway.ingress.annotations` | `{}` | Ingress annotations, e.g. longer proxy timeouts for WebSockets |
 
+## Exposing the gateway
+
+The gateway speaks plain HTTP and WebSocket on port 8080. Every request needs an API key, so put
+TLS in front of it whenever it leaves your machine or private network.
+
+| Option | Values | Notes |
+| --- | --- | --- |
+| Port-forward | (none) | `kubectl -n hearth port-forward svc/hearth-gateway 8080:80`; fine for one person |
+| Load balancer | `gateway.service.type=LoadBalancer`, `gateway.service.annotations`, `gateway.service.loadBalancerSourceRanges` | What `hearth up aws/gcp` sets. Restrict the source ranges; terminate TLS on the load balancer with your cloud's certificate annotations |
+| Ingress | `gateway.ingress.enabled=true`, `className`, `host`, `tls`, `annotations` | With cert-manager for certificates. The ingress must allow WebSocket upgrades and long-lived connections (sessions last up to an hour) |
+
+With TLS in front, clients use `https://` and `wss://` URLs; nothing else changes.
+
 ## Operator
 
 | Value | Default | Meaning |

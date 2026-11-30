@@ -18,7 +18,7 @@ AGENT=$!
 trap 'kill $AGENT 2>/dev/null || true' EXIT
 echo "agent started (log: $WORK/agent.log); waiting for devices..."
 export HEARTH_KEY="${HEARTH_KEY:-$(kubectl -n "$NS" get secret hearth-key-default -o jsonpath='{.data.key}' | base64 -d)}"
-for i in $(seq 1 120); do
+for _ in $(seq 1 120); do
   n=$(curl -s -H "authorization: Bearer $HEARTH_KEY" localhost:8080/api/pools | python3 -c 'import sys,json;print(sum(p.get("ready",0) for p in json.load(sys.stdin) if p["kind"]=="device"))' || echo 0)
   [ "$n" -ge 3 ] && break
   sleep 10

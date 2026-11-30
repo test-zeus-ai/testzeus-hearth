@@ -48,7 +48,7 @@ images: ## Build the gateway, operator and browser images (TAG, PLAYWRIGHT)
 
 .PHONY: up
 up: ## Run a farm on kind from your local images (run `make images` first)
-	cargo run -p hearth-cli -- up --chart charts/hearth --local-images --tag $(TAG) --playwright $(PLAYWRIGHT)
+	cargo run -p hearth-cli -- up local --chart charts/hearth --local-images --tag $(TAG) --playwright $(PLAYWRIGHT)
 
 .PHONY: down
 down: ## Delete the local kind cluster

@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -f charts/hearth/crds/*.yaml
+# shellcheck disable=SC2016 # the Python program is meant to be single-quoted
 cargo run -q -p hearth-operator -- crds | python3 -c '
 import sys, json
 for doc in [d for d in sys.stdin.read().split("---\n") if d.strip()]:

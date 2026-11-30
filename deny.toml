@@ -14,12 +14,6 @@ unmaintained = "workspace"
 # one, refuses unsafe paths and outside symlinks, and masks modes to 0o755; the `aes-crypto` feature
 # is off. Drop these once hearth-agent moves to a fixed zip release.
 ignore = [
-    { id = "RUSTSEC-2026-0367", reason = "extract() only; unzip.rs masks modes to 0o755" },
-    { id = "RUSTSEC-2026-0368", reason = "extract() only; unzip.rs checks symlink targets" },
-    { id = "RUSTSEC-2026-0369", reason = "extract()/ZipStreamReader only; not used" },
-    { id = "RUSTSEC-2026-0429", reason = "extract() only; not used" },
-    { id = "RUSTSEC-2026-0545", reason = "AES entries; the aes-crypto feature is off" },
-    { id = "RUSTSEC-2026-0548", reason = "ZipStreamReader only; not used" },
 ]
 
 [licenses]

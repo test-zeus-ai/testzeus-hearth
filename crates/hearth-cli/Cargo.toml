@@ -15,3 +15,5 @@ clap.workspace = true
 serde_json.workspace = true
 serde.workspace = true
 ureq.workspace = true
+hearth-mcp = { path = "../hearth-mcp" }
+tokio.workspace = true

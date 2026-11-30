@@ -26,7 +26,8 @@ metadata:
 stringData: { key: hth_e2e_limited_$(openssl rand -hex 16) }
 YAML
   kubectl -n "$NS" get secret "$REL-key-e2e-limited" >/dev/null
-  export HEARTH_LIMITED_KEY="$(key_of e2e-limited)"
+  HEARTH_LIMITED_KEY="$(key_of e2e-limited)"
+  export HEARTH_LIMITED_KEY
   sleep 4 # the operator publishes keys every few seconds
 fi
 
