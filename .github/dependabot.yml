@@ -1,0 +1,69 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      rust-minor:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
+    labels: [dependencies]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+    groups:
+      ui-minor:
+        update-types: [minor, patch]
+    # Playwright follows the farm's browser image; bump it together with the image.
+    ignore:
+      - dependency-name: "@playwright/test"
+    commit-message:
+      prefix: "chore(deps)"
+    labels: [dependencies]
+
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+    groups:
+      e2e-minor:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: playwright
+    commit-message:
+      prefix: "chore(deps)"
+    labels: [dependencies]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+    labels: [dependencies]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # The Playwright base image tracks PLAYWRIGHT_VERSION and is bumped together with the clients.
+    ignore:
+      - dependency-name: mcr.microsoft.com/playwright
+    commit-message:
+      prefix: "chore(deps)"
+    labels: [dependencies]
+
+  - package-ecosystem: pip
+    directory: /site
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "docs(deps)"
+    labels: [dependencies]

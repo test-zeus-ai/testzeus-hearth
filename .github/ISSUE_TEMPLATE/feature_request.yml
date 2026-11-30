@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest something Hearth should do.
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For bigger changes, check the [roadmap](https://github.com/hearth-dev/hearth/blob/main/ROADMAP.md)
+        first, and consider starting a [discussion](https://github.com/hearth-dev/hearth/discussions).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could work from your point of view (commands, values, API, UI).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: What you do today, or other ways to solve it.
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to work on it?
+      options:
+        - "Yes, with some guidance"
+        - "Yes, I have a plan"
+        - "No"
