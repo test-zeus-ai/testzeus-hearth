@@ -46,6 +46,7 @@ kubectl -n hearth get browserpools
 | `crates/hearth-node` | Runs in each browser pod: browser server, screen recording, upload |
 | `crates/hearth-core` | Shared model, Redis state (Lua scripts), WebSocket proxy |
 | `crates/hearth-cli` | `hearth up`, `hearth key` |
+| `ui` | The web UI (sessions, live view and take control, pools, apps, connect); see [ui/README.md](ui/README.md) |
 | `charts/hearth` | The Helm chart |
 | `e2e` | End-to-end tests against a running farm |
 

@@ -1,0 +1,356 @@
+/* Buttons, fields, badges, notices, the mascot. */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line-strong);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  box-shadow: 0 1px 0 var(--line);
+  transition:
+    background-color var(--dur-fast),
+    border-color var(--dur-fast),
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast);
+}
+
+.button:hover {
+  border-color: var(--wood);
+  background: var(--wood-wash);
+}
+
+.button:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.button[aria-pressed="true"] {
+  background: var(--wood-wash);
+  border-color: var(--wood);
+}
+
+.button--primary {
+  background: var(--ember-fill);
+  border-color: var(--ember-fill);
+  color: var(--on-ember);
+  box-shadow: 0 6px 18px -8px var(--ember-glow);
+}
+
+.button--primary:hover {
+  background: var(--ember);
+  border-color: var(--ember);
+}
+
+.button--quiet {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-soft);
+}
+
+.button--quiet:hover {
+  color: var(--ink);
+  background: var(--wood-wash);
+  border-color: transparent;
+}
+
+.button--danger {
+  color: var(--fail);
+  border-color: color-mix(in srgb, var(--fail) 45%, var(--line));
+}
+
+.button--danger:hover {
+  background: var(--fail-wash);
+  border-color: var(--fail);
+}
+
+.button--small {
+  min-height: 32px;
+  padding: 0.25rem 0.7rem;
+  font-size: var(--text-s);
+  border-radius: var(--radius-s);
+}
+
+.button--wide {
+  width: 100%;
+  min-height: 46px;
+  margin-top: var(--space-2);
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color var(--dur-fast), color var(--dur-fast), transform var(--dur) var(--ease-out);
+}
+
+.icon-button:hover {
+  background: var(--wood-wash);
+  color: var(--ember);
+  transform: rotate(-12deg);
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.field__label,
+.select-field__label {
+  font-size: var(--text-s);
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.field__help {
+  font-size: var(--text-s);
+  color: var(--ink-faint);
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+
+.input:hover,
+.select:hover {
+  border-color: var(--wood);
+}
+
+.input:focus-visible,
+.select:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 30%, transparent);
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--fail);
+}
+
+.input--mono {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+}
+
+.select-field {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 180px;
+}
+
+.select-field--wide {
+  max-width: 520px;
+  margin-bottom: var(--space-5);
+}
+
+/* State badges. Live sessions glow; the rest are quiet. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: var(--text-s);
+  font-weight: 650;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.state__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.state--running {
+  color: var(--ember);
+  background: var(--ember-wash);
+  border-color: color-mix(in srgb, var(--ember) 30%, transparent);
+}
+
+.state--running .state__dot {
+  background: var(--ember-fill);
+  box-shadow: 0 0 0 0 var(--ember-glow);
+  animation: coal 1.8s ease-in-out infinite;
+}
+
+.state--finishing {
+  color: var(--wood);
+  background: var(--wood-wash);
+}
+
+.state--queued {
+  color: var(--wait);
+  background: var(--wait-wash);
+}
+
+.state--queued .state__dot {
+  background: transparent;
+  border: 2px solid currentColor;
+}
+
+.state--done {
+  color: var(--ok);
+  background: var(--ok-wash);
+}
+
+.state--failed {
+  color: var(--fail);
+  background: var(--fail-wash);
+}
+
+.state--failed .state__dot {
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+@keyframes coal {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--ember-glow);
+  }
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
+.engine-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--wood);
+  background: radial-gradient(circle, var(--paper-raised) 0 38%, var(--wood-wash) 40% 100%);
+  border: 2px solid color-mix(in srgb, var(--wood) 55%, transparent);
+}
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-m);
+  border-left: 4px solid;
+  margin: var(--space-3) 0;
+}
+
+.notice--fail {
+  background: var(--fail-wash);
+  border-color: var(--fail);
+  color: var(--ink);
+}
+
+.notice--info {
+  background: var(--wood-wash);
+  border-color: var(--wood);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-4);
+  color: var(--ink-soft);
+}
+
+.empty__title {
+  font-size: 1.5rem;
+  color: var(--ink);
+}
+
+.loading {
+  color: var(--ink-faint);
+  padding: var(--space-6) 0;
+}
+
+.faint {
+  color: var(--ink-faint);
+}
+
+.section-title {
+  font-size: 1.25rem;
+  margin-bottom: var(--space-3);
+}
+
+.section-title .faint {
+  font-family: var(--font-body);
+  font-size: var(--text-s);
+  font-weight: 600;
+  margin-left: var(--space-2);
+}
+
+/* The mascot: a soft glow, and a gentle flicker when alive. */
+.ember__glow {
+  fill: var(--ember-glow);
+  opacity: 0.6;
+}
+
+.ember--alive .ember__flame {
+  transform-origin: 32px 47px;
+  animation: flicker 3.2s ease-in-out infinite;
+}
+
+.ember--alive .ember__glow {
+  animation: glow 3.2s ease-in-out infinite;
+}
+
+@keyframes flicker {
+  0%,
+  100% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+  30% {
+    transform: scale(0.98, 1.03) skewX(-1.5deg);
+  }
+  60% {
+    transform: scale(1.02, 0.98) skewX(1deg);
+  }
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
