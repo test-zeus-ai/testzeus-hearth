@@ -1,0 +1,131 @@
+# Selenium
+
+Hearth serves the W3C WebDriver protocol the way Selenium Grid 4 does, so a `RemoteWebDriver`
+pointed at the farm works without changes. Sessions run Chrome (Debian's Chromium with a matching
+chromedriver) or Firefox (Firefox ESR with geckodriver), each in its own pod.
+
+## The URL
+
+Both work; use whichever your tooling expects:
+
+```text
+http(s)://<farm>/wd/hub
+http(s)://<farm>/            # the bare root, as Grid 4 serves it
+```
+
+## The key
+
+Selenium clients cannot always set headers, so the gateway accepts the API key as the
+**password of HTTP basic auth**. The user name is ignored; `hearth` reads well.
+
+```text
+http://hearth:<key>@hearth.example.com/wd/hub
+```
+
+`Authorization: Bearer <key>` and `x-hearth-key: <key>` work too, if your client can send them.
+
+## Node.js (selenium-webdriver)
+
+```js
+import { Builder } from "selenium-webdriver";
+
+const host = process.env.HEARTH_URL.replace("://", `://hearth:${process.env.HEARTH_KEY}@`);
+const driver = await new Builder().usingServer(`${host}/wd/hub`).forBrowser("chrome").build();
+try {
+  await driver.get("https://example.com");
+  console.log(await driver.getTitle());
+} finally {
+  await driver.quit();
+}
+```
+
+## Python
+
+```python
+from selenium import webdriver
+from selenium.webdriver.remote.client_config import ClientConfig
+
+hub = "https://hearth.example.com/wd/hub"
+config = ClientConfig(remote_server_addr=hub, username="hearth", password=key)
+driver = webdriver.Remote(command_executor=hub, options=webdriver.ChromeOptions(), client_config=config)
+```
+
+## Java
+
+```java
+ClientConfig config = ClientConfig.defaultConfig()
+    .baseUrl(new URL("https://hearth.example.com/wd/hub"))
+    .authenticateAs(new UsernameAndPassword("hearth", key));
+WebDriver driver = RemoteWebDriver.builder()
+    .oneOf(new ChromeOptions())
+    .config(config)
+    .build();
+```
+
+Runnable examples:
+[`selenium-python`](https://github.com/hearth-dev/hearth/tree/main/examples/selenium-python),
+[`selenium-java`](https://github.com/hearth-dev/hearth/tree/main/examples/selenium-java),
+[`selenium-node`](https://github.com/hearth-dev/hearth/tree/main/examples/selenium-node).
+
+## Capabilities
+
+| Capability | What Hearth does with it |
+| --- | --- |
+| `browserName` | `chrome` (or `chromium`) and `firefox` pick the engine. Anything else is refused with `session not created`. |
+| `hearth:options` | Farm options, removed before the browser sees them. `{"pool": "<name>"}` picks a WebDriver pool by name. |
+| `goog:chromeOptions`, `moz:firefoxOptions` | Passed through. Hearth sets the browser binary, adds `--no-sandbox` (the pod is the sandbox) and sizes the window to the virtual screen. |
+| `browserVersion`, `platformName` | Removed: each pool runs one browser build on Linux. |
+| `se:*` | Removed. |
+
+To pick a pool by name:
+
+```python
+options = webdriver.FirefoxOptions()
+options.set_capability("hearth:options", {"pool": "selenium-firefox"})
+```
+
+Without `hearth:options.pool`, the session goes to a WebDriver pool for that engine (the default
+chart has `selenium-chrome` and `selenium-firefox`).
+
+## Headless and video
+
+Sessions run headed on the pod's virtual screen, recorded to `video.mp4`, and visible in the live
+view. If you pass a headless argument (`--headless...` for Chrome, `-headless` for Firefox) the
+browser runs headless and no video is recorded.
+
+## Timeouts
+
+- A session with no command for 5 minutes is ended and marked failed with
+  `ended after no command for too long`.
+- If no browser is free, `POST /session` waits up to the pool's `queueTimeoutSeconds` (120 s by
+  default), then answers HTTP 429 with `Retry-After`. Raise your client's HTTP read timeout above
+  that if your pools are often full.
+- `maxSessionSeconds` is not applied to WebDriver sessions yet; the idle timeout is what ends a
+  forgotten session.
+
+## Status
+
+`GET /wd/hub/status` (or `/status`) needs no key and answers like Grid:
+
+```json
+{"value": {"ready": true, "message": "Hearth is ready"}}
+```
+
+`ready` is false when the gateway cannot reach Redis.
+
+## Errors
+
+Errors come back in W3C form, so your client raises its normal exceptions:
+
+```json
+{"value": {"error": "session not created", "message": "this farm has no \"safari\" browser; use chrome or firefox", "stacktrace": ""}}
+```
+
+A command for a session that ended, or that belongs to another team, gets `404 invalid session id`.
+
+## Not supported
+
+- Grid's own UI and GraphQL endpoints.
+- WebDriver BiDi (`webSocketUrl`) and Selenium's CDP bridge (`se:cdp`). For CDP, use
+  [`/cdp/chromium`](playwright.md#cdp-chromium-only).
+- Safari and Edge.

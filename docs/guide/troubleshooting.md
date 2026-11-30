@@ -1,0 +1,216 @@
+# Troubleshooting
+
+Every refusal from the gateway has a status, a short `code` and a message meant for people:
+
+```json
+{"error": {"code": "pool_busy", "message": "no chromium became free within 120s (you were number 7 in line)"}}
+```
+
+Selenium and Appium clients get the same message in W3C form
+(`{"value": {"error": "session not created", "message": "..."}}`) and raise it as an exception.
+Playwright clients show the message in the error thrown by `connect`.
+
+Find your message below.
+
+## Connecting
+
+### `this farm runs Playwright 1.64 for chromium, not 1.60; use a matching client version`
+
+`428 no_pool`. Your Playwright client's `major.minor` has no pool. Pin the client to a version the
+farm runs (`kubectl -n hearth get browserpools` shows them), or add a pool for your version; see
+[Pools and scaling](pools-and-scaling.md#several-playwright-versions-side-by-side).
+
+### `this farm has no webkit pool for playwright`
+
+`428 no_pool` (Playwright) or `404 no_pool` (Selenium: `this farm has no firefox pool for
+webdriver`). No pool serves that engine and protocol. Add one under `pools:`.
+
+### `no pool named "x" serves chromium over playwright`
+
+The `?pool=` parameter or `hearth:options.pool` names a pool that does not exist, or that serves
+another engine or protocol. Check the name with `kubectl -n hearth get browserpools`.
+
+### `unknown browser engine "edge"; use chromium, firefox or webkit`
+
+`404 unknown_engine`. The path must be `/playwright/chromium`, `/playwright/firefox` or
+`/playwright/webkit`.
+
+### `this URL serves chromium, but the client asked for firefox`
+
+`400 engine_mismatch`. You called `firefox.connect(...)` with a `/playwright/chromium` URL. Use the
+URL of the engine you connect with.
+
+### `CDP is only available for chromium`
+
+`404 no_cdp`. Use `/cdp/chromium`.
+
+### `connect with Playwright: chromium.connect("wss://<farm>/playwright/chromium?token=<key>")`
+
+`400 not_websocket`. Something sent a plain HTTP request to a WebSocket URL: a browser tab, `curl`,
+or a proxy or ingress that strips the `Upgrade` header. Configure the ingress to pass WebSockets.
+
+### `this farm has no "safari" browser; use chrome or firefox`
+
+`400 session not created` from `/wd/hub`. Selenium sessions support `browserName` `chrome` and
+`firefox`.
+
+### `set browserName (chrome or firefox), or platformName android or ios`
+
+The new-session request had neither. Set one of them.
+
+### `the new-session body must be JSON`
+
+`400 invalid argument`. The client sent a malformed `POST /session`.
+
+## Keys
+
+### `this API key is not known to the farm`
+
+`401 bad_key`. The key is wrong, was deleted, or is too new: the operator publishes keys every 3
+seconds. Check it with:
+
+```bash
+curl -s -H "Authorization: Bearer $HEARTH_KEY" "$HEARTH_URL/api/me"
+```
+
+If you made the Secret by hand, check it has the label `hearth.dev/team` and the key under
+`data.key`.
+
+### ``send an API key as `Authorization: Bearer <key>`, basic auth, or `?token=<key>` ``
+
+`401 missing_key`. No key reached the gateway. If you use a URL with `user:key@host`, check that
+your client sends basic auth from the URL, and that no proxy strips the `Authorization` header.
+
+## Busy farm
+
+### `your team is already running its limit of 5 sessions`
+
+`429 team_limit`, `Retry-After: 10`. The team's `maxSessions` is reached (queued sessions count
+too). Run fewer workers, raise the team's limit, or check `GET /api/me` for sessions you forgot to
+close: a Selenium session without `quit()` holds its slot until the 5-minute idle timeout.
+
+### `no chromium became free within 120s (you were number 7 in line)`
+
+`429 pool_busy`, `Retry-After: 15`. The pool was full for the whole queue timeout. Causes, most
+common first:
+
+- `maxSessions` of the pool is reached. Raise it.
+- The cluster cannot schedule more browser pods. `kubectl -n hearth get pods` shows them
+  `Pending`; `kubectl describe pod` says why (no CPU or memory, node selector matches nothing).
+  Add nodes or let your node autoscaler do it.
+- Pods start slowly because each new node pulls the browser image (over 1 GB). Raise `warm`, or
+  pre-pull the image on your nodes.
+
+Raise `queueTimeoutSeconds` on the pool if waiting longer is fine for your CI.
+
+## Sessions that end early
+
+The session's `error` field (in the UI, or `GET /api/sessions/{id}`) says why:
+
+| `error` | Meaning | Fix |
+| --- | --- | --- |
+| `max duration reached` | A Playwright or CDP session ran past the pool's `maxSessionSeconds` | Raise it, or split the test run |
+| `ended after no command for too long` | A Selenium or Appium session sent no command for 5 minutes (devices: the pool's `idleTimeoutSeconds`) | Send commands, or `quit()` when done |
+| `stopped by a user` | Someone pressed Stop in the UI (or called `DELETE /api/sessions/{id}`) | |
+| `the client never connected` | The gateway claimed a pod but the client went away before the session started | Usually a client that timed out while queued |
+| `never got a browser` | The request never got a browser or device: the queue timed out, or the client gave up while queued | See `pool_busy` above; raise the client's connect timeout above the queue timeout |
+| `the device restarted during the session` | The device's agent restarted and reported the device free | Check the agent's host |
+
+## Pods
+
+### `the browser pod could not be reached; try again`
+
+`502 pod_unreachable`. The gateway claimed a pod but could not open a connection to it. The pod may
+have just died, or a NetworkPolicy blocks the gateway. The chart's policy lets only pods labelled
+`app.kubernetes.io/component: gateway` of the same release in; custom gateways need that label.
+
+### Browser pods crash or restart on big pages
+
+Raise the pool's `resources.memory` and `resources.shm`. Chromium needs a large `/dev/shm`.
+
+### Sessions work but have no video
+
+- The session was headless; only headed sessions are recorded.
+- No bucket is configured: the gateway's Secret has an empty `HEARTH_S3_BUCKET`.
+- The upload failed. The browser pod logs `artifact upload failed`; since the pod is deleted right
+  after, look in your log store. With your own bucket at a private address, add it to
+  `browser.networkPolicy.allowCIDRs`.
+
+## The web UI
+
+### `this session has ended` / `this session has no browser yet`
+
+`409 not_running`. Live view, take control and Stop work only on running sessions.
+
+### `the live view is not available`
+
+`502 no_stream`. The pod or the device's agent did not serve a stream. For a headless browser
+there is nothing to show.
+
+## Apps and devices
+
+### ``upload the app first (POST /api/apps or `hearth app upload`) and pass its hearth:app:<sha256> reference``
+
+`400 app_not_uploaded`. `appium:app` was a URL or a path. Upload the app and use the reference;
+see [Mobile devices](devices.md#upload-your-app). (`hearth app upload` is not built yet; use the
+API or the UI.)
+
+### `no app hearth:app:... for your team`
+
+`404 app_not_found`. The reference is mistyped, or another team uploaded it. Apps belong to the
+team that uploaded them; upload it with your team's key.
+
+### ``send the file name in `x-filename`: an .apk, or a .zip holding one simulator .app``
+
+`400 bad_app_name`. Set the `x-filename` header to a name ending in `.apk`, `.zip` or `.app.zip`,
+without slashes. `.ipa` files are refused.
+
+### `apps are limited to 2 GiB` / `the upload was empty`
+
+`413 too_large` / `400 empty`.
+
+### `the farm has no storage for apps`
+
+`503 no_storage`. No bucket is configured. See [Artifacts](artifacts.md).
+
+### `this farm has no android devices`
+
+`404 no_pool`. No device pool matches the platform, `appium:deviceName` and
+`appium:platformVersion`. Check `kubectl -n hearth get devicepools` and how matching works in
+[Mobile devices](devices.md#how-the-device-is-picked).
+
+### `no android became free within 300s (you were number 2 in line)`
+
+`429 pool_busy`. Every device of the pool is busy or none is ready. Check that agents are
+heart-beating (`READY` in `kubectl get devicepools`).
+
+### `the device's agent did not answer: ...`
+
+`502 agent_unreachable`. The gateway could not reach the agent's `agentUrl`. See
+[Device agents on hosts](agents.md#3-networking).
+
+### `the device could not be prepared: ...`
+
+`500 prepare_failed`. The agent failed to install the app or start recording. Its message follows
+the colon; check the agent's log.
+
+### `Appium did not answer: ...` / Appium's own message
+
+`502 appium_unreachable` when the gateway cannot reach the device's `appiumUrl`;
+`500 appium_refused` with Appium's message when Appium rejects the capabilities.
+
+## Agents
+
+| Code | Message | Fix |
+| --- | --- | --- |
+| `401 missing_token` | ``agents send `Authorization: Bearer <agent token>` `` | Give the agent its token |
+| `401 bad_token` | `this agent token is not known to the farm` | Check the token, and that the Secret has the `hearth.dev/agent` label |
+| `403 wrong_host` | `this token speaks for host "mac-1"` | The heartbeat's `host` must be the token's host |
+| `403 wrong_device` | `device ids from mac-1 must start with "mac-1-"; got "..."` | Name devices `<host>-...` |
+| `400 bad_name` | `artifact names are letters, digits, '.', '-' and '_'` | Rename the artifact |
+
+## Still stuck?
+
+Collect `kubectl -n hearth get pods,browserpools,devicepools`, the gateway and operator logs, and
+open an issue on [GitHub](https://github.com/hearth-dev/hearth/issues). Remove keys and tokens
+from what you paste.
