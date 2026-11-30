@@ -102,6 +102,8 @@ impl AndroidDevice {
             "appium:deviceName": device_name,
             "appium:platformVersion": os,
             "appium:systemPort": self.system_port,
+            // Right after a snapshot restore the instrumentation can be slow to come up.
+            "appium:uiautomator2ServerLaunchTimeout": 90_000,
         });
         v.as_object().cloned().unwrap_or_default()
     }
@@ -291,7 +293,18 @@ impl Device for AndroidDevice {
             .context("loading the clean snapshot")?;
         // adb drops the device for a moment while the snapshot loads.
         tokio::time::sleep(Duration::from_secs(1)).await;
-        self.adb.wait_booted(Duration::from_secs(120)).await
+        self.adb.wait_booted(Duration::from_secs(120)).await?;
+        // Prove UiAutomator2 starts before the device is offered again; a restored snapshot can
+        // leave its server unable to start, which would fail the next client's session.
+        if let Err(first) = self.warm_up().await {
+            tracing::warn!(device = %self.id, error = %format!("{first:#}"), "UiAutomator2 did not start after reset; retrying");
+            for pkg in UIA2_PACKAGES {
+                let _ = self.adb.shell(&format!("am force-stop {pkg}")).await;
+            }
+            self.appium.end_all_sessions().await.ok();
+            self.warm_up().await.context("UiAutomator2 does not start after reset")?;
+        }
+        Ok(())
     }
 
     async fn frames(&self) -> Result<Frames> {
