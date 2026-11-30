@@ -4,6 +4,8 @@
 
 use std::process::{Command, Stdio};
 
+mod remote;
+
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 
@@ -53,6 +55,52 @@ enum Cmd {
         #[arg(long, short, default_value = "hearth")]
         namespace: String,
     },
+    /// Print the token a device host's agent uses (`agents:` in the chart values).
+    AgentToken {
+        host: String,
+        #[arg(long, short, default_value = "hearth")]
+        namespace: String,
+    },
+    /// Show pools, capacity and queues.
+    Status {
+        #[command(flatten)]
+        farm: FarmArgs,
+    },
+    /// Manage apps for device sessions.
+    App {
+        #[command(subcommand)]
+        command: AppCmd,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum AppCmd {
+    /// Upload an .apk or a zipped simulator .app; prints its hearth:app:<sha256> reference.
+    Upload {
+        file: std::path::PathBuf,
+        #[command(flatten)]
+        farm: FarmArgs,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+struct FarmArgs {
+    /// The farm's URL.
+    #[arg(long, env = "HEARTH_URL", default_value = "http://localhost:8080")]
+    url: String,
+    /// An API key; defaults to the "default" team's key from the local cluster.
+    #[arg(long, env = "HEARTH_KEY")]
+    key: Option<String>,
+}
+
+impl FarmArgs {
+    fn farm(self) -> Result<remote::Farm> {
+        let key = match self.key {
+            Some(k) => k,
+            None => team_key("default", "hearth")?,
+        };
+        Ok(remote::Farm { url: self.url, key })
+    }
 }
 
 fn main() -> Result<()> {
@@ -70,6 +118,17 @@ fn main() -> Result<()> {
             println!("{}", team_key(&team, &namespace)?);
             Ok(())
         }
+        Cmd::AgentToken { host, namespace } => {
+            println!(
+                "{}",
+                secret_value(&format!("hearth-agent-{host}"), "token", &namespace, None)?
+            );
+            Ok(())
+        }
+        Cmd::Status { farm } => remote::status(&farm.farm()?),
+        Cmd::App {
+            command: AppCmd::Upload { file, farm },
+        } => remote::upload_app(&farm.farm()?, &file),
     }
 }
 
@@ -236,21 +295,18 @@ fn team_key(team: &str, ns: &str) -> Result<String> {
 }
 
 fn team_key_ctx(team: &str, ns: &str, context: Option<&str>) -> Result<String> {
-    let secret = format!("hearth-key-{team}");
-    let mut args = vec![
-        "-n",
-        ns,
-        "get",
-        "secret",
-        &secret,
-        "-o",
-        "jsonpath={.data.key}",
-    ];
+    secret_value(&format!("hearth-key-{team}"), "key", ns, context)
+        .with_context(|| format!("no key for team {team:?}"))
+}
+
+fn secret_value(secret: &str, field: &str, ns: &str, context: Option<&str>) -> Result<String> {
+    let path = format!("jsonpath={{.data.{field}}}");
+    let mut args = vec!["-n", ns, "get", "secret", secret, "-o", &path];
     if let Some(c) = context {
         args.extend(["--context", c]);
     }
-    let b64 = output("kubectl", &args).with_context(|| format!("no key for team {team:?}"))?;
-    decode_base64(b64.trim()).context("the key Secret is not valid base64")
+    let b64 = output("kubectl", &args).with_context(|| format!("cannot read Secret {secret}"))?;
+    decode_base64(b64.trim()).with_context(|| format!("Secret {secret} is not valid base64"))
 }
 
 fn decode_base64(s: &str) -> Option<String> {
