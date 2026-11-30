@@ -55,3 +55,30 @@ export async function newest(filter = () => true) {
   const all = await api("/api/sessions?limit=50");
   return all.find(filter);
 }
+
+/** Sends a WebSocket handshake and returns the HTTP answer when the server refuses to upgrade. */
+export async function refusedUpgrade(path) {
+  const { request } = await import("node:http");
+  const url = new URL(path, http);
+  return new Promise((resolve, reject) => {
+    const req = request(url, {
+      headers: {
+        connection: "Upgrade",
+        upgrade: "websocket",
+        "sec-websocket-version": "13",
+        "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      },
+    });
+    req.on("upgrade", (res, socket) => {
+      socket.destroy();
+      reject(new Error(`expected a refusal, got ${res.statusCode}`));
+    });
+    req.on("response", (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}

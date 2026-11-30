@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, firefox, webkit } from "playwright";
-import { api, finished, key, newest, page, ws } from "./farm.mjs";
+import { api, finished, key, newest, page, refusedUpgrade, ws } from "./farm.mjs";
 
 const connect = (type, extra = "") => type.connect(`${ws}/playwright/${type.name()}?token=${key}${extra}`);
 
@@ -56,9 +56,7 @@ test("a client on another Playwright version is refused before connecting", asyn
 
 test("an unknown engine or key is refused", async () => {
   await assert.rejects(chromium.connect(`${ws}/playwright/chromium?token=hth_nope`), /401|not known/);
-  const res = await fetch(`${ws.replace(/^ws/, "http")}/playwright/edge?token=${key}`, {
-    headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" },
-  });
+  const res = await refusedUpgrade(`/playwright/edge?token=${key}`);
   assert.equal(res.status, 404);
 });
 

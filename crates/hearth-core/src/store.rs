@@ -246,7 +246,12 @@ pub struct Store {
 impl Store {
     pub async fn connect(url: &str, prefix: &str) -> Result<Self> {
         let client = redis::Client::open(url).context("invalid Redis URL")?;
-        let conn = ConnectionManager::new(client)
+        // Generous timeouts: a busy node can stall Redis for a moment, and a failed claim is
+        // worse than a slow one.
+        let config = redis::aio::ConnectionManagerConfig::new()
+            .set_response_timeout(Some(std::time::Duration::from_secs(10)))
+            .set_connection_timeout(Some(std::time::Duration::from_secs(10)));
+        let conn = ConnectionManager::new_with_config(client, config)
             .await
             .context("cannot connect to Redis")?;
         Ok(Self {

@@ -51,7 +51,11 @@ pub async fn start_xvfb(cfg: &DisplayConfig) -> Result<Child> {
 pub struct Recorder {
     child: Child,
     path: PathBuf,
+    started: std::time::Instant,
 }
+
+/// Shorter recordings may hold no complete frame.
+const MIN_RECORDING: Duration = Duration::from_millis(1500);
 
 impl Recorder {
     pub fn start(cfg: &DisplayConfig, out_dir: &Path) -> Result<Self> {
@@ -80,11 +84,18 @@ impl Recorder {
             .kill_on_drop(true)
             .spawn()
             .context("cannot start ffmpeg")?;
-        Ok(Self { child, path })
+        Ok(Self {
+            child,
+            path,
+            started: std::time::Instant::now(),
+        })
     }
 
     /// Asks ffmpeg to finish the file, killing it if it takes too long.
     pub async fn stop(mut self) -> PathBuf {
+        if let Some(rest) = MIN_RECORDING.checked_sub(self.started.elapsed()) {
+            tokio::time::sleep(rest).await;
+        }
         if let Some(mut stdin) = self.child.stdin.take() {
             let _ = stdin.write_all(b"q").await;
             let _ = stdin.flush().await;

@@ -33,6 +33,9 @@ pub enum DeviceInput {
     Button {
         name: String,
     },
+    Key {
+        key: String,
+    },
     Rotate {
         to: String,
     },
@@ -105,6 +108,16 @@ pub fn appium_call(input: &DeviceInput, platform: &str, w: f64, h: f64) -> Optio
             )),
             _ => None,
         },
+        DeviceInput::Key { key } => {
+            let code = webdriver_key(key)?;
+            Some((
+                "actions".into(),
+                json!({"actions": [{"type": "key", "id": "keyboard", "actions": [
+                    {"type": "keyDown", "value": code},
+                    {"type": "keyUp", "value": code},
+                ]}]}),
+            ))
+        }
         DeviceInput::Rotate { to } => {
             let o = if to == "landscape" {
                 "LANDSCAPE"
@@ -114,6 +127,29 @@ pub fn appium_call(input: &DeviceInput, platform: &str, w: f64, h: f64) -> Optio
             Some(("orientation".into(), json!({"orientation": o})))
         }
     }
+}
+
+/// The WebDriver code point for a DOM key name.
+fn webdriver_key(key: &str) -> Option<String> {
+    let code = match key {
+        "Backspace" => '\u{E003}',
+        "Tab" => '\u{E004}',
+        "Enter" => '\u{E007}',
+        "Escape" => '\u{E00C}',
+        "ArrowLeft" => '\u{E012}',
+        "ArrowUp" => '\u{E013}',
+        "ArrowRight" => '\u{E014}',
+        "ArrowDown" => '\u{E015}',
+        "Delete" => '\u{E017}',
+        _ => {
+            let mut chars = key.chars();
+            return match (chars.next(), chars.next()) {
+                (Some(c), None) => Some(c.to_string()),
+                _ => None,
+            };
+        }
+    };
+    Some(code.to_string())
 }
 
 struct Ctx {
@@ -238,6 +274,21 @@ mod tests {
         };
         assert!(appium_call(&back, "android", 1.0, 1.0).is_some());
         assert!(appium_call(&back, "ios", 1.0, 1.0).is_none());
+    }
+
+    #[test]
+    fn named_keys_use_webdriver_codes() {
+        let (_, body) = appium_call(
+            &DeviceInput::Key {
+                key: "Backspace".into(),
+            },
+            "ios",
+            1.0,
+            1.0,
+        )
+        .unwrap();
+        assert_eq!(body["actions"][0]["actions"][0]["value"], "\u{E003}");
+        assert!(appium_call(&DeviceInput::Key { key: "Dead".into() }, "ios", 1.0, 1.0).is_none());
     }
 
     #[test]

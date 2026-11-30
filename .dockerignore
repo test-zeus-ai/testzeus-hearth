@@ -2,3 +2,7 @@ target
 .git
 charts
 docs
+ui/node_modules
+ui/dist
+ui/screenshots
+e2e/node_modules

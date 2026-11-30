@@ -30,9 +30,58 @@ impl Drop for ViewerSlot {
 }
 
 /// `GET /live`: `multipart/x-mixed-replace` JPEG frames, ready for an `<img>`.
-pub async fn mjpeg(State(node): State<Arc<Node>>, headers: HeaderMap) -> Response {
+#[derive(Deserialize)]
+pub struct LiveQuery {
+    #[serde(default)]
+    frame: Option<u8>,
+}
+
+/// `GET /live?frame=1`: one JPEG of the screen, for thumbnails.
+async fn snapshot(node: &Node) -> Response {
+    let d = &node.cfg.display;
+    let out = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-f", "x11grab"])
+        .args(["-video_size", &format!("{}x{}", d.width, d.height)])
+        .args(["-i", &format!("{}.0", d.display)])
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=480:-2",
+            "-q:v",
+            "6",
+            "-f",
+            "image2",
+            "-c:v",
+            "mjpeg",
+            "pipe:1",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .await;
+    match out {
+        Ok(o) if o.status.success() && !o.stdout.is_empty() => (
+            [
+                (header::CONTENT_TYPE, "image/jpeg"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            o.stdout,
+        )
+            .into_response(),
+        _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
+pub async fn mjpeg(
+    State(node): State<Arc<Node>>,
+    headers: HeaderMap,
+    axum::extract::Query(q): axum::extract::Query<LiveQuery>,
+) -> Response {
     if !node.authorized(&headers) {
         return forbidden();
+    }
+    if q.frame == Some(1) {
+        return snapshot(&node).await;
     }
     if VIEWERS.fetch_add(1, Ordering::Relaxed) >= MAX_VIEWERS {
         VIEWERS.fetch_sub(1, Ordering::Relaxed);

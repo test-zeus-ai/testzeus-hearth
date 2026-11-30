@@ -20,6 +20,7 @@ use anyhow::Result;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
+use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
 use axum::routing::{any, get, post, put};
 use clap::Parser;
@@ -28,6 +29,7 @@ use hearth_core::store::Store;
 use hearth_core::telemetry;
 use object_store::ObjectStore;
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 #[derive(Debug, Parser)]
 #[command(name = "hearth-gateway", version)]
@@ -127,7 +129,14 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .merge(wd_routes());
     if ui_dir.join("index.html").exists() {
         let index = ServeFile::new(ui_dir.join("index.html"));
-        app = app.fallback_service(ServeDir::new(ui_dir).fallback(index));
+        // Asset names are content-hashed; still, always revalidate so an upgrade shows at once.
+        let ui = tower::ServiceBuilder::new()
+            .layer(SetResponseHeaderLayer::if_not_present(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-cache"),
+            ))
+            .service(ServeDir::new(ui_dir).fallback(index));
+        app = app.fallback_service(ui);
     }
     app.layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .with_state(state)

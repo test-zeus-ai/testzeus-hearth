@@ -1,7 +1,9 @@
 //! Watching and driving a running session from the UI: live view, take control, stop.
 
 use axum::body::Body;
-use axum::extract::{Path, Request, State};
+use std::collections::HashMap;
+
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use hearth_core::proxy::{header_value, is_websocket_upgrade, splice_websocket};
@@ -53,15 +55,18 @@ pub async fn live(
     State(state): State<AppState>,
     team: Team,
     Path(id): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
 ) -> Result<Response, ApiError> {
     let s = running(&state, &team, &id).await?;
+    let frame = q.get("frame").is_some_and(|v| v == "1");
     let upstream = if is_device(&s) {
-        devices::stream(&state, &s).await?
+        devices::stream(&state, &s, frame).await?
     } else {
         let pod = pod_of(&state, &s).await?;
+        let suffix = if frame { "?frame=1" } else { "" };
         state
             .http
-            .get(format!("http://{}/live", pod.addr))
+            .get(format!("http://{}/live{suffix}", pod.addr))
             .header(NODE_TOKEN_HEADER, &pod.token)
             .send()
             .await

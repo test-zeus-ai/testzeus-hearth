@@ -384,7 +384,11 @@ async fn finish(
 }
 
 /// The device's live view from its agent.
-pub async fn stream(state: &AppState, s: &SessionRecord) -> Result<reqwest::Response, ApiError> {
+pub async fn stream(
+    state: &AppState,
+    s: &SessionRecord,
+    frame: bool,
+) -> Result<reqwest::Response, ApiError> {
     let d = state
         .store
         .device(s.pod.as_deref().unwrap_or_default())
@@ -399,9 +403,10 @@ pub async fn stream(state: &AppState, s: &SessionRecord) -> Result<reqwest::Resp
     state
         .http
         .get(format!(
-            "{}/devices/{}/stream",
+            "{}/devices/{}/stream{}",
             d.agent_url.trim_end_matches('/'),
-            d.id
+            d.id,
+            if frame { "?frame=1" } else { "" }
         ))
         .bearer_auth(&d.agent_token)
         .send()

@@ -112,23 +112,45 @@ fn up(cluster: &str, chart: &str, local: bool, tag: &str, pw: &str, sets: &[Stri
     .map(|s| s.to_string())
     .collect();
     if local {
-        let browser = format!("hearth-browser:{pw}");
-        for image in [
-            format!("hearth-gateway:{tag}"),
-            format!("hearth-operator:{tag}"),
-            format!("hearth-browser-webdriver:{tag}"),
-            browser,
-        ] {
-            run("kind", &["load", "docker-image", &image, "--name", cluster])?;
-        }
+        // Tag each local image by its content, so an upgrade changes the pod templates and the
+        // operator replaces pods running an older build.
+        let gw = load_local(cluster, "hearth-gateway", tag)?;
+        let op = load_local(cluster, "hearth-operator", tag)?;
+        let wd = load_local(cluster, "hearth-browser-webdriver", tag)?;
+        let br = load_local(cluster, "hearth-browser", pw)?;
+        let suffix = |t: &str| t.rsplit('-').next().unwrap_or_default().to_string();
         for s in [
             "image.registry=docker.io/library".to_string(),
-            format!("image.tag={tag}"),
+            format!("image.tag={gw}"),
             "image.pullPolicy=IfNotPresent".to_string(),
-            "browser.image=docker.io/library/hearth-browser:{version}".to_string(),
-            format!("browser.webdriverImage=docker.io/library/hearth-browser-webdriver:{tag}"),
+            format!(
+                "browser.image=docker.io/library/hearth-browser:{{version}}-{}",
+                suffix(&br)
+            ),
+            format!("browser.webdriverImage=docker.io/library/hearth-browser-webdriver:{wd}"),
         ] {
             args.extend(["--set".to_string(), s]);
+        }
+        if op != gw {
+            // Gateway and operator share image.tag; give the operator the same content tag.
+            run(
+                "docker",
+                &[
+                    "tag",
+                    &format!("hearth-operator:{op}"),
+                    &format!("hearth-operator:{gw}"),
+                ],
+            )?;
+            run(
+                "kind",
+                &[
+                    "load",
+                    "docker-image",
+                    &format!("hearth-operator:{gw}"),
+                    "--name",
+                    cluster,
+                ],
+            )?;
         }
     }
     for s in sets {
@@ -146,6 +168,47 @@ fn up(cluster: &str, chart: &str, local: bool, tag: &str, pw: &str, sets: &[Stri
          Playwright:\n  const browser = await chromium.connect(\"ws://localhost:{LOCAL_PORT}/playwright/chromium?token={key}\");\n"
     );
     Ok(())
+}
+
+/// Tags `repo:tag` as `repo:tag-<content id>`, loads it into kind and returns the new tag.
+fn load_local(cluster: &str, repo: &str, tag: &str) -> Result<String> {
+    let id = output(
+        "docker",
+        &[
+            "image",
+            "inspect",
+            "--format",
+            "{{.Id}}",
+            &format!("{repo}:{tag}"),
+        ],
+    )
+    .with_context(|| format!("build {repo}:{tag} first (see README: Develop)"))?;
+    let short: String = id
+        .trim()
+        .trim_start_matches("sha256:")
+        .chars()
+        .take(12)
+        .collect();
+    let new_tag = format!("{tag}-{short}");
+    run(
+        "docker",
+        &[
+            "tag",
+            &format!("{repo}:{tag}"),
+            &format!("{repo}:{new_tag}"),
+        ],
+    )?;
+    run(
+        "kind",
+        &[
+            "load",
+            "docker-image",
+            &format!("{repo}:{new_tag}"),
+            "--name",
+            cluster,
+        ],
+    )?;
+    Ok(new_tag)
 }
 
 fn create_cluster(name: &str) -> Result<()> {

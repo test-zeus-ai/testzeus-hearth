@@ -147,7 +147,11 @@ fn chromium_binary() -> Result<PathBuf> {
         .collect();
     dirs.sort();
     for dir in dirs.iter().rev() {
-        for sub in ["chrome-linux/chrome", "chrome-linux64/chrome"] {
+        for sub in [
+            "chrome-linux/chrome",
+            "chrome-linux64/chrome",
+            "chrome-linux-arm64/chrome",
+        ] {
             let candidate = dir.join(sub);
             if candidate.exists() {
                 return Ok(candidate);
