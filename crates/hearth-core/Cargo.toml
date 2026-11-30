@@ -25,6 +25,7 @@ rand.workspace = true
 object_store.workspace = true
 clap.workspace = true
 rustls.workspace = true
+time.workspace = true
 
 [dev-dependencies]
 redis.workspace = true

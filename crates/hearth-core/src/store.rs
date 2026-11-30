@@ -42,7 +42,7 @@ impl Keys {
     pub fn prefix(&self) -> &str {
         &self.prefix
     }
-    fn k(&self, rest: &str) -> String {
+    pub(crate) fn k(&self, rest: &str) -> String {
         format!("{}{rest}", self.prefix)
     }
     pub fn pools(&self) -> String {
@@ -77,6 +77,9 @@ impl Keys {
     }
     pub fn session(&self, id: &str) -> String {
         self.k(&format!("session:{id}"))
+    }
+    pub fn ui_session(&self, id: &str) -> String {
+        self.k(&format!("ui:{id}"))
     }
 }
 
@@ -256,7 +259,7 @@ impl Store {
         &self.keys
     }
 
-    fn c(&self) -> ConnectionManager {
+    pub(crate) fn c(&self) -> ConnectionManager {
         self.conn.clone()
     }
 
@@ -505,6 +508,27 @@ impl Store {
             .expire(self.keys.pod(pod), 600)
             .query_async(&mut self.c())
             .await?;
+        Ok(())
+    }
+
+    // ---- web UI sign-ins ----
+
+    /// Starts a UI sign-in for a team; returns the cookie value.
+    pub async fn create_ui_session(&self, team: &str, ttl_secs: u64) -> Result<String> {
+        let id = crate::auth::random_token(32);
+        let _: () = self
+            .c()
+            .set_ex(self.keys.ui_session(&id), team, ttl_secs)
+            .await?;
+        Ok(id)
+    }
+
+    pub async fn ui_session_team(&self, id: &str) -> Result<Option<String>> {
+        Ok(self.c().get(self.keys.ui_session(id)).await?)
+    }
+
+    pub async fn delete_ui_session(&self, id: &str) -> Result<()> {
+        let _: () = self.c().del(self.keys.ui_session(id)).await?;
         Ok(())
     }
 

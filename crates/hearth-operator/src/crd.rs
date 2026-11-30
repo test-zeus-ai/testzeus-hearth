@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use hearth_core::model::{Engine, MinorVersion, PoolInfo};
+use hearth_core::devices::DevicePoolInfo;
+use hearth_core::model::{Engine, MinorVersion, PoolInfo, Protocol};
 use kube::CustomResource;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
     status = "PoolStatus",
     shortname = "bpool",
     printcolumn = r#"{"name":"Engine","type":"string","jsonPath":".spec.engine"}"#,
+    printcolumn = r#"{"name":"Protocol","type":"string","jsonPath":".spec.protocol"}"#,
     printcolumn = r#"{"name":"Playwright","type":"string","jsonPath":".spec.playwrightVersion"}"#,
     printcolumn = r#"{"name":"Ready","type":"integer","jsonPath":".status.ready"}"#,
     printcolumn = r#"{"name":"Busy","type":"integer","jsonPath":".status.busy"}"#,
@@ -26,7 +28,11 @@ use serde::{Deserialize, Serialize};
 pub struct BrowserPoolSpec {
     /// chromium, firefox or webkit.
     pub engine: EngineName,
-    /// Playwright `major.minor` the pool runs. Clients must use the same.
+    /// `playwright` (Playwright and CDP clients) or `webdriver` (Selenium; chromium and firefox).
+    #[serde(default)]
+    pub protocol: ProtocolName,
+    /// Playwright `major.minor` the pool runs; clients must use the same. Ignored for `webdriver`.
+    #[serde(default)]
     pub playwright_version: String,
     /// Browser image. Defaults to the operator's image for this Playwright version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -66,6 +72,23 @@ impl From<EngineName> for Engine {
             EngineName::Chromium => Engine::Chromium,
             EngineName::Firefox => Engine::Firefox,
             EngineName::Webkit => Engine::Webkit,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ProtocolName {
+    #[default]
+    Playwright,
+    Webdriver,
+}
+
+impl From<ProtocolName> for Protocol {
+    fn from(p: ProtocolName) -> Self {
+        match p {
+            ProtocolName::Playwright => Protocol::Playwright,
+            ProtocolName::Webdriver => Protocol::Webdriver,
         }
     }
 }
@@ -144,14 +167,134 @@ impl BrowserPool {
         self.metadata.name.clone().unwrap_or_default()
     }
 
-    /// What the gateway needs; `None` if the version is not `major.minor`.
+    /// What the gateway needs; `None` if the pool is misconfigured.
     pub fn info(&self) -> Option<PoolInfo> {
+        let protocol: Protocol = self.spec.protocol.into();
+        let playwright_version = match protocol {
+            Protocol::Playwright => Some(MinorVersion::parse(&self.spec.playwright_version)?),
+            Protocol::Webdriver => {
+                if self.spec.engine == EngineName::Webkit {
+                    return None;
+                }
+                None
+            }
+        };
         Some(PoolInfo {
             name: self.pool_name(),
             engine: self.spec.engine.into(),
-            playwright_version: MinorVersion::parse(&self.spec.playwright_version)?,
+            protocol,
+            playwright_version,
             max_sessions: self.spec.max_sessions,
             queue_timeout_secs: self.spec.queue_timeout_seconds,
         })
+    }
+}
+
+/// A set of identical mobile devices. Devices come from agents on hosts (Macs for iOS, any
+/// machine with the Android emulator), or, for Android, from emulator pods the operator runs
+/// when `cluster` is set.
+#[derive(CustomResource, Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[kube(
+    group = "hearth.dev",
+    version = "v1alpha1",
+    kind = "DevicePool",
+    namespaced,
+    status = "PoolStatus",
+    shortname = "dpool",
+    printcolumn = r#"{"name":"Platform","type":"string","jsonPath":".spec.platform"}"#,
+    printcolumn = r#"{"name":"Device","type":"string","jsonPath":".spec.deviceName"}"#,
+    printcolumn = r#"{"name":"OS","type":"string","jsonPath":".spec.osVersion"}"#,
+    printcolumn = r#"{"name":"Ready","type":"integer","jsonPath":".status.ready"}"#,
+    printcolumn = r#"{"name":"Busy","type":"integer","jsonPath":".status.busy"}"#,
+    printcolumn = r#"{"name":"Queued","type":"integer","jsonPath":".status.queued"}"#
+)]
+#[serde(rename_all = "camelCase")]
+pub struct DevicePoolSpec {
+    /// android or ios.
+    pub platform: PlatformName,
+    /// Shown to users and matched against `appium:deviceName`.
+    #[serde(default)]
+    pub device_name: String,
+    /// Matched against `appium:platformVersion`.
+    #[serde(default)]
+    pub os_version: String,
+    #[serde(default = "default_device_max")]
+    pub max_sessions: u32,
+    #[serde(default = "default_device_queue_timeout")]
+    pub queue_timeout_seconds: u64,
+    /// A session with no command for this long is ended.
+    #[serde(default = "default_idle_timeout")]
+    pub idle_timeout_seconds: u64,
+    /// Android only: run emulators as pods in this cluster (needs nodes with /dev/kvm).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cluster: Option<ClusterEmulators>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PlatformName {
+    Android,
+    Ios,
+}
+
+impl PlatformName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PlatformName::Android => "android",
+            PlatformName::Ios => "ios",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusterEmulators {
+    /// Emulator image (system image, Appium and hearth-agent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Idle emulators kept booted.
+    #[serde(default = "default_warm")]
+    pub warm: u32,
+    #[serde(default = "default_emulator_resources")]
+    pub resources: PodResources,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub node_selector: BTreeMap<String, String>,
+    /// Idle emulators above `warm` are removed after this long.
+    #[serde(default = "default_scale_down_delay")]
+    pub scale_down_delay_seconds: u64,
+}
+
+fn default_device_max() -> u32 {
+    10
+}
+fn default_device_queue_timeout() -> u64 {
+    300
+}
+fn default_idle_timeout() -> u64 {
+    300
+}
+fn default_emulator_resources() -> PodResources {
+    PodResources {
+        cpu: "4".into(),
+        memory: "6Gi".into(),
+        shm: "512Mi".into(),
+    }
+}
+
+impl DevicePool {
+    pub fn pool_name(&self) -> String {
+        self.metadata.name.clone().unwrap_or_default()
+    }
+
+    pub fn info(&self) -> DevicePoolInfo {
+        DevicePoolInfo {
+            name: self.pool_name(),
+            platform: self.spec.platform.as_str().into(),
+            device_name: self.spec.device_name.clone(),
+            os_version: self.spec.os_version.clone(),
+            max_sessions: self.spec.max_sessions,
+            queue_timeout_secs: self.spec.queue_timeout_seconds,
+            idle_timeout_secs: self.spec.idle_timeout_seconds,
+        }
     }
 }

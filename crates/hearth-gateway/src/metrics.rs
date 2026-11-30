@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use hearth_core::model::PoolInfo;
 use prometheus_client::encoding::EncodeLabelSet;
 use prometheus_client::metrics::counter::Counter;
 use prometheus_client::metrics::family::Family;
@@ -52,27 +51,27 @@ impl Metrics {
         }
     }
 
-    pub fn started(&self, pool: &PoolInfo) {
+    pub fn started(&self, pool: &str) {
         self.count(pool, "started");
     }
 
-    pub fn rejected(&self, pool: &PoolInfo, why: &str) {
+    pub fn rejected(&self, pool: &str, why: &str) {
         self.count(pool, why);
     }
 
-    fn count(&self, pool: &PoolInfo, outcome: &str) {
+    fn count(&self, pool: &str, outcome: &str) {
         self.sessions
             .get_or_create(&OutcomeLabels {
-                pool: pool.name.clone(),
+                pool: pool.to_string(),
                 outcome: outcome.into(),
             })
             .inc();
     }
 
-    pub fn observe_wait(&self, pool: &PoolInfo, waited: Duration) {
+    pub fn observe_wait(&self, pool: &str, waited: Duration) {
         self.wait
             .get_or_create(&PoolLabels {
-                pool: pool.name.clone(),
+                pool: pool.to_string(),
             })
             .observe(waited.as_secs_f64());
     }

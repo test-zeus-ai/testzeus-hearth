@@ -19,26 +19,55 @@ use crate::error::ApiError;
 #[serde(rename_all = "camelCase")]
 pub struct PoolView {
     name: String,
-    engine: String,
-    playwright_version: String,
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    platform: Option<String>,
+    protocol: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    playwright_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    os_version: Option<String>,
     max_sessions: u32,
     #[serde(flatten)]
     counts: PoolCounts,
 }
 
+/// `GET /api/pools`: browser pools, then device pools.
 pub async fn pools(
     State(state): State<AppState>,
     _team: Team,
 ) -> Result<Json<Vec<PoolView>>, ApiError> {
     let mut out = Vec::new();
     for p in state.store.pools().await? {
-        let counts = state.store.pool_counts(&p.name).await?;
         out.push(PoolView {
-            engine: p.engine.to_string(),
-            playwright_version: p.playwright_version.to_string(),
+            counts: state.store.pool_counts(&p.name).await?,
+            kind: "browser",
+            engine: Some(p.engine.to_string()),
+            platform: None,
+            protocol: p.protocol.to_string(),
+            playwright_version: p.playwright_version.map(|v| v.to_string()),
+            device_name: None,
+            os_version: None,
             max_sessions: p.max_sessions,
             name: p.name,
-            counts,
+        });
+    }
+    for p in state.store.device_pools().await? {
+        out.push(PoolView {
+            counts: state.store.pool_counts(&p.name).await?,
+            kind: "device",
+            engine: None,
+            platform: Some(p.platform),
+            protocol: "appium".into(),
+            playwright_version: None,
+            device_name: Some(p.device_name),
+            os_version: Some(p.os_version),
+            max_sessions: p.max_sessions,
+            name: p.name,
         });
     }
     Ok(Json(out))
@@ -63,6 +92,7 @@ pub async fn me(State(state): State<AppState>, team: Team) -> Result<Json<Me>, A
 #[derive(Deserialize)]
 pub struct ListQuery {
     limit: Option<isize>,
+    state: Option<String>,
 }
 
 pub async fn sessions(
@@ -71,7 +101,11 @@ pub async fn sessions(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<SessionRecord>>, ApiError> {
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
-    Ok(Json(state.store.team_sessions(&team.0, limit).await?))
+    let mut sessions = state.store.team_sessions(&team.0, limit).await?;
+    if let Some(want) = q.state.as_deref() {
+        sessions.retain(|s| s.state == want);
+    }
+    Ok(Json(sessions))
 }
 
 async fn own_session(state: &AppState, team: &Team, id: &str) -> Result<SessionRecord, ApiError> {

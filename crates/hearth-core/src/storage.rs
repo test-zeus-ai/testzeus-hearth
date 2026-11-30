@@ -36,3 +36,24 @@ pub fn open(cfg: &StorageConfig) -> Result<Option<Arc<dyn ObjectStore>>> {
         b.build().context("cannot set up object storage")?,
     )))
 }
+
+/// Where a session's artifacts live: `<team>/<yyyy-mm-dd>/<session>`.
+pub fn artifact_prefix(team: &str, session: &str, created_ms: u64) -> String {
+    let date = time::OffsetDateTime::from_unix_timestamp((created_ms / 1000) as i64)
+        .map(|t| t.date().to_string())
+        .unwrap_or_else(|_| "unknown".into());
+    format!("{team}/{date}/{session}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::artifact_prefix;
+
+    #[test]
+    fn prefix_groups_by_team_and_day() {
+        assert_eq!(
+            artifact_prefix("qa", "s1", 1_796_000_000_000),
+            "qa/2026-11-30/s1"
+        );
+    }
+}

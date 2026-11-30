@@ -87,43 +87,91 @@ impl fmt::Display for MinorVersion {
 pub struct PoolInfo {
     pub name: String,
     pub engine: Engine,
-    pub playwright_version: MinorVersion,
+    /// How clients drive the pool's browsers.
+    #[serde(default)]
+    pub protocol: Protocol,
+    /// Playwright `major.minor` of a `playwright` pool; `None` for `webdriver` pools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playwright_version: Option<MinorVersion>,
     /// Hard cap on sessions running in the pool at once.
     pub max_sessions: u32,
     /// How long a request may wait in the queue for a free browser.
     pub queue_timeout_secs: u64,
 }
 
-/// Picks the pool for an engine and client version: an exact `major.minor` match, or, when the
-/// client did not say, the newest version for that engine.
-pub fn choose_pool(
-    pools: &[PoolInfo],
+/// The protocol a browser pool serves.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    /// Playwright's own protocol (and CDP for Chromium).
+    #[default]
+    Playwright,
+    /// W3C WebDriver, as Selenium speaks it.
+    Webdriver,
+}
+
+impl Protocol {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Protocol::Playwright => "playwright",
+            Protocol::Webdriver => "webdriver",
+        }
+    }
+}
+
+impl fmt::Display for Protocol {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Picks the pool for an engine, protocol and (Playwright only) client version: an exact
+/// `major.minor` match, or, when the client did not say, the newest version for that engine.
+/// `named` picks a pool by name instead, if it serves that engine and protocol.
+pub fn choose_pool<'a>(
+    pools: &'a [PoolInfo],
     engine: Engine,
+    protocol: Protocol,
     version: Option<MinorVersion>,
-) -> Result<&PoolInfo, NoPool> {
-    let mut candidates: Vec<&PoolInfo> = pools.iter().filter(|p| p.engine == engine).collect();
+    named: Option<&str>,
+) -> Result<&'a PoolInfo, NoPool> {
+    let mut candidates: Vec<&PoolInfo> = pools
+        .iter()
+        .filter(|p| p.engine == engine && p.protocol == protocol)
+        .collect();
+    if let Some(name) = named {
+        return candidates
+            .into_iter()
+            .find(|p| p.name == name)
+            .ok_or_else(|| NoPool::Named(name.to_string(), engine, protocol));
+    }
     if candidates.is_empty() {
-        return Err(NoPool::Engine(engine));
+        return Err(NoPool::Engine(engine, protocol));
     }
     candidates.sort_by_key(|p| std::cmp::Reverse(p.playwright_version));
-    match version {
-        None => Ok(candidates[0]),
-        Some(v) => candidates
+    match (protocol, version) {
+        (Protocol::Webdriver, _) | (_, None) => Ok(candidates[0]),
+        (Protocol::Playwright, Some(v)) => candidates
             .iter()
-            .find(|p| p.playwright_version == v)
+            .find(|p| p.playwright_version == Some(v))
             .copied()
             .ok_or_else(|| NoPool::Version {
                 engine,
                 wanted: v,
-                available: candidates.iter().map(|p| p.playwright_version).collect(),
+                available: candidates
+                    .iter()
+                    .filter_map(|p| p.playwright_version)
+                    .collect(),
             }),
     }
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum NoPool {
-    #[error("this farm has no {0} pool")]
-    Engine(Engine),
+    #[error("this farm has no {0} pool for {1}")]
+    Engine(Engine, Protocol),
+    #[error("no pool named {0:?} serves {1} over {2}")]
+    Named(String, Engine, Protocol),
     #[error(
         "this farm runs Playwright {} for {engine}, not {wanted}; use a matching client version",
         list(available)
@@ -189,7 +237,8 @@ mod tests {
         PoolInfo {
             name: name.into(),
             engine,
-            playwright_version: MinorVersion::parse(v).unwrap(),
+            protocol: Protocol::Playwright,
+            playwright_version: MinorVersion::parse(v),
             max_sessions: 10,
             queue_timeout_secs: 60,
         }
@@ -213,12 +262,16 @@ mod tests {
             pool("f64", Engine::Firefox, "1.64"),
         ];
         assert_eq!(
-            choose_pool(&pools, Engine::Chromium, None).unwrap().name,
+            choose_pool(&pools, Engine::Chromium, Protocol::Playwright, None, None)
+                .unwrap()
+                .name,
             "c64"
         );
         let v63 = MinorVersion::parse("1.63");
         assert_eq!(
-            choose_pool(&pools, Engine::Chromium, v63).unwrap().name,
+            choose_pool(&pools, Engine::Chromium, Protocol::Playwright, v63, None)
+                .unwrap()
+                .name,
             "c63"
         );
     }
@@ -226,15 +279,48 @@ mod tests {
     #[test]
     fn explains_a_version_with_no_pool() {
         let pools = vec![pool("c64", Engine::Chromium, "1.64")];
-        let err = choose_pool(&pools, Engine::Chromium, MinorVersion::parse("1.60")).unwrap_err();
+        let err = choose_pool(
+            &pools,
+            Engine::Chromium,
+            Protocol::Playwright,
+            MinorVersion::parse("1.60"),
+            None,
+        )
+        .unwrap_err();
         assert!(
             err.to_string()
                 .contains("runs Playwright 1.64 for chromium, not 1.60")
         );
         assert_eq!(
-            choose_pool(&pools, Engine::Webkit, None).unwrap_err(),
-            NoPool::Engine(Engine::Webkit)
+            choose_pool(&pools, Engine::Webkit, Protocol::Playwright, None, None).unwrap_err(),
+            NoPool::Engine(Engine::Webkit, Protocol::Playwright)
         );
+    }
+
+    #[test]
+    fn separates_protocols_and_honours_a_named_pool() {
+        let mut wd = pool("wd-chrome", Engine::Chromium, "1.64");
+        wd.protocol = Protocol::Webdriver;
+        wd.playwright_version = None;
+        let pools = vec![pool("c64", Engine::Chromium, "1.64"), wd];
+        let got = choose_pool(&pools, Engine::Chromium, Protocol::Webdriver, None, None);
+        assert_eq!(got.unwrap().name, "wd-chrome");
+        let named = choose_pool(
+            &pools,
+            Engine::Chromium,
+            Protocol::Playwright,
+            None,
+            Some("c64"),
+        );
+        assert_eq!(named.unwrap().name, "c64");
+        let wrong = choose_pool(
+            &pools,
+            Engine::Chromium,
+            Protocol::Playwright,
+            None,
+            Some("wd-chrome"),
+        );
+        assert!(matches!(wrong, Err(NoPool::Named(..))));
     }
 
     #[test]

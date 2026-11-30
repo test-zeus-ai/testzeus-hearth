@@ -1,4 +1,6 @@
-//! Playwright's own remote protocol: `browserType.connect("wss://<farm>/playwright/<engine>")`.
+//! Playwright's own remote protocol and CDP:
+//! `chromium.connect("wss://<farm>/playwright/chromium")` and
+//! `chromium.connectOverCDP("wss://<farm>/cdp/chromium")`.
 //!
 //! The gateway picks a pool from the engine and the client's Playwright version, waits for a pod,
 //! then splices the client's WebSocket straight through to that pod.
@@ -7,22 +9,69 @@ use std::collections::HashMap;
 
 use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::{Engine, MinorVersion, choose_pool};
-use hearth_core::proxy::{Refused, is_websocket_upgrade, pick_headers, splice_websocket};
+use hearth_core::model::{Engine, MinorVersion, Protocol, choose_pool};
+use hearth_core::proxy::{
+    Refused, header_value, is_websocket_upgrade, pick_headers, splice_websocket,
+};
 
 use crate::AppState;
-use crate::allocate::allocate;
+use crate::allocate::{Allocated, Want, allocate};
 use crate::auth::Team;
 use crate::error::ApiError;
 
+pub const NODE_TOKEN_HEADER: &str = "x-hearth-node-token";
+
 pub async fn connect(
+    state: State<AppState>,
+    team: Team,
+    path: Path<String>,
+    query: Query<HashMap<String, String>>,
+    req: Request,
+) -> Result<Response, ApiError> {
+    open(state, team, path, query, req, false).await
+}
+
+pub async fn connect_cdp(
+    state: State<AppState>,
+    team: Team,
+    path: Path<String>,
+    query: Query<HashMap<String, String>>,
+    req: Request,
+) -> Result<Response, ApiError> {
+    open(state, team, path, query, req, true).await
+}
+
+fn parse_engine(engine: &str) -> Result<Engine, ApiError> {
+    engine
+        .parse()
+        .map_err(|e: hearth_core::model::UnknownEngine| {
+            ApiError::new(StatusCode::NOT_FOUND, "unknown_engine", e.to_string())
+        })
+}
+
+fn check_browser_header(headers: &HeaderMap, engine: Engine) -> Result<(), ApiError> {
+    match headers
+        .get("x-playwright-browser")
+        .and_then(|v| v.to_str().ok())
+    {
+        Some(asked) if asked != engine.as_str() => Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "engine_mismatch",
+            format!("this URL serves {engine}, but the client asked for {asked}"),
+        )),
+        _ => Ok(()),
+    }
+}
+
+async fn open(
     State(state): State<AppState>,
     team: Team,
     Path(engine): Path<String>,
     Query(query): Query<HashMap<String, String>>,
     mut req: Request,
+    cdp: bool,
 ) -> Result<Response, ApiError> {
     if !is_websocket_upgrade(req.headers()) {
         return Err(ApiError::new(
@@ -31,22 +80,16 @@ pub async fn connect(
             "connect with Playwright: chromium.connect(\"wss://<farm>/playwright/chromium?token=<key>\")",
         ));
     }
-    let engine: Engine = engine
-        .parse()
-        .map_err(|e: hearth_core::model::UnknownEngine| {
-            ApiError::new(StatusCode::NOT_FOUND, "unknown_engine", e.to_string())
-        })?;
-    if let Some(asked) = req
-        .headers()
-        .get("x-playwright-browser")
-        .and_then(|v| v.to_str().ok())
-        && asked != engine.as_str()
-    {
+    let engine = parse_engine(&engine)?;
+    if cdp && engine != Engine::Chromium {
         return Err(ApiError::new(
-            StatusCode::BAD_REQUEST,
-            "engine_mismatch",
-            format!("this URL serves {engine}, but the client asked for {asked}"),
+            StatusCode::NOT_FOUND,
+            "no_cdp",
+            "CDP is only available for chromium",
         ));
+    }
+    if !cdp {
+        check_browser_header(req.headers(), engine)?;
     }
     let user_agent = req
         .headers()
@@ -57,47 +100,60 @@ pub async fn connect(
         .get("version")
         .and_then(|v| MinorVersion::parse(v))
         .or_else(|| {
-            user_agent
-                .as_deref()
-                .and_then(MinorVersion::from_playwright_user_agent)
+            if cdp {
+                None
+            } else {
+                user_agent
+                    .as_deref()
+                    .and_then(MinorVersion::from_playwright_user_agent)
+            }
         });
 
     let pools = state.store.pools().await?;
-    let pool = choose_pool(&pools, engine, version)
-        .map_err(|e| ApiError::new(StatusCode::PRECONDITION_REQUIRED, "no_pool", e.to_string()))?
-        .clone();
-
+    let pool = choose_pool(
+        &pools,
+        engine,
+        Protocol::Playwright,
+        version,
+        query.get("pool").map(String::as_str),
+    )
+    .map_err(|e| ApiError::new(StatusCode::PRECONDITION_REQUIRED, "no_pool", e.to_string()))?
+    .clone();
+    let protocol = if cdp { "cdp" } else { "playwright" };
+    let want = Want {
+        pool: &pool.name,
+        kind: engine.as_str(),
+        queue_timeout_secs: pool.queue_timeout_secs,
+    };
     let got = allocate(
         &state.store,
         &state.metrics,
-        &pool,
+        &want,
         &team.0,
-        "playwright",
+        protocol,
         user_agent,
     )
     .await?;
-    tracing::info!(
-        session = %got.session.id,
-        team = %team.0,
-        pool = %pool.name,
-        pod = %got.pod.name,
-        waited_ms = got.waited.as_millis() as u64,
-        "session allocated"
-    );
+    log_allocated(&got, &team, &pool.name);
 
     let headers = req.headers().clone();
     let upgrade = hyper::upgrade::on(&mut req);
-    let path = format!("/session/{}?token={}", got.session.id, got.pod.token);
-    let forward = pick_headers(&headers, &["user-agent", "x-playwright-*"]);
+    let path = format!("/session/{}?protocol={protocol}", got.session.id);
+    let mut forward = if cdp {
+        HeaderMap::new()
+    } else {
+        pick_headers(&headers, &["user-agent", "x-playwright-*"])
+    };
+    forward.insert(NODE_TOKEN_HEADER, header_value(&got.pod.token)?);
     match splice_websocket(upgrade, &headers, &got.pod.addr, &path, forward).await {
         Ok(spliced) => {
-            state.metrics.started(&pool);
+            state.metrics.started(&pool.name);
             Ok(spliced.response.map(Body::new))
         }
         Err(e) => {
-            // The pod records the failure and gives its slot back when its claim times out.
+            // The pod records the failure and gives its slot back.
             tracing::warn!(session = %got.session.id, error = %format!("{e:#}"), "pod refused the session");
-            state.metrics.rejected(&pool, "pod_error");
+            state.metrics.rejected(&pool.name, "pod_error");
             match e.downcast::<Refused>() {
                 Ok(r) => Ok((r.status, r.body).into_response()),
                 Err(_) => Err(ApiError::new(
@@ -108,4 +164,15 @@ pub async fn connect(
             }
         }
     }
+}
+
+pub fn log_allocated(got: &Allocated, team: &Team, pool: &str) {
+    tracing::info!(
+        session = %got.session.id,
+        team = %team.0,
+        pool,
+        pod = %got.pod.name,
+        waited_ms = got.waited.as_millis() as u64,
+        "session allocated"
+    );
 }

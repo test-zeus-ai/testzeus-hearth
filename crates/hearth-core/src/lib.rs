@@ -2,8 +2,10 @@
 //! WebSocket proxy.
 
 pub mod auth;
+pub mod devices;
 pub mod model;
 pub mod proxy;
 pub mod storage;
 pub mod store;
 pub mod telemetry;
+pub mod w3c;

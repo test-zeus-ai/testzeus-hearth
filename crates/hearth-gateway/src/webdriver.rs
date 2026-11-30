@@ -1,0 +1,215 @@
+//! The W3C WebDriver endpoint, `/wd/hub` (and the bare root, as Selenium Grid 4 serves it).
+//! Browser sessions go to a WebDriver pod; mobile sessions go to a device (see `devices`).
+
+use axum::Json;
+use axum::body::{Body, Bytes};
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use hearth_core::model::{Protocol, choose_pool};
+use hearth_core::store::SessionRecord;
+use hearth_core::w3c::{Target, error_body, merged_capabilities, target};
+use serde_json::{Value, json};
+
+use crate::AppState;
+use crate::allocate::{Want, allocate};
+use crate::auth::Team;
+use crate::devices;
+use crate::error::ApiError;
+use crate::playwright::{NODE_TOKEN_HEADER, log_allocated};
+
+/// A W3C error response.
+pub fn w3c_error(status: StatusCode, error: &str, message: &str) -> Response {
+    (status, Json(error_body(error, message))).into_response()
+}
+
+/// Turns a farm error into the W3C shape, keeping its status and `Retry-After`.
+pub fn w3c_from(e: ApiError, error: &str) -> Response {
+    let retry = e.retry_after_secs;
+    let mut resp = w3c_error(e.status, error, &e.message);
+    if let Some(secs) = retry {
+        resp.headers_mut().insert("retry-after", secs.into());
+    }
+    resp
+}
+
+/// `GET /wd/hub/status`.
+pub async fn status(State(state): State<AppState>) -> Response {
+    let ready = state.store.ping().await.is_ok();
+    Json(json!({"value": {"ready": ready, "message": if ready { "Hearth is ready" } else { "Hearth cannot reach its state store" }}}))
+        .into_response()
+}
+
+/// `POST /wd/hub/session`.
+pub async fn new_session(
+    State(state): State<AppState>,
+    team: Result<Team, ApiError>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let team = match team {
+        Ok(t) => t,
+        Err(e) => return w3c_from(e, "session not created"),
+    };
+    let Ok(request) = serde_json::from_slice::<Value>(&body) else {
+        return w3c_error(
+            StatusCode::BAD_REQUEST,
+            "invalid argument",
+            "the new-session body must be JSON",
+        );
+    };
+    let caps = merged_capabilities(&request);
+    let client = headers
+        .get("user-agent")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    match target(&caps) {
+        Err(msg) => w3c_error(StatusCode::BAD_REQUEST, "session not created", &msg),
+        Ok(Target::Browser { engine, pool }) => {
+            let result =
+                browser_session(&state, &team, engine, pool.as_deref(), client, body).await;
+            result.unwrap_or_else(|e| w3c_from(e, "session not created"))
+        }
+        Ok(device) => devices::new_session(&state, &team, device, &caps, client).await,
+    }
+}
+
+async fn browser_session(
+    state: &AppState,
+    team: &Team,
+    engine: hearth_core::model::Engine,
+    pool: Option<&str>,
+    client: Option<String>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let pools = state.store.pools().await?;
+    let pool = choose_pool(&pools, engine, Protocol::Webdriver, None, pool)
+        .map_err(|e| ApiError::new(StatusCode::NOT_FOUND, "no_pool", e.to_string()))?
+        .clone();
+    let want = Want {
+        pool: &pool.name,
+        kind: engine.as_str(),
+        queue_timeout_secs: pool.queue_timeout_secs,
+    };
+    let got = allocate(
+        &state.store,
+        &state.metrics,
+        &want,
+        &team.0,
+        "webdriver",
+        client,
+    )
+    .await?;
+    log_allocated(&got, team, &pool.name);
+    let url = format!("http://{}/wd/new/{}", got.pod.addr, got.session.id);
+    let resp = state
+        .http
+        .post(url)
+        .header(NODE_TOKEN_HEADER, &got.pod.token)
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| {
+            ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "pod_unreachable",
+                format!("the browser pod did not answer: {e}"),
+            )
+        })?;
+    if resp.status().is_success() {
+        state.metrics.started(&pool.name);
+    } else {
+        state.metrics.rejected(&pool.name, "pod_error");
+    }
+    Ok(relay(resp).await)
+}
+
+/// Copies a pod's or device's response back to the client.
+pub async fn relay(resp: reqwest::Response) -> Response {
+    let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let bytes = resp.bytes().await.unwrap_or_default();
+    (
+        status,
+        [("content-type", "application/json; charset=utf-8")],
+        Body::from(bytes),
+    )
+        .into_response()
+}
+
+/// Finds a session the caller owns; another team's session looks like a missing one.
+pub async fn owned(
+    state: &AppState,
+    team: &Team,
+    id: &str,
+) -> Result<SessionRecord, Box<Response>> {
+    match state.store.session(id).await {
+        Ok(Some(s)) if s.team == team.0 => Ok(s),
+        Ok(_) => Err(Box::new(w3c_error(
+            StatusCode::NOT_FOUND,
+            "invalid session id",
+            "no such session",
+        ))),
+        Err(e) => Err(Box::new(w3c_from(ApiError::from(e), "unknown error"))),
+    }
+}
+
+/// `ANY /wd/hub/session/{id}[/...]`.
+pub async fn command(
+    State(state): State<AppState>,
+    team: Result<Team, ApiError>,
+    Path(params): Path<Vec<(String, String)>>,
+    method: Method,
+    body: Bytes,
+) -> Response {
+    let team = match team {
+        Ok(t) => t,
+        Err(e) => return w3c_from(e, "invalid session id"),
+    };
+    let get = |k: &str| params.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+    let id = get("id").unwrap_or_default();
+    let rest = get("rest");
+    let session = match owned(&state, &team, &id).await {
+        Ok(s) => s,
+        Err(resp) => return *resp,
+    };
+    if session.protocol == "appium" {
+        return devices::command(&state, &session, method, rest.as_deref(), body).await;
+    }
+    if session.protocol != "webdriver" {
+        return w3c_error(
+            StatusCode::NOT_FOUND,
+            "invalid session id",
+            "this is not a WebDriver session",
+        );
+    }
+    let pod = match session.pod.as_deref() {
+        Some(p) => state.store.pod(p).await.ok().flatten(),
+        None => None,
+    };
+    let Some(pod) = pod else {
+        return w3c_error(
+            StatusCode::NOT_FOUND,
+            "invalid session id",
+            "this session has ended",
+        );
+    };
+    let path = match rest {
+        Some(r) => format!("/wd/session/{id}/{r}"),
+        None => format!("/wd/session/{id}"),
+    };
+    let req = state
+        .http
+        .request(method, format!("http://{}{path}", pod.addr))
+        .header(NODE_TOKEN_HEADER, &pod.token)
+        .header("content-type", "application/json")
+        .body(body);
+    match req.send().await {
+        Ok(r) => relay(r).await,
+        Err(_) => w3c_error(
+            StatusCode::NOT_FOUND,
+            "invalid session id",
+            "this session has ended",
+        ),
+    }
+}

@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use hearth_core::model::{PoolInfo, SessionState};
+use hearth_core::model::SessionState;
 use hearth_core::store::{Claim, PodInfo, SessionRecord, Store, now_ms};
 
 use crate::error::ApiError;
@@ -62,16 +62,24 @@ impl Drop for Pending {
     }
 }
 
+/// The pool a session waits for: a browser pool or a device pool.
+pub struct Want<'a> {
+    pub pool: &'a str,
+    /// Engine or platform, for listings.
+    pub kind: &'a str,
+    pub queue_timeout_secs: u64,
+}
+
 pub async fn allocate(
     store: &Store,
     metrics: &Metrics,
-    pool: &PoolInfo,
+    pool: &Want<'_>,
     team: &str,
     protocol: &str,
     client: Option<String>,
 ) -> Result<Allocated, ApiError> {
     if !store.reserve_team_slot(team).await? {
-        metrics.rejected(pool, "team_limit");
+        metrics.rejected(pool.pool, "team_limit");
         let max = store.team_limit(team).await?;
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
@@ -84,8 +92,8 @@ pub async fn allocate(
     let mut session = SessionRecord {
         id: id.clone(),
         team: team.to_string(),
-        pool: pool.name.clone(),
-        engine: pool.engine.to_string(),
+        pool: pool.pool.to_string(),
+        engine: pool.kind.to_string(),
         protocol: protocol.to_string(),
         state: SessionState::Queued.as_str().into(),
         client,
@@ -94,28 +102,28 @@ pub async fn allocate(
     };
     let guard = Pending {
         store: store.clone(),
-        pool: pool.name.clone(),
+        pool: pool.pool.to_string(),
         session: id.clone(),
         team: team.to_string(),
         armed: true,
     };
     store.save_session(&session).await?;
-    store.enqueue(&pool.name, &id).await?;
+    store.enqueue(pool.pool, &id).await?;
 
     let started = Instant::now();
     let deadline = started + Duration::from_secs(pool.queue_timeout_secs);
     let pod_name = loop {
-        match store.claim(&pool.name, &id, &id).await? {
+        match store.claim(pool.pool, &id, &id).await? {
             Claim::Pod(name) => break name,
             Claim::Waiting { position } => {
                 if Instant::now() >= deadline {
-                    metrics.rejected(pool, "queue_timeout");
+                    metrics.rejected(pool.pool, "queue_timeout");
                     return Err(ApiError::new(
                         StatusCode::TOO_MANY_REQUESTS,
                         "pool_busy",
                         format!(
-                            "no {} browser became free within {}s (you were number {} in line)",
-                            pool.engine,
+                            "no {} became free within {}s (you were number {} in line)",
+                            pool.kind,
                             pool.queue_timeout_secs,
                             position + 1
                         ),
@@ -128,7 +136,7 @@ pub async fn allocate(
         }
     };
     let waited = started.elapsed();
-    metrics.observe_wait(pool, waited);
+    metrics.observe_wait(pool.pool, waited);
     let pod = store
         .pod(&pod_name)
         .await?

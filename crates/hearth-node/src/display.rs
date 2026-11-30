@@ -14,9 +14,9 @@ use tokio::process::{Child, Command};
 pub struct DisplayConfig {
     #[arg(long, env = "HEARTH_DISPLAY", default_value = ":99")]
     pub display: String,
-    #[arg(long, env = "HEARTH_SCREEN_WIDTH", default_value_t = 1920)]
+    #[arg(long, env = "HEARTH_SCREEN_WIDTH", default_value_t = 1280)]
     pub width: u32,
-    #[arg(long, env = "HEARTH_SCREEN_HEIGHT", default_value_t = 1080)]
+    #[arg(long, env = "HEARTH_SCREEN_HEIGHT", default_value_t = 800)]
     pub height: u32,
     /// Frames per second of the session video.
     #[arg(long, env = "HEARTH_VIDEO_FPS", default_value_t = 10)]

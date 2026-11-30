@@ -3,25 +3,31 @@
 
 mod allocate;
 mod api;
+mod apps;
 mod auth;
+mod devices;
 mod error;
+mod live;
 mod metrics;
 mod playwright;
+mod webdriver;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::routing::{any, get, post, put};
 use clap::Parser;
 use hearth_core::storage::{StorageConfig, open};
 use hearth_core::store::Store;
 use hearth_core::telemetry;
 use object_store::ObjectStore;
+use tower_http::services::{ServeDir, ServeFile};
 
 #[derive(Debug, Parser)]
 #[command(name = "hearth-gateway", version)]
@@ -35,6 +41,9 @@ struct Cli {
     /// How long to keep serving open sessions after SIGTERM.
     #[arg(long, env = "HEARTH_DRAIN_SECS", default_value_t = 3600)]
     drain_secs: u64,
+    /// The built web UI; served at `/` when the folder exists.
+    #[arg(long, env = "HEARTH_UI_DIR", default_value = "/usr/share/hearth/ui")]
+    ui_dir: PathBuf,
     #[command(flatten)]
     storage: StorageConfig,
 }
@@ -44,6 +53,8 @@ pub struct AppState {
     pub store: Store,
     pub objects: Option<Arc<dyn ObjectStore>>,
     pub metrics: metrics::Metrics,
+    /// For calls to browser pods, agents and Appium servers.
+    pub http: reqwest::Client,
 }
 
 #[tokio::main]
@@ -54,8 +65,13 @@ async fn main() -> Result<()> {
         store: Store::connect(&cli.redis_url, &cli.redis_prefix).await?,
         objects: open(&cli.storage)?,
         metrics: metrics::Metrics::new(),
+        http: reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .pool_idle_timeout(Duration::from_secs(60))
+            .build()?,
     };
-    let app = router(state);
+    tokio::spawn(devices::reaper(state.clone()));
+    let app = router(state, &cli.ui_dir);
     let listener = tokio::net::TcpListener::bind(&cli.listen).await?;
     tracing::info!(listen = %cli.listen, "gateway listening");
     axum::serve(listener, app)
@@ -64,8 +80,39 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn router(state: AppState) -> Router {
+fn wd_routes() -> Router<AppState> {
     Router::new()
+        .route("/status", get(webdriver::status))
+        .route("/session", post(webdriver::new_session))
+        .route("/session/{id}", any(webdriver::command))
+        .route("/session/{id}/{*rest}", any(webdriver::command))
+}
+
+fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
+    let api = Router::new()
+        .route("/auth/login", post(auth::login))
+        .route("/auth/logout", post(auth::logout))
+        .route("/me", get(api::me))
+        .route("/pools", get(api::pools))
+        .route("/sessions", get(api::sessions))
+        .route("/sessions/{id}", get(api::session).delete(live::stop))
+        .route("/sessions/{id}/live", get(live::live))
+        .route("/sessions/{id}/control", get(live::control))
+        .route("/sessions/{id}/artifacts/{name}", get(api::artifact))
+        .route(
+            "/apps",
+            get(apps::list)
+                .post(apps::upload)
+                .layer(DefaultBodyLimit::disable()),
+        );
+    let agent = Router::new()
+        .route("/heartbeat", post(devices::agent_api::heartbeat))
+        .route("/apps/{sha}", get(devices::agent_api::download_app))
+        .route(
+            "/sessions/{session}/artifacts/{name}",
+            put(devices::agent_api::upload_artifact).layer(DefaultBodyLimit::disable()),
+        );
+    let mut app = Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(ready))
         .route(
@@ -73,11 +120,16 @@ fn router(state: AppState) -> Router {
             get(|State(s): State<AppState>| async move { s.metrics.encode() }),
         )
         .route("/playwright/{engine}", get(playwright::connect))
-        .route("/api/me", get(api::me))
-        .route("/api/pools", get(api::pools))
-        .route("/api/sessions", get(api::sessions))
-        .route("/api/sessions/{id}", get(api::session))
-        .route("/api/sessions/{id}/artifacts/{name}", get(api::artifact))
+        .route("/cdp/{engine}", get(playwright::connect_cdp))
+        .nest("/api", api)
+        .nest("/internal/agent", agent)
+        .nest("/wd/hub", wd_routes())
+        .merge(wd_routes());
+    if ui_dir.join("index.html").exists() {
+        let index = ServeFile::new(ui_dir.join("index.html"));
+        app = app.fallback_service(ServeDir::new(ui_dir).fallback(index));
+    }
+    app.layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .with_state(state)
 }
 

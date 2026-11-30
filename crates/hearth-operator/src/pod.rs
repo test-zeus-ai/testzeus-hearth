@@ -12,7 +12,7 @@ use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 use kube::Resource;
 use kube::api::ObjectMeta;
 
-use crate::crd::BrowserPool;
+use crate::crd::{BrowserPool, ProtocolName};
 
 pub const POOL_LABEL: &str = "hearth.dev/pool";
 pub const COMPONENT_LABEL: &str = "app.kubernetes.io/component";
@@ -23,13 +23,21 @@ const NODE_PORT: i32 = 3000;
 pub struct PodDefaults {
     /// Image used when a pool names none; `{version}` is replaced by the pool's Playwright version.
     pub image: String,
+    /// Image for `webdriver` pools that name none.
+    pub webdriver_image: String,
+    /// Image for in-cluster Android emulators.
+    pub android_image: String,
+    /// Where in-cluster agents reach the gateway.
+    pub gateway_url: String,
+    /// Secret holding the in-cluster agent token (`token`).
+    pub agent_secret: String,
     /// Secret with the node's Redis and storage settings, loaded as environment.
     pub env_secret: String,
     pub redis_prefix: String,
     pub image_pull_policy: Option<String>,
 }
 
-fn env(name: &str, value: impl Into<String>) -> EnvVar {
+pub fn env(name: &str, value: impl Into<String>) -> EnvVar {
     EnvVar {
         name: name.into(),
         value: Some(value.into()),
@@ -37,7 +45,7 @@ fn env(name: &str, value: impl Into<String>) -> EnvVar {
     }
 }
 
-fn field_env(name: &str, path: &str) -> EnvVar {
+pub fn field_env(name: &str, path: &str) -> EnvVar {
     EnvVar {
         name: name.into(),
         value_from: Some(EnvVarSource {
@@ -52,11 +60,15 @@ fn field_env(name: &str, path: &str) -> EnvVar {
 }
 
 pub fn image_for(pool: &BrowserPool, defaults: &PodDefaults) -> String {
-    pool.spec.image.clone().unwrap_or_else(|| {
-        defaults
-            .image
-            .replace("{version}", &pool.spec.playwright_version)
-    })
+    pool.spec
+        .image
+        .clone()
+        .unwrap_or_else(|| match pool.spec.protocol {
+            ProtocolName::Playwright => defaults
+                .image
+                .replace("{version}", &pool.spec.playwright_version),
+            ProtocolName::Webdriver => defaults.webdriver_image.clone(),
+        })
 }
 
 pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
@@ -99,6 +111,13 @@ pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
             field_env("HEARTH_POD_IP", "status.podIP"),
             env("HEARTH_POOL", name.clone()),
             env("HEARTH_ENGINE", crate::engine_str(spec.engine)),
+            env(
+                "HEARTH_PROTOCOL",
+                match spec.protocol {
+                    ProtocolName::Playwright => "playwright",
+                    ProtocolName::Webdriver => "webdriver",
+                },
+            ),
             env("HEARTH_REDIS_PREFIX", defaults.redis_prefix.clone()),
             env(
                 "HEARTH_MAX_SESSION_SECS",
@@ -206,6 +225,10 @@ mod tests {
     fn defaults() -> PodDefaults {
         PodDefaults {
             image: "ghcr.io/example/hearth-browser:{version}".into(),
+            webdriver_image: "ghcr.io/example/hearth-browser-webdriver:1".into(),
+            android_image: "ghcr.io/example/hearth-android:35".into(),
+            gateway_url: "http://hearth-gateway".into(),
+            agent_secret: "hearth-agent-cluster".into(),
             env_secret: "hearth-node".into(),
             redis_prefix: "hearth".into(),
             image_pull_policy: None,
@@ -219,6 +242,12 @@ mod tests {
             "ghcr.io/example/hearth-browser:1.64"
         );
         assert_eq!(image_for(&pool(Some("my/img:1")), &defaults()), "my/img:1");
+        let mut wd = pool(None);
+        wd.spec.protocol = ProtocolName::Webdriver;
+        assert_eq!(
+            image_for(&wd, &defaults()),
+            "ghcr.io/example/hearth-browser-webdriver:1"
+        );
     }
 
     #[test]
