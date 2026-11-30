@@ -53,12 +53,28 @@ pub fn create_team_key(
          apiVersion: v1\nkind: Secret\nmetadata:\n  name: {}-key-{team}\n  labels:\n    hearth.dev/team: {team}\ntype: Opaque\nstringData:\n  key: {key}\n",
         p.release
     );
-    let file = std::env::temp_dir().join(format!("hearth-team-{team}.yaml"));
-    std::fs::write(&file, manifest)?;
-    let path = file.to_string_lossy().to_string();
-    let result = runner.run("kubectl", &kubectl_args(p, &["apply", "-f", &path]));
-    let _ = std::fs::remove_file(&file);
-    result?;
+    // Piped to kubectl, never written to disk: it holds the key.
+    let args = kubectl_args(p, &["apply", "-f", "-"]);
+    eprintln!(
+        "$ kubectl {} < (Team and key Secret for {team})",
+        args.join(" ")
+    );
+    if runner.dry_run {
+        return Ok(String::new());
+    }
+    let mut child = std::process::Command::new("kubectl")
+        .args(&args)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .context("cannot run kubectl")?;
+    std::io::Write::write_all(
+        child.stdin.as_mut().context("no stdin")?,
+        manifest.as_bytes(),
+    )?;
+    drop(child.stdin.take());
+    if !child.wait()?.success() {
+        bail!("kubectl apply failed");
+    }
     Ok(key)
 }
 

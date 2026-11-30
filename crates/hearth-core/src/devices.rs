@@ -376,6 +376,26 @@ impl Store {
         Ok(score.map(|s| s as u64))
     }
 
+    /// Takes devices whose agent stopped reporting out of the ready set (they come back with their
+    /// next heartbeat). Returns how many were taken out.
+    pub async fn sweep_silent_devices(&self, pool: &str, stale_ms: u64) -> Result<usize> {
+        let ready = self.keys().ready(pool);
+        let ids: Vec<String> = self.c().smembers(&ready).await?;
+        let mut n = 0;
+        for id in ids {
+            let hb: Option<u64> = self.c().hget(self.keys().pod(&id), "heartbeatMs").await?;
+            if now_ms().saturating_sub(hb.unwrap_or(0)) > stale_ms {
+                let _: () = redis::pipe()
+                    .srem(&ready, &id)
+                    .hset(self.keys().pod(&id), "state", "offline")
+                    .query_async(&mut self.c())
+                    .await?;
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
     /// Drops queue entries whose waiter stopped polling, so they don't count as demand.
     pub async fn prune_queue(&self, pool: &str) -> Result<()> {
         let queue = self.keys().queue(pool);

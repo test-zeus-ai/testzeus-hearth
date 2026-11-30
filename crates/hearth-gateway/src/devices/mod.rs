@@ -593,6 +593,15 @@ async fn reap_abandoned(state: &AppState) -> Result<(), ApiError> {
 
 async fn reap_once(state: &AppState) -> Result<(), ApiError> {
     reap_abandoned(state).await?;
+    for p in state.store.device_pools().await? {
+        let gone = state
+            .store
+            .sweep_silent_devices(&p.name, hearth_core::store::POD_STALE_MS)
+            .await?;
+        if gone > 0 {
+            tracing::warn!(pool = %p.name, devices = gone, "devices stopped reporting; not offered until they do");
+        }
+    }
     let pools = state.store.device_pools().await?;
     let shortest = pools
         .iter()
