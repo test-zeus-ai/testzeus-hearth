@@ -155,9 +155,10 @@ pub fn emulator_pod(pool: &DevicePool, cluster: &ClusterEmulators, defaults: &Po
     }
 }
 
-/// The device id an emulator pod's agent reports.
-pub fn device_id(pod_name: &str) -> String {
-    format!("{CLUSTER_HOST}-{pod_name}")
+/// The device id an emulator pod's agent reports: its host is `cluster-<pod>` and it serves one
+/// device of its pool (`<host>-<pool>-1`).
+pub fn device_id(pod_name: &str, pool: &str) -> String {
+    format!("{CLUSTER_HOST}-{pod_name}-{pool}-1")
 }
 
 #[cfg(test)]
@@ -196,6 +197,9 @@ mod tests {
                 .any(|v| v.host_path.as_ref().is_some_and(|h| h.path == "/dev/kvm"))
         );
         assert_eq!(cluster.resources.cpu, "4");
-        assert_eq!(device_id("pixel8-abc"), "cluster-pixel8-abc");
+        assert_eq!(
+            device_id("pixel8-abc", "pixel8"),
+            "cluster-pixel8-abc-pixel8-1"
+        );
     }
 }

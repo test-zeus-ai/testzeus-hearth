@@ -9,8 +9,9 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p hearth-gateway -p hearth-operator -p hearth-node \
- && mkdir -p /out && cp target/release/hearth-gateway target/release/hearth-operator target/release/hearth-node /out/
+    cargo build --release --locked -p hearth-gateway -p hearth-operator -p hearth-node -p hearth-agent \
+ && mkdir -p /out && cp target/release/hearth-gateway target/release/hearth-operator \
+      target/release/hearth-node target/release/hearth-agent /out/
 
 FROM node:22-alpine AS ui
 WORKDIR /ui
@@ -63,3 +64,32 @@ ENV HEARTH_PROTOCOL=webdriver
 USER 1000
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/hearth-node"]
+
+# An Android emulator pod: one emulator, its Appium and a hearth-agent. Needs a node with
+# /dev/kvm (x86_64 hosts with nested or bare-metal virtualisation).
+FROM ubuntu:24.04 AS android
+ARG API_LEVEL=35
+ARG CMDLINE_TOOLS=13114758
+ARG APPIUM_VERSION=3.9.1
+ARG UIAUTOMATOR2_VERSION=8.7.3
+ENV ANDROID_SDK_ROOT=/opt/android-sdk ANDROID_HOME=/opt/android-sdk \
+    PATH=/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools:/opt/android-sdk/emulator:$PATH
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends openjdk-17-jre-headless unzip curl ca-certificates \
+      ffmpeg tini libpulse0 libx11-6 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxtst6 libnss3 \
+      libgl1 libxkbfile1 nodejs npm \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /opt/android-sdk/cmdline-tools \
+ && curl -fsSL -o /tmp/tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS}_latest.zip" \
+ && unzip -q /tmp/tools.zip -d /opt/android-sdk/cmdline-tools && mv /opt/android-sdk/cmdline-tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest \
+ && rm /tmp/tools.zip \
+ && yes | sdkmanager --licenses >/dev/null \
+ && sdkmanager --install "platform-tools" "emulator" "build-tools;35.0.1" "platforms;android-${API_LEVEL}" \
+      "system-images;android-${API_LEVEL};google_apis;x86_64" >/dev/null \
+ && echo no | avdmanager create avd -n hearth -k "system-images;android-${API_LEVEL};google_apis;x86_64" -d pixel_6 \
+ && npm install -g "appium@${APPIUM_VERSION}" && appium driver install "uiautomator2@${UIAUTOMATOR2_VERSION}" \
+ && npm cache clean --force
+COPY --from=build /out/hearth-agent /usr/local/bin/hearth-agent
+COPY images/android/entrypoint.sh /usr/local/bin/hearth-emulator
+EXPOSE 4724
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/hearth-emulator"]

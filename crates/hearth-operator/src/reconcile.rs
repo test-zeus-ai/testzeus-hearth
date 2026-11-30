@@ -91,6 +91,8 @@ impl Operator {
         let name = pool.pool_name();
         let obs = match &pool.spec.cluster {
             Some(cluster) => {
+                let pool_name = name.clone();
+                let registered = move |pod: &str| device_id(pod, &pool_name);
                 let group = Group {
                     name: name.clone(),
                     template: emulator_pod(pool, cluster, &self.defaults),
@@ -99,7 +101,7 @@ impl Operator {
                         max_sessions: pool.spec.max_sessions as u64,
                         scale_down_delay_ms: cluster.scale_down_delay_seconds * 1000,
                     },
-                    registered_as: &device_id,
+                    registered_as: &registered,
                     pod_tokens: false,
                 };
                 self.reconcile_group(&group).await?

@@ -42,6 +42,9 @@ enum Cmd {
         /// Extra `--set` values for the chart.
         #[arg(long = "set")]
         sets: Vec<String>,
+        /// Extra values files for the chart.
+        #[arg(long = "values", short = 'f')]
+        values: Vec<String>,
     },
     /// Delete the local cluster.
     Down {
@@ -112,7 +115,16 @@ fn main() -> Result<()> {
             tag,
             playwright,
             sets,
-        } => up(&cluster, &chart, local_images, &tag, &playwright, &sets),
+            values,
+        } => up(
+            &cluster,
+            &chart,
+            local_images,
+            &tag,
+            &playwright,
+            &sets,
+            &values,
+        ),
         Cmd::Down { cluster } => run("kind", &["delete", "cluster", "--name", &cluster]),
         Cmd::Key { team, namespace } => {
             println!("{}", team_key(&team, &namespace)?);
@@ -132,7 +144,15 @@ fn main() -> Result<()> {
     }
 }
 
-fn up(cluster: &str, chart: &str, local: bool, tag: &str, pw: &str, sets: &[String]) -> Result<()> {
+fn up(
+    cluster: &str,
+    chart: &str,
+    local: bool,
+    tag: &str,
+    pw: &str,
+    sets: &[String],
+    values: &[String],
+) -> Result<()> {
     for tool in ["kind", "helm", "kubectl"] {
         if which(tool).is_none() {
             bail!("`{tool}` is not installed; see https://hearth.dev/docs/install");
@@ -211,6 +231,9 @@ fn up(cluster: &str, chart: &str, local: bool, tag: &str, pw: &str, sets: &[Stri
                 ],
             )?;
         }
+    }
+    for f in values {
+        args.extend(["--values".to_string(), f.clone()]);
     }
     for s in sets {
         args.extend(["--set".to_string(), s.clone()]);
