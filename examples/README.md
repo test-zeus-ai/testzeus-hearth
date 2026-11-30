@@ -7,7 +7,7 @@ export HEARTH_URL=http://localhost:8080   # the farm, as http(s)://; examples de
 export HEARTH_KEY=hth_...                 # a team's API key: `hearth key`
 ```
 
-`hearth up` prints both. Never commit a key; keep it in your CI's secret store.
+`hearth up local` prints both. Never commit a key; keep it in your CI's secret store.
 
 | Example | Client | Run |
 | --- | --- | --- |

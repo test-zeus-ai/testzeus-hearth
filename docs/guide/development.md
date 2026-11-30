@@ -20,6 +20,9 @@ send changes, see
 | `e2e` | End-to-end tests against a running farm, and the device test runner |
 | `examples` | Small client examples per language |
 | `docs`, `site` | These docs and the MkDocs site config |
+| `install.sh` | The one-line installer; `docs/install.sh` is the copy the site serves at `/install.sh` |
+| `skills`, `.claude-plugin` | Agent skills and the Claude Code plugin marketplace; see [Coding agents](coding-agents.md) |
+| `AGENTS.md` | Guidance for coding agents working on this repository |
 
 ## What you need
 
@@ -27,6 +30,11 @@ send changes, see
 - Docker, kind, Helm 3, kubectl
 - Node.js 22 for the UI and the end-to-end tests
 - Python 3 for the docs site
+
+`make help` lists shortcuts for the commands below (`make build`, `make test`, `make lint`,
+`make images`, `make up`, `make e2e`, `make docs`). A dev container
+(`.devcontainer/devcontainer.json`) has every tool installed, and `pre-commit install` runs the
+format and lint checks on each commit.
 
 ## Build the images
 
@@ -136,7 +144,7 @@ kubectl access or with `HEARTH_SKIP_CHAOS=1`. `HEARTH_BURST` sets the size of th
 ### Devices
 
 On a Mac with Xcode, an Android SDK with an AVD named `hearth-pixel`, and Appium with the
-`uiautomator2` and `xcuitest` drivers, against a farm from `hearth up`:
+`uiautomator2` and `xcuitest` drivers, against a farm from `hearth up local`:
 
 ```bash
 cd e2e
@@ -150,6 +158,21 @@ runs `tests/devices.test.mjs`. Pods in kind reach the agent at `host.docker.inte
 
 What each test covers is listed in [Testing](testing.md).
 
+### Supply chain
+
+```bash
+cargo install cargo-deny --locked
+cargo deny check          # licenses, RustSec advisories, banned crates, sources (deny.toml)
+```
+
+### The installer
+
+```bash
+shellcheck -s sh install.sh
+scripts/test-install.sh install.sh sh     # installs from a fake release in a temp folder
+cp install.sh docs/install.sh             # the site serves this copy; CI checks they match
+```
+
 ### Docs
 
 ```bash
@@ -162,10 +185,17 @@ mkdocs build --strict -f site/mkdocs.yml
 ## CI and releases
 
 - `.github/workflows/ci.yml` runs on every pull request: Rust format, clippy and tests (with a
-  Valkey service), the CRD check, the UI checks and build, `helm lint`, and the end-to-end suite
-  on kind with images built from the pull request.
+  Valkey service), the CRD check, `cargo deny check`, the UI checks and build, `helm lint`, the
+  installer checks (shellcheck, the fake-release test on Linux and macOS), and the end-to-end
+  suite on kind with images built from the pull request.
 - `.github/workflows/release.yml` runs on a `v*` tag: multi-arch images to
-  `ghcr.io/<owner>/...`, the chart to `oci://ghcr.io/<owner>/charts`, and `hearth` plus
-  `hearth-agent` archives for Linux (x86_64, arm64) and macOS (arm64) on the GitHub release.
-- `.github/workflows/docs.yml` builds this site with `mkdocs build --strict` and publishes it to
-  GitHub Pages on pushes to `main` that touch `docs/` or `site/`.
+  `ghcr.io/<owner>/...`, the chart to `oci://ghcr.io/<owner>/charts`, and on the GitHub release
+  `hearth-<target>.tar.gz` (holding `hearth` and `hearth-agent`) for `x86_64-unknown-linux-gnu`,
+  `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` and `x86_64-apple-darwin`, plus
+  `install.sh` and `SHA256SUMS`. The installer depends on these names.
+- `.github/workflows/docs.yml` builds this site with `mkdocs build --strict` on pull requests
+  that touch `docs/` or `site/`, and publishes it to GitHub Pages from `main`.
+- `.github/workflows/codeql.yml` (Rust, TypeScript, workflows) and
+  `.github/workflows/scorecard.yml` (OpenSSF Scorecard) report to the repository's code scanning.
+- Every action is pinned to a commit SHA with its version in a comment; Dependabot keeps them,
+  the crates, npm packages and base images up to date.

@@ -16,10 +16,12 @@ Selenium and Appium tests point at one URL. Hearth starts a fresh browser for ev
 requests when the farm is full, grows and shrinks its pools, and keeps a video of every session.
 
 ```bash
-hearth up
+curl -fsSL https://hearth.dev/install.sh | sh
+hearth up local
 ```
 
-That one line makes a farm on your laptop (a local [kind](https://kind.sigs.k8s.io) cluster) and
+The first line installs the `hearth` command ([more ways](guide/install.md)). The second makes a
+farm on your laptop (a local [kind](https://kind.sigs.k8s.io) cluster) and
 prints a URL and an API key. Then:
 
 ```js
@@ -46,6 +48,8 @@ recordings, pools, app uploads and copy-paste connect snippets. See [The web UI]
 | I want to... | Read |
 | --- | --- |
 | Try it on my laptop, then install it on a cluster | [Getting started](guide/getting-started.md) |
+| Install, upgrade or remove the CLI | [Install the CLI](guide/install.md) |
+| Let my coding agent set it up and debug sessions | [Coding agents](guide/coding-agents.md) |
 | Understand the moving parts | [Architecture](guide/architecture.md) |
 | Size pools and control cost | [Pools and scaling](guide/pools-and-scaling.md) |
 | Give teams their own keys and limits | [Teams and keys](guide/teams-and-keys.md) |

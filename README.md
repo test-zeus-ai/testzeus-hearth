@@ -6,8 +6,10 @@
 </h1>
 
 [![CI](https://github.com/hearth-dev/hearth/actions/workflows/ci.yml/badge.svg)](https://github.com/hearth-dev/hearth/actions/workflows/ci.yml)
-[![Docs](https://github.com/hearth-dev/hearth/actions/workflows/docs.yml/badge.svg)](https://hearth.dev)
+[![Release](https://img.shields.io/github/v/release/hearth-dev/hearth?include_prereleases&sort=semver)](https://github.com/hearth-dev/hearth/releases)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hearth-dev/hearth/badge)](https://scorecard.dev/viewer/?uri=github.com/hearth-dev/hearth)
+[![Docs](https://github.com/hearth-dev/hearth/actions/workflows/docs.yml/badge.svg)](https://hearth.dev)
 [![Playwright 1.64](https://img.shields.io/badge/Playwright-1.64-2ead33.svg)](https://hearth.dev/guide/playwright/)
 
 Hearth is an open-source browser and device farm for Kubernetes. You install one Helm chart; from
@@ -20,60 +22,64 @@ per-minute bill, and the browsers run next to the apps they test.
 
 > Status: early, no release yet. Browsers (Playwright, CDP, Selenium), Android emulators and iOS
 > simulators, the web UI, teams, limits, warm pools and recordings work today. See the
-> [changelog](CHANGELOG.md).
+> [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
 
 ## Get started in one line
 
 ```bash
-hearth up
+curl -fsSL https://hearth.dev/install.sh | sh
+hearth up local
 ```
 
-It creates a local [kind](https://kind.sigs.k8s.io) cluster, installs the chart, and prints a URL
-and an API key. You need Docker, kind, Helm and kubectl. Get `hearth` from the
-[releases page](https://github.com/hearth-dev/hearth/releases), or build it:
-`cargo install --path crates/hearth-cli`.
+The first line installs `hearth` and `hearth-agent` into `~/.local/bin` after checking their
+SHA-256 ([other ways to install](https://hearth.dev/guide/install/)). The second creates a local
+[kind](https://kind.sigs.k8s.io) cluster, installs the chart, and prints a URL and an API key; it
+needs Docker, kind, Helm and kubectl (`hearth doctor` checks). `hearth up aws` and
+`hearth up gcp` do the same in your cloud account.
 
 ```js
 import { chromium } from "playwright"; // 1.64.x, to match the farm
 
-const browser = await chromium.connect(`ws://localhost:8080/playwright/chromium?token=${KEY}`);
+const browser = await chromium.connect("ws://localhost:8080/playwright/chromium", {
+  headers: { Authorization: `Bearer ${process.env.HEARTH_KEY}` }, // export HEARTH_KEY="$(hearth key)"
+});
 ```
 
 ### Or let your coding agent set it up
 
 Paste this into your coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI, ...) in your
-test project's folder. It looks around, asks you a few questions, installs Hearth and runs one of
-your tests on it. Your API key never goes through the chat.
+test project's folder. It looks around, asks you a few questions, installs Hearth, runs one of your
+tests on it and connects itself to the farm. Your API key never goes through the chat.
 
 ```text
 Set up Hearth (open-source browser and device farm for Kubernetes, https://hearth.dev) for this
-project's end-to-end tests.
+project's end-to-end tests. Guide: https://hearth.dev/guide/coding-agents/
 
 1. Look first, don't ask yet: which test frameworks this project uses (Playwright and its exact
-   version, Selenium, Appium), whether docker, kind, helm and kubectl are installed, and which
-   Kubernetes contexts exist (`kubectl config get-contexts`).
-2. Then ask me, one question at a time, with your best guess as the default:
-   - A local farm on kind (`hearth up`), or an existing cluster (which context and namespace)?
-   - For a cluster: how will CI reach the gateway (port-forward, Ingress host, LoadBalancer)?
-   - Which browsers do the tests need (Chromium, Firefox, WebKit, Selenium Chrome/Firefox)?
-3. Never ask me for an API key or token, never print one, and never write one into a file that
-   is committed. Read it into an environment variable in my shell, for example
-   `export HEARTH_KEY=$(hearth key)`, or tell me the command to run myself.
-4. Install: for kind, run `hearth up`. For a cluster, run
-   `helm show crds oci://ghcr.io/hearth-dev/charts/hearth | kubectl apply --server-side -f -` and
-   `helm install hearth oci://ghcr.io/hearth-dev/charts/hearth -n hearth --create-namespace`,
-   with a values file for what I chose. Show me each command before running it.
-5. Check the farm: `kubectl -n hearth get browserpools` shows ready pods, and
-   `curl -H "Authorization: Bearer $HEARTH_KEY" $HEARTH_URL/api/me` answers with my team.
-6. Connect the tests without changing test code where possible: Playwright `connectOptions`
-   (or `browserType.connect`) to `$HEARTH_URL/playwright/<engine>` with the key in an
-   `Authorization: Bearer` header; Selenium `RemoteWebDriver` to `$HEARTH_URL/wd/hub` with the key
-   as the basic-auth password. The client's Playwright major.minor must match a pool
-   (https://hearth.dev/guide/playwright/). Read HEARTH_URL and HEARTH_KEY from the environment.
-7. Run one test on the farm, show me the result, and point me to the session's recording in the
-   web UI at $HEARTH_URL.
-8. For CI, tell me which secret to add (HEARTH_KEY) and where, but do not add it yourself.
+   version, Selenium, Appium), whether docker, kind, helm and kubectl are installed and Docker is
+   running, which Kubernetes contexts exist, and whether `hearth` is installed.
+2. Install the CLI if it is missing: `curl -fsSL https://hearth.dev/install.sh | sh` (no sudo),
+   then `hearth skills install` and follow the hearth-setup skill. Run `hearth doctor`.
+3. Ask me, one question at a time, with your best guess as the default:
+   - Where should the farm run: on this machine (`hearth up local`), AWS (`hearth up aws`),
+     GCP (`hearth up gcp`), or an existing cluster with Helm (which context)?
+   - Which browsers or devices do the tests need?
+   Cloud setups cost money: show me what `hearth up aws|gcp --help` says it creates and wait for
+   my yes. Show me every command that changes infrastructure before you run it.
+4. Never ask me for an API key or token, never print one, and never write one into a file that
+   is committed. Use `export HEARTH_KEY="$(hearth key)"`, or tell me what to run myself.
+5. Bring the farm up and check it: `hearth status` shows every pool READY.
+6. Connect my tests through config only (hearth-connect-tests skill): read HEARTH_URL and
+   HEARTH_KEY from the environment, keep local runs working, and match the Playwright client's
+   major.minor to the farm. Run one test on the farm and show me its session in the web UI.
+7. Register the Hearth MCP server with yourself (`hearth mcp`, see the guide) so you can read
+   sessions, errors and videos when tests fail. Tell me which CI secret to add (HEARTH_KEY);
+   do not add it yourself.
 ```
+
+Agent skills and the MCP server are also a Claude Code plugin:
+`/plugin marketplace add hearth-dev/hearth`, then `/plugin install hearth@hearth`. See
+[Coding agents](https://hearth.dev/guide/coding-agents/).
 
 ## Three ways to use it
 
@@ -92,7 +98,7 @@ uploads and copy-paste connect snippets. See [The web UI](https://hearth.dev/gui
 
 ## Quick start, step by step
 
-`hearth up` does steps 1 to 3 for a laptop. On a real cluster:
+`hearth up local` does steps 1 to 3 for a laptop. On a real cluster:
 
 **1. Install the CRDs and the chart.**
 
@@ -139,7 +145,8 @@ Everything is at **[hearth.dev](https://hearth.dev)**, also readable in [`docs/g
 
 | Guide | |
 | --- | --- |
-| [Getting started](docs/guide/getting-started.md) | Laptop with `hearth up`, then a real cluster with Helm |
+| [Install the CLI](docs/guide/install.md), [Getting started](docs/guide/getting-started.md) | The installer, a laptop with `hearth up local`, then a real cluster with Helm |
+| [Coding agents](docs/guide/coding-agents.md) | `hearth mcp` for Claude Code, Codex, Cursor, VS Code, Gemini CLI; skills and the plugin |
 | [Architecture](docs/guide/architecture.md) | Gateway, operator, browser pods, agents, and how a session flows |
 | [Playwright](docs/guide/playwright.md), [Selenium](docs/guide/selenium.md), [Mobile devices](docs/guide/devices.md) | Connecting your tests |
 | [Device agents on hosts](docs/guide/agents.md) | Macs and Linux hosts with simulators and emulators |
@@ -160,17 +167,21 @@ Appium (Python, WebdriverIO) are in [`examples/`](examples/README.md).
 | `crates/hearth-node` | Runs in each browser pod: virtual screen, browser server, recording |
 | `crates/hearth-agent` | Runs next to devices: Android emulators, iOS simulators, Appium, reset |
 | `crates/hearth-core` | Shared model, Redis state (Lua scripts), WebSocket proxy |
-| `crates/hearth-cli` | `hearth up`, `down`, `status`, `key`, `agent-token`, `app upload` |
+| `crates/hearth-cli` | The `hearth` command: `up`, `down`, `status`, `key`, `app upload`, `mcp`, ... |
 | `ui` | The web UI; see [ui/README.md](ui/README.md) |
 | `charts/hearth` | The Helm chart |
 | `e2e`, `examples` | End-to-end tests and client examples |
 | `docs`, `site` | The guides and the docs site |
+| `skills`, `.claude-plugin` | Agent skills and the Claude Code plugin marketplace |
+| `install.sh` | The one-line installer (served at `hearth.dev/install.sh`) |
 
 ## Contributing
 
-Bug reports, docs fixes and features are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and
-[Development](docs/guide/development.md). Report security issues privately: [SECURITY.md](SECURITY.md).
-This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
+Bug reports, docs fixes and features are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md),
+[Development](docs/guide/development.md) and, for coding agents, [AGENTS.md](AGENTS.md). `make help`
+lists the build, test and lint commands. Questions go to [Discussions](SUPPORT.md); report security
+issues privately: [SECURITY.md](SECURITY.md). This project follows the
+[Contributor Covenant](CODE_OF_CONDUCT.md) and is run as described in [GOVERNANCE.md](GOVERNANCE.md).
 
 ## License
 

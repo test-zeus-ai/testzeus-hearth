@@ -6,8 +6,10 @@ Short guides, one task each. Start with [Getting started](getting-started.md).
 
 | Guide | What it covers |
 | --- | --- |
-| [Getting started](getting-started.md) | A farm on your laptop with `hearth up`, then a real cluster with Helm |
+| [Install the CLI](install.md) | The one-line installer, manual downloads, building from source, upgrading, uninstalling |
+| [Getting started](getting-started.md) | A farm on your laptop with `hearth up local`, then a real cluster with Helm |
 | [Architecture](architecture.md) | Gateway, operator, browser pods, device agents, Redis and storage, and how a session flows |
+| [Coding agents](coding-agents.md) | The `hearth mcp` server for Claude Code, Codex, Cursor, VS Code and Gemini CLI; agent skills and the plugin marketplace |
 
 ## Connect your tests
 

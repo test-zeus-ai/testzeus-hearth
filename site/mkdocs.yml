@@ -77,8 +77,10 @@ nav:
   - Home: index.md
   - Guides:
       - guide/index.md
+      - Install the CLI: guide/install.md
       - Getting started: guide/getting-started.md
       - Architecture: guide/architecture.md
+      - Coding agents: guide/coding-agents.md
   - Connect your tests:
       - Playwright: guide/playwright.md
       - Selenium: guide/selenium.md

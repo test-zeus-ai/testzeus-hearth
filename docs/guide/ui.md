@@ -1,7 +1,7 @@
 # The web UI
 
 The gateway serves a small web UI on the same URL your tests use. Open the farm's address in a
-browser, for example <http://localhost:8080> after `hearth up`.
+browser, for example <http://localhost:8080> after `hearth up local`.
 
 ## Sign in
 

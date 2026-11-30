@@ -9,18 +9,21 @@ laptop, then a farm on a real cluster.
 
 - Docker (kind runs its cluster inside Docker)
 - [kind](https://kind.sigs.k8s.io), [Helm](https://helm.sh) 3 and `kubectl`
-- The `hearth` command. Download it from the
-  [releases page](https://github.com/hearth-dev/hearth/releases) (`hearth-<platform>.tar.gz` holds
-  `hearth` and `hearth-agent`), or build it from source:
+- The `hearth` command:
 
     ```bash
-    cargo install --path crates/hearth-cli
+    curl -fsSL https://hearth.dev/install.sh | sh
     ```
+
+    It installs `hearth` and `hearth-agent` into `~/.local/bin` after checking their SHA-256. See
+    [Install the CLI](install.md) for other versions, manual downloads and building from source.
+
+`hearth doctor` checks that these are installed and Docker is running, and says what is missing.
 
 ### Start the farm
 
 ```bash
-hearth up
+hearth up local
 ```
 
 What it does, printing each command as it runs it:
@@ -52,7 +55,7 @@ farm's pools (1.64 by default):
 
 ```bash
 export HEARTH_URL=http://localhost:8080
-export HEARTH_KEY=hth_...        # the key `hearth up` printed
+export HEARTH_KEY=hth_...        # the key `hearth up local` printed
 npm install playwright@1.64.1
 ```
 
@@ -92,6 +95,15 @@ fresh one takes its place.
 ```bash
 hearth down          # deletes the kind cluster
 ```
+
+### On AWS or GCP
+
+`hearth up aws` and `hearth up gcp` do the same in your cloud account, with your current
+credentials: they set up a cluster and install the chart into it. They create resources you pay
+for; run them with `--help` first to see what they create and the options for region, project and
+size. `hearth down` removes what they made.
+
+For any other cluster, use Helm as below.
 
 ## 2. A farm on a real cluster
 
