@@ -131,7 +131,7 @@ so the default warm pool is 1 and pods are **reused**: after a session, hearth-n
 clean Quick Boot snapshot (~10 s) instead of deleting the pod.
 
 iOS simulators live on Mac hosts outside the cluster. Each Mac runs hearth-agent, which registers
-its simulators with the gateway by heartbeat. Lessons carried over from our farm:
+its simulators with the gateway by heartbeat. What running simulators at scale teaches:
 
 - One Appium per simulator; WDA started once with a prebuilt bundle and kept across sessions.
 - Reset by APFS-cloning a golden simulator (~7 s), never by erase (minutes). Goldens are retired
