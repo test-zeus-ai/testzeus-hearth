@@ -81,7 +81,12 @@ for (const pool of ["iphone17-ios27", "ipadair11-ios27"]) {
 test("Android: install, run, live view, video", { skip: !ready("pixel-api35") && "no Android devices" }, async () => {
   const app = await upload("demo.apk", "demo.apk");
   assert.ok(app, "run fixtures/build-apps.sh first");
-  const driver = await connect({ platformName: "Android", "appium:app": app.ref, "hearth:options": { pool: "pixel-api35" } });
+  const driver = await connect({
+    platformName: "Android",
+    "appium:app": app.ref,
+    "appium:autoGrantPermissions": true,
+    "hearth:options": { pool: "pixel-api35" },
+  });
   let id;
   try {
     id = driver.sessionId;

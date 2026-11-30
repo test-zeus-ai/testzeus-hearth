@@ -24,4 +24,4 @@ for i in $(seq 1 120); do
   sleep 10
 done
 echo "devices ready: $n"
-node --test --test-concurrency=1 --test-timeout=1800000 tests/devices.test.mjs
+node --test --test-concurrency=1 --test-timeout=1800000 "$@" tests/devices.test.mjs
