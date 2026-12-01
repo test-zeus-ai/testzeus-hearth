@@ -12,12 +12,12 @@ The chart creates one `BrowserPool` per entry under `pools:`. You can also apply
 apiVersion: hearth.testzeus.com/v1alpha1
 kind: BrowserPool
 metadata:
-  name: chromium-1-64
+  name: chromium-1-65
   namespace: hearth
 spec:
   engine: chromium
   protocol: playwright
-  playwrightVersion: "1.64"
+  playwrightVersion: "1.65"
   warm: 2
   maxSessions: 50
   queueTimeoutSeconds: 120
@@ -52,7 +52,7 @@ kubectl -n hearth get browserpools
 
 ```text
 NAME               ENGINE     PROTOCOL    PLAYWRIGHT   READY   BUSY   QUEUED
-chromium           chromium   playwright  1.64         2       3      0
+chromium           chromium   playwright  1.65         2       3      0
 selenium-chrome    chromium   webdriver                1       0      0
 ```
 
@@ -65,7 +65,7 @@ pool per version, each with an image built for it:
 
 ```yaml
 pools:
-  - { name: chromium-1-64, engine: chromium, playwrightVersion: "1.64", warm: 2, maxSessions: 50 }
+  - { name: chromium-1-65, engine: chromium, playwrightVersion: "1.65", warm: 2, maxSessions: 50 }
   - { name: chromium-1-63, engine: chromium, playwrightVersion: "1.63", warm: 0, maxSessions: 10 }
 ```
 

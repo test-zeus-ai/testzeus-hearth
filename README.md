@@ -10,7 +10,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/test-zeus-ai/testzeus-hearth/badge)](https://scorecard.dev/viewer/?uri=github.com/test-zeus-ai/testzeus-hearth)
 [![Docs](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/docs.yml/badge.svg)](https://test-zeus-ai.github.io/testzeus-hearth)
-[![Playwright 1.64](https://img.shields.io/badge/Playwright-1.64-2ead33.svg)](https://test-zeus-ai.github.io/testzeus-hearth/guide/playwright/)
+[![Playwright 1.65](https://img.shields.io/badge/Playwright-1.65-2ead33.svg)](https://test-zeus-ai.github.io/testzeus-hearth/guide/playwright/)
 
 Hearth is an open-source browser and device farm for Kubernetes by [TestZeus](https://testzeus.com)
 ([website](https://testzeus.com/hearth), [docs](https://test-zeus-ai.github.io/testzeus-hearth/)).
@@ -41,7 +41,7 @@ needs Docker, kind, Helm and kubectl (`hearth doctor` checks). `hearth up aws` a
 `hearth up gcp` do the same in your cloud account.
 
 ```js
-import { chromium } from "playwright"; // 1.64.x, to match the farm
+import { chromium } from "playwright"; // 1.65.x, to match the farm
 
 const browser = await chromium.connect("ws://localhost:8080/playwright/chromium", {
   headers: { Authorization: `Bearer ${process.env.HEARTH_KEY}` }, // export HEARTH_KEY="$(hearth key)"

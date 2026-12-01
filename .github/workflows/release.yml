@@ -22,7 +22,7 @@ jobs:
           - { target: gateway, image: hearth-gateway, tag: "" }
           - { target: operator, image: hearth-operator, tag: "" }
           - { target: browser-webdriver, image: hearth-browser-webdriver, tag: "" }
-          - { target: browser, image: hearth-browser, tag: "1.64", playwright: "1.64.1" }
+          - { target: browser, image: hearth-browser, tag: "1.65", playwright: "1.65.1" }
           - { target: android, image: hearth-android, tag: "35", platforms: "linux/amd64" }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -55,7 +55,7 @@ jobs:
           push: true
           tags: ${{ steps.tags.outputs.tags }}
           build-args: |
-            PLAYWRIGHT_VERSION=${{ matrix.playwright || '1.64.1' }}
+            PLAYWRIGHT_VERSION=${{ matrix.playwright || '1.65.1' }}
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
 

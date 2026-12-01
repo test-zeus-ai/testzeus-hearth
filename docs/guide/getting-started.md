@@ -51,12 +51,12 @@ chart, `--set key=value` and `-f values.yaml` (both repeatable) for chart values
 ### Run a first session
 
 Save the key in your shell, then connect with a Playwright client whose version matches the
-farm's pools (1.64 by default):
+farm's pools (1.65 by default):
 
 ```bash
 export HEARTH_URL=http://localhost:8080
 export HEARTH_KEY=hth_...        # the key `hearth up local` printed
-npm install playwright@1.64.1
+npm install playwright@1.65.1
 ```
 
 ```js

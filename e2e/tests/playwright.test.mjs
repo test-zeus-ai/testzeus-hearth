@@ -50,8 +50,24 @@ test("more sessions than warm browsers queue and all finish", async () => {
   assert.equal(times.length, n);
 });
 
+test("a named session can be found by its name", async () => {
+  const name = `e2e name ${Date.now()}`;
+  const browser = await chromium.connect(`${ws}/playwright/chromium?token=${key}`, {
+    headers: { "x-hearth-name": name },
+  });
+  await (await browser.newPage()).goto(page());
+  await browser.close();
+  const byName = await api(`/api/sessions?name=${encodeURIComponent(name)}`);
+  assert.equal(byName.length, 1);
+  assert.equal(byName[0].name, name);
+  const viaQuery = `e2e query ${Date.now()}`;
+  const b2 = await connect(chromium, `&name=${encodeURIComponent(viaQuery)}`);
+  await b2.close();
+  assert.equal((await api(`/api/sessions?name=${encodeURIComponent(viaQuery)}`)).length, 1);
+});
+
 test("a client on another Playwright version is refused before connecting", async () => {
-  await assert.rejects(connect(chromium, "&version=1.10"), /runs Playwright 1\.64 for chromium, not 1\.10/);
+  await assert.rejects(connect(chromium, "&version=1.10"), /runs Playwright 1\.65 for chromium, not 1\.10/);
 });
 
 test("an unknown engine or key is refused", async () => {

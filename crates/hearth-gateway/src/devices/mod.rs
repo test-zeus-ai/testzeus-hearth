@@ -18,7 +18,7 @@ use hearth_core::w3c::{Target, new_session_body, strip_farm_capabilities};
 use serde_json::{Map, Value, json};
 
 use crate::AppState;
-use crate::allocate::{Want, allocate};
+use crate::allocate::{Client, Want, allocate};
 use crate::auth::Team;
 use crate::error::ApiError;
 use crate::webdriver::{w3c_error, w3c_from};
@@ -158,7 +158,7 @@ pub async fn new_session(
     team: &Team,
     target: Target,
     caps: &Map<String, Value>,
-    client: Option<String>,
+    client: Client,
 ) -> Response {
     match open(state, team, target, caps, client).await {
         Ok(r) => r,
@@ -175,7 +175,7 @@ async fn open(
     team: &Team,
     target: Target,
     caps: &Map<String, Value>,
-    client: Option<String>,
+    client: Client,
 ) -> Result<Response, ApiError> {
     let Target::Device {
         platform,

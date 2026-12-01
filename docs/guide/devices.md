@@ -165,6 +165,7 @@ A session without `appium:app` starts on the device's home screen.
 ### How the device is picked
 
 1. `hearth:options.pool`, if set, picks a pool by name (it must be of the right platform).
+   (`hearth:options.name` names the session, as for [Selenium](selenium.md#capabilities).)
 2. Otherwise, pools of that `platformName` are filtered by `appium:deviceName` (a case-insensitive
    substring of the pool's `deviceName`, so `"iPad"` matches `"iPad Air 11-inch (M4)"`) and by
    `appium:platformVersion` (equal to the pool's `osVersion`, or a prefix of it: `"27"` matches

@@ -14,7 +14,7 @@ Find your message below.
 
 ## Connecting
 
-### `this farm runs Playwright 1.64 for chromium, not 1.60; use a matching client version`
+### `this farm runs Playwright 1.65 for chromium, not 1.60; use a matching client version`
 
 `428 no_pool`. Your Playwright client's `major.minor` has no pool. Pin the client to a version the
 farm runs (`kubectl -n hearth get browserpools` shows them), or add a pool for your version; see

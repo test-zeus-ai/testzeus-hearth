@@ -11,6 +11,13 @@ All notable changes to Hearth are listed here. The format follows
   https://testzeus.com/hearth) and is licensed under **AGPL-3.0-only**. The CRD
   group is `hearth.testzeus.com`, images and the chart live under `ghcr.io/test-zeus-ai`, and the
   web UI uses the TestZeus look, with a blue-flame Ember.
+- The default browser pools run Playwright 1.65 (was 1.64). Use a 1.65.x client, or add a pool
+  for your version.
+
+### Added (session names)
+- Name a session, e.g. after the test case: `x-hearth-name` header or `?name=` for Playwright and
+  CDP, `hearth:options.name` for Selenium and Appium. Shown in the UI, the CLI and `hearth mcp`;
+  `GET /api/sessions?name=` finds them.
 
 ### Added (hosts: Macs and device machines managed from the farm)
 - Add a Mac in two steps: **Hosts → Add a Mac** in the UI (or `hearth hosts add`) gives a

@@ -7,4 +7,4 @@ dotnet run -- firefox   # or webkit
 ```
 
 Needs the .NET 8 SDK or newer. No `playwright.ps1 install` is needed: the browsers are on the farm.
-Keep `Microsoft.Playwright` on the farm's `major.minor` (1.64 here).
+Keep `Microsoft.Playwright` on the farm's `major.minor` (1.65 here).

@@ -45,7 +45,7 @@ export function SessionTable({ sessions, now }: { sessions: Session[]; now: numb
             <th scope="col">Engine / platform</th>
             <th scope="col">Protocol</th>
             <th scope="col">Pool</th>
-            <th scope="col">Client</th>
+            <th scope="col">Name / client</th>
             <th scope="col">Started</th>
             <th scope="col" className="num">
               Duration
@@ -77,8 +77,17 @@ export function SessionTable({ sessions, now }: { sessions: Session[]; now: numb
                 <td data-label="Pool" className="mono">
                   {s.pool}
                 </td>
-                <td data-label="Client" className="cell-client">
-                  {s.client ?? <span className="faint">—</span>}
+                <td
+                  data-label="Name / client"
+                  className="cell-client"
+                  title={[s.name, s.client].filter(Boolean).join(" · ") || undefined}
+                >
+                  {s.name ? <span className="cell-name">{s.name}</span> : null}
+                  {s.client ? (
+                    <span className="cell-client-ua">{s.client}</span>
+                  ) : s.name ? null : (
+                    <span className="faint">—</span>
+                  )}
                 </td>
                 <td data-label="Started">
                   <time dateTime={new Date(started).toISOString()} title={formatClock(started)}>

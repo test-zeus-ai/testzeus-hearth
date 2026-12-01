@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { endpointFrom, KEY_PLACEHOLDER, replaceKey, snippetsForPool } from "./snippets";
 import type { Pool } from "./types";
 
-const chromium: Pool = { name: "chromium-1-64", kind: "browser", engine: "chromium", protocol: "playwright", playwrightVersion: "1.64", maxSessions: 1, ready: 0, leased: 0, queued: 0 };
+const chromium: Pool = { name: "chromium-1-65", kind: "browser", engine: "chromium", protocol: "playwright", playwrightVersion: "1.65", maxSessions: 1, ready: 0, leased: 0, queued: 0 };
 const firefoxWd: Pool = { ...chromium, name: "ff-wd", engine: "firefox", protocol: "webdriver", playwrightVersion: undefined };
 const pixel: Pool = { name: "pixel8", kind: "device", platform: "android", protocol: "appium", maxSessions: 1, ready: 0, leased: 0, queued: 0 };
 const ipad: Pool = { ...pixel, name: "ipad", platform: "ios" };
@@ -26,7 +26,7 @@ describe("snippetsForPool", () => {
     ]);
     for (const x of s) expect(x.code).toContain("KEY1");
     expect(s[0]!.code).toContain('chromium.connect("wss://farm.example.com/playwright/chromium?token=KEY1")');
-    expect(s[0]!.code).toContain("1.64.x");
+    expect(s[0]!.code).toContain("1.65.x");
     expect(s[3]!.code).toContain("playwright.Chromium.ConnectAsync");
   });
 

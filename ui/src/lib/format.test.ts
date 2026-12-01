@@ -71,7 +71,7 @@ describe("labels", () => {
     expect(engineLabel("other")).toBe("other");
   });
   it("describes pools", () => {
-    expect(poolSubtitle(pool({ playwrightVersion: "1.64" }))).toBe("Chromium · Playwright 1.64");
+    expect(poolSubtitle(pool({ playwrightVersion: "1.65" }))).toBe("Chromium · Playwright 1.65");
     expect(poolSubtitle(pool({ engine: "firefox", protocol: "webdriver" }))).toBe("Firefox · WebDriver");
     expect(
       poolSubtitle(pool({ kind: "device", engine: undefined, platform: "android", protocol: "appium", deviceName: "Pixel 8", osVersion: "15" })),

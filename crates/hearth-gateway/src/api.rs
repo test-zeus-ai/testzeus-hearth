@@ -101,6 +101,8 @@ pub async fn me(State(state): State<AppState>, team: Team) -> Result<Json<Me>, A
 pub struct ListQuery {
     limit: Option<isize>,
     state: Option<String>,
+    /// Only sessions with exactly this name.
+    name: Option<String>,
 }
 
 pub async fn sessions(
@@ -112,6 +114,9 @@ pub async fn sessions(
     let mut sessions = state.store.team_sessions(&team.0, limit).await?;
     if let Some(want) = q.state.as_deref() {
         sessions.retain(|s| s.state == want);
+    }
+    if let Some(want) = q.name.as_deref() {
+        sessions.retain(|s| s.name.as_deref() == Some(want));
     }
     Ok(Json(sessions))
 }

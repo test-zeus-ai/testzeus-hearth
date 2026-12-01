@@ -12,4 +12,4 @@ pytest --browser firefox    # or webkit
 ```
 
 No `playwright install` is needed: the browsers are on the farm. Keep `playwright` on the same
-`major.minor` as the farm's pools (1.64 here).
+`major.minor` as the farm's pools (1.65 here).

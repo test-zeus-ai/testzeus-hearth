@@ -1,7 +1,7 @@
 # Hearth developer commands. `make help` lists them; each wraps the commands CI runs.
 
 SHELL := /bin/sh
-PLAYWRIGHT ?= 1.64
+PLAYWRIGHT ?= 1.65
 TAG ?= dev
 DOCS_VENV ?= .venv
 

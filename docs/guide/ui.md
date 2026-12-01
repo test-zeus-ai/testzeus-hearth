@@ -17,14 +17,16 @@ storage or a cookie. Sign out ends the cookie session on the gateway.
 The **Sessions** page lists your team's sessions, running ones first, then the newest. It
 refreshes every 2 seconds while the tab is visible. Each row shows the state (`queued`, `running`,
 `finishing`, `done`, `failed`), the pool, the protocol (`playwright`, `cdp`, `webdriver`,
-`appium`), the client that connected (from its `User-Agent`), when it started and how long it ran.
+`appium`), the session's name if the client gave one, the client that connected (from its
+`User-Agent`), when it started and how long it ran.
 The first few running sessions show a live thumbnail. Filter by state to find failures.
 
 Finished sessions stay listed for 7 days.
 
 ## A session
 
-Open a session to see its details and, while it runs:
+Each session has its own address, `<farm>/sessions/<id>`, to link to from test reports. Open a
+session to see its details and, while it runs:
 
 - **Live view.** The browser's virtual screen (or the device's screen) as an MJPEG stream. It works
   the same for every engine because it captures the screen, not the browser. Headless sessions have

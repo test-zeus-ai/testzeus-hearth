@@ -42,6 +42,8 @@ export interface Session {
   state: SessionState;
   pod?: string;
   client?: string;
+  /** A name the client gave the session, e.g. the test case. */
+  name?: string;
   createdMs: number;
   startedMs?: number;
   endedMs?: number;

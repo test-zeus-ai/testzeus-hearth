@@ -90,7 +90,7 @@ export function shortHash(sha: string, keep = 6): string {
   return sha.length <= keep * 2 + 1 ? sha : `${sha.slice(0, keep)}…${sha.slice(-4)}`;
 }
 
-/** What a pool runs, e.g. "Chromium · Playwright 1.64" or "Pixel 8 · Android 15". */
+/** What a pool runs, e.g. "Chromium · Playwright 1.65" or "Pixel 8 · Android 15". */
 export function poolSubtitle(p: Pool): string {
   if (p.kind === "device") {
     const os = `${engineLabel(p.platform ?? "")} ${p.osVersion ?? ""}`.trim();

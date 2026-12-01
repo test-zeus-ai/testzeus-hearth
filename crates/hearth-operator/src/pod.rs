@@ -217,10 +217,10 @@ mod tests {
 
     fn pool(image: Option<&str>) -> BrowserPool {
         let spec: BrowserPoolSpec = serde_json::from_value(serde_json::json!({
-            "engine": "firefox", "playwrightVersion": "1.64", "image": image
+            "engine": "firefox", "playwrightVersion": "1.65", "image": image
         }))
         .unwrap();
-        let mut p = BrowserPool::new("firefox-1-64", spec);
+        let mut p = BrowserPool::new("firefox-1-65", spec);
         p.metadata.uid = Some("uid-1".into());
         p
     }
@@ -242,7 +242,7 @@ mod tests {
     fn fills_the_default_image_with_the_pool_version() {
         assert_eq!(
             image_for(&pool(None), &defaults()),
-            "ghcr.io/example/hearth-browser:1.64"
+            "ghcr.io/example/hearth-browser:1.65"
         );
         assert_eq!(image_for(&pool(Some("my/img:1")), &defaults()), "my/img:1");
         let mut wd = pool(None);
@@ -259,8 +259,8 @@ mod tests {
         let spec = pod.spec.unwrap();
         assert_eq!(spec.restart_policy.as_deref(), Some("Never"));
         assert_eq!(spec.automount_service_account_token, Some(false));
-        assert_eq!(pod.metadata.generate_name.as_deref(), Some("firefox-1-64-"));
-        assert_eq!(pod.metadata.labels.unwrap()[POOL_LABEL], "firefox-1-64");
+        assert_eq!(pod.metadata.generate_name.as_deref(), Some("firefox-1-65-"));
+        assert_eq!(pod.metadata.labels.unwrap()[POOL_LABEL], "firefox-1-65");
         assert_eq!(
             pod.metadata.owner_references.unwrap()[0].kind,
             "BrowserPool"

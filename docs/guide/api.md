@@ -87,7 +87,7 @@ Browser pools, then device pools:
 ```json
 [
   {"name": "chromium", "kind": "browser", "engine": "chromium", "protocol": "playwright",
-   "playwrightVersion": "1.64", "maxSessions": 50, "ready": 2, "leased": 1, "queued": 0},
+   "playwrightVersion": "1.65", "maxSessions": 50, "ready": 2, "leased": 1, "queued": 0},
   {"name": "selenium-chrome", "kind": "browser", "engine": "chromium", "protocol": "webdriver",
    "maxSessions": 20, "ready": 1, "leased": 0, "queued": 0},
   {"name": "pixel8", "kind": "device", "platform": "android", "protocol": "appium",
@@ -100,7 +100,8 @@ Browser pools, then device pools:
 ### `GET /api/sessions` (key)
 
 The team's sessions, newest first. Query: `limit` (1 to 500, default 100), `state` (`queued`,
-`running`, `finishing`, `done`, `failed`).
+`running`, `finishing`, `done`, `failed`), `name` (exact session name; see
+[Name the session](playwright.md#name-the-session)). `name` is left out when the client gave none.
 
 ```json
 [
@@ -112,7 +113,8 @@ The team's sessions, newest first. Query: `limit` (1 to 500, default 100), `stat
     "protocol": "playwright",
     "state": "done",
     "pod": "chromium-x7k2p",
-    "client": "Playwright/1.64.1 (arm64; macOS 27.0) node/22.12",
+    "client": "Playwright/1.65.1 (arm64; macOS 27.0) node/22.12",
+    "name": "checkout applies a coupon",
     "createdMs": 1796000000000,
     "startedMs": 1796000000420,
     "endedMs": 1796000031000,

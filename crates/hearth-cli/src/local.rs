@@ -21,7 +21,7 @@ pub struct LocalArgs {
     #[arg(long, default_value = "dev")]
     pub tag: String,
     /// Playwright version of the local browser image for --local-images.
-    #[arg(long, default_value = "1.64")]
+    #[arg(long, default_value = "1.65")]
     pub playwright: String,
     #[command(flatten)]
     pub chart: ChartArgs,

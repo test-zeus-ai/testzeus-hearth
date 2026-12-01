@@ -19,7 +19,7 @@ wss://<farm>/playwright/<engine>?token=<key>     # behind TLS
 
 | Parameter | What it does |
 | --- | --- |
-| `version=1.64` | Use the pool for this Playwright `major.minor` instead of reading it from the client's `User-Agent` |
+| `version=1.65` | Use the pool for this Playwright `major.minor` instead of reading it from the client's `User-Agent` |
 | `pool=<name>` | Use this pool by name; it must serve the engine over Playwright |
 
 Each connection is one session and gets a whole browser of its own, in its own pod. You may open
@@ -28,21 +28,21 @@ as many contexts and pages as you like; `browser.close()` ends the session.
 ## Versions must match
 
 Playwright's client and server must have the same `major.minor`. The gateway reads the version from
-the client's `User-Agent` (`Playwright/1.64.1 ...`) and sends the session to a pool that runs the
+the client's `User-Agent` (`Playwright/1.65.1 ...`) and sends the session to a pool that runs the
 same `major.minor`. If there is none, it refuses before the connection opens:
 
 ```text
-this farm runs Playwright 1.64 for chromium, not 1.60; use a matching client version
+this farm runs Playwright 1.65 for chromium, not 1.60; use a matching client version
 ```
 
 Fix it by pinning your client to a version the farm runs (`kubectl -n hearth get browserpools`
 shows them), or by adding a pool for your version; see [Pools and scaling](pools-and-scaling.md).
-The default chart runs 1.64, so use a 1.64.x client.
+The default chart runs 1.65, so use a 1.65.x client.
 
 ## Node.js
 
 ```bash
-npm install playwright@1.64.1
+npm install playwright@1.65.1
 ```
 
 ```js
@@ -80,7 +80,7 @@ Runnable: [`examples/playwright-node`](https://github.com/test-zeus-ai/testzeus-
 ## Python
 
 ```bash
-pip install playwright==1.64.0
+pip install playwright==1.65.1
 ```
 
 ```python
@@ -107,7 +107,7 @@ With `pytest-playwright`, override the `browser` fixture in `conftest.py`. Runna
 <dependency>
   <groupId>com.microsoft.playwright</groupId>
   <artifactId>playwright</artifactId>
-  <version>1.64.0</version>
+  <version>1.65.1</version>
 </dependency>
 ```
 
@@ -126,7 +126,7 @@ Runnable: [`examples/playwright-java`](https://github.com/test-zeus-ai/testzeus-
 ## .NET
 
 ```bash
-dotnet add package Microsoft.Playwright --version 1.64.0
+dotnet add package Microsoft.Playwright --version 1.65.1
 ```
 
 ```csharp
@@ -149,6 +149,21 @@ the client drives a real browser.
 
 Traces, screenshots, downloads and HARs you ask for in your test (`context.tracing.stop({ path })`,
 `page.screenshot({ path })`) are written on the client side, as with a local browser.
+
+## Name the session
+
+Give a session a name, such as the test case, to find it later in the UI and the API. Send the
+`x-hearth-name` header, or `?name=` in the URL if your client cannot set headers:
+
+```js
+const browser = await chromium.connect(`${ws}/playwright/chromium`, {
+  headers: { Authorization: `Bearer ${key}`, "x-hearth-name": "checkout applies a coupon" },
+});
+```
+
+The name is shown in the session list and on the session's page. It is up to 200 characters;
+control characters are removed. `GET /api/sessions?name=<name>` finds the sessions with that name,
+and each session has its own page at `<farm>/sessions/<id>`.
 
 !!! note "Not built yet"
     Passing farm-side session options in the URL or a `hearth-options` header (as sketched in the

@@ -56,6 +56,7 @@ fn session_row(s: &Value) -> Value {
         "pool",
         "protocol",
         "state",
+        "name",
         "client",
         "createdMs",
         "error",
@@ -120,7 +121,7 @@ mod tests {
         let me = json!({"team": "qa", "activeSessions": 2, "maxSessions": 0});
         let pools = json!([
             {"name": "chromium", "kind": "browser", "engine": "chromium", "protocol": "playwright",
-             "playwrightVersion": "1.64", "maxSessions": 50, "ready": 2, "leased": 1, "queued": 0},
+             "playwrightVersion": "1.65", "maxSessions": 50, "ready": 2, "leased": 1, "queued": 0},
             {"name": "pixel", "kind": "device", "platform": "android", "deviceName": "Pixel 8",
              "osVersion": "15", "protocol": "appium", "maxSessions": 10, "ready": 0, "leased": 0,
              "queued": 3, "engine": null}
@@ -129,7 +130,7 @@ mod tests {
         assert_eq!(s["limit"], "none");
         assert_eq!(s["running"], 2);
         assert_eq!(s["pools"][0]["busy"], 1);
-        assert_eq!(s["pools"][0]["playwright"], "1.64");
+        assert_eq!(s["pools"][0]["playwright"], "1.65");
         assert_eq!(s["pools"][1]["device"], "Pixel 8");
         assert_eq!(s["pools"][1]["queued"], 3);
         assert!(s["pools"][1].get("engine").is_none());

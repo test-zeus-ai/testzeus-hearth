@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn picks_exact_and_prefixed_headers() {
         let mut h = HeaderMap::new();
-        h.insert("user-agent", HeaderValue::from_static("Playwright/1.64.1"));
+        h.insert("user-agent", HeaderValue::from_static("Playwright/1.65.1"));
         h.insert("x-playwright-browser", HeaderValue::from_static("chromium"));
         h.insert("authorization", HeaderValue::from_static("Bearer x"));
         let picked = pick_headers(&h, &["user-agent", "x-playwright-*"]);

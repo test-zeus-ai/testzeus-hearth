@@ -86,6 +86,11 @@ fn cap_str(caps: &Map<String, Value>, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The session name from `hearth:options.name`, cleaned.
+pub fn session_name(caps: &Map<String, Value>) -> Option<String> {
+    crate::model::clean_session_name(&hearth_option(caps, "name")?)
+}
+
 /// Works out the target from the capabilities, or explains why it can't.
 pub fn target(caps: &Map<String, Value>) -> Result<Target, String> {
     let pool = hearth_option(caps, "pool");
@@ -199,5 +204,16 @@ mod tests {
         caps.insert("browserName".into(), json!("chrome"));
         strip_farm_capabilities(&mut caps);
         assert_eq!(caps.len(), 1);
+    }
+
+    #[test]
+    fn the_session_name_comes_from_hearth_options() {
+        let caps = json!({"browserName": "chrome", "hearth:options": {"name": " cart total "}});
+        assert_eq!(
+            session_name(caps.as_object().unwrap()),
+            Some("cart total".into())
+        );
+        let none = json!({"browserName": "chrome", "hearth:options": {"name": 5}});
+        assert_eq!(session_name(none.as_object().unwrap()), None);
     }
 }

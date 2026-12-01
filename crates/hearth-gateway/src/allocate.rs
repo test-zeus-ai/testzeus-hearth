@@ -57,6 +57,13 @@ impl Drop for Pending {
     }
 }
 
+/// Who opened a session: the client's `User-Agent` and the name it gave the session.
+#[derive(Debug, Default)]
+pub struct Client {
+    pub user_agent: Option<String>,
+    pub name: Option<String>,
+}
+
 /// The pool a session waits for: a browser pool or a device pool.
 pub struct Want<'a> {
     pub pool: &'a str,
@@ -71,7 +78,7 @@ pub async fn allocate(
     pool: &Want<'_>,
     team: &str,
     protocol: &str,
-    client: Option<String>,
+    client: Client,
 ) -> Result<Allocated, ApiError> {
     if !store.reserve_team_slot(team).await? {
         metrics.rejected(pool.pool, "team_limit");
@@ -91,7 +98,8 @@ pub async fn allocate(
         engine: pool.kind.to_string(),
         protocol: protocol.to_string(),
         state: SessionState::Queued.as_str().into(),
-        client,
+        client: client.user_agent,
+        name: client.name,
         created_ms: now_ms(),
         ..Default::default()
     };

@@ -39,7 +39,7 @@ versions); use it to confirm the endpoints below.
 
 Client and farm must share `major.minor`. The gateway reads it from the client's `User-Agent`
 and refuses a mismatch before connecting:
-`this farm runs Playwright 1.64 for chromium, not 1.60; use a matching client version`
+`this farm runs Playwright 1.65 for chromium, not 1.60; use a matching client version`
 (`428 no_pool`).
 
 1. Read the farm's versions: the `ENGINE/DEVICE` column of `hearth status`, or

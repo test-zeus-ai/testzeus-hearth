@@ -27,18 +27,18 @@ pub fn snippet(url: &str, fw: Framework, lang: Lang, engine: &str) -> Result<Str
     let scheme = http.split("://").next().unwrap_or("http");
     let s = match (fw, lang) {
         (Framework::Playwright, Lang::Js) => format!(
-            "// npm i -D playwright@1.64   (match the farm's Playwright version)\nimport {{ {engine} }} from \"playwright\";\nconst browser = await {engine}.connect(`{ws}/playwright/{engine}?token=${{process.env.HEARTH_KEY}}`);\nconst page = await browser.newPage();"
+            "// npm i -D playwright@1.65   (match the farm's Playwright version)\nimport {{ {engine} }} from \"playwright\";\nconst browser = await {engine}.connect(`{ws}/playwright/{engine}?token=${{process.env.HEARTH_KEY}}`);\nconst page = await browser.newPage();"
         ),
         (Framework::Playwright, Lang::Python) => format!(
-            "# pip install playwright==1.64.*\nimport os\nfrom playwright.sync_api import sync_playwright\nwith sync_playwright() as p:\n    browser = p.{engine}.connect(f\"{ws}/playwright/{engine}?token={{os.environ['HEARTH_KEY']}}\")\n    page = browser.new_page()"
+            "# pip install playwright==1.65.*\nimport os\nfrom playwright.sync_api import sync_playwright\nwith sync_playwright() as p:\n    browser = p.{engine}.connect(f\"{ws}/playwright/{engine}?token={{os.environ['HEARTH_KEY']}}\")\n    page = browser.new_page()"
         ),
         (Framework::Playwright, Lang::Java) => format!(
-            "// com.microsoft.playwright:playwright:1.64.x\nBrowser browser = Playwright.create().{engine}()\n    .connect(\"{ws}/playwright/{engine}?token=\" + System.getenv(\"HEARTH_KEY\"));"
+            "// com.microsoft.playwright:playwright:1.65.x\nBrowser browser = Playwright.create().{engine}()\n    .connect(\"{ws}/playwright/{engine}?token=\" + System.getenv(\"HEARTH_KEY\"));"
         ),
         (Framework::Playwright, Lang::Dotnet) => {
             let pascal = format!("{}{}", engine[..1].to_uppercase(), &engine[1..]);
             format!(
-                "// Microsoft.Playwright 1.64.x\nvar pw = await Playwright.CreateAsync();\nvar browser = await pw.{pascal}.ConnectAsync($\"{ws}/playwright/{engine}?token={{Environment.GetEnvironmentVariable(\"HEARTH_KEY\")}}\");"
+                "// Microsoft.Playwright 1.65.x\nvar pw = await Playwright.CreateAsync();\nvar browser = await pw.{pascal}.ConnectAsync($\"{ws}/playwright/{engine}?token={{Environment.GetEnvironmentVariable(\"HEARTH_KEY\")}}\");"
             )
         }
         (Framework::Cdp, Lang::Js) => format!(

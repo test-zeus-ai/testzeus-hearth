@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # One build for every Hearth image. Pick one with --target gateway | operator | browser.
 
-ARG PLAYWRIGHT_VERSION=1.64.1
+ARG PLAYWRIGHT_VERSION=1.65.1
 
 FROM rust:1-bookworm AS build
 WORKDIR /src

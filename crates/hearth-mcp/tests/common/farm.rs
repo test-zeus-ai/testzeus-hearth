@@ -172,7 +172,7 @@ async fn api(
 fn pools() -> Value {
     json!([
         {"name": "chromium", "kind": "browser", "engine": "chromium", "protocol": "playwright",
-         "playwrightVersion": "1.64", "maxSessions": 50, "ready": 2, "leased": 1, "queued": 0},
+         "playwrightVersion": "1.65", "maxSessions": 50, "ready": 2, "leased": 1, "queued": 0},
         {"name": "selenium-chrome", "kind": "browser", "engine": "chromium", "protocol": "webdriver",
          "maxSessions": 20, "ready": 1, "leased": 0, "queued": 0},
         {"name": "pixel8", "kind": "device", "platform": "android", "protocol": "appium",

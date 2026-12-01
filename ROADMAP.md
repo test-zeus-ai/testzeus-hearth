@@ -65,7 +65,7 @@ Planned features, from the "not built yet" notes in the guides:
 
 ## Known limits
 
-- Playwright clients must match a pool's `major.minor`; the default chart runs 1.64.
+- Playwright clients must match a pool's `major.minor`; the default chart runs 1.65.
 - Android emulator pods need nodes with `/dev/kvm` and run privileged.
 - A Mac host is single-tenant: simulators share one user account.
 - Several Android devices from one AVD share one snapshot; run that AVD once with `count = 1`

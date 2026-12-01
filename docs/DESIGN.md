@@ -111,7 +111,7 @@ and the operator grows it from recent demand.
 1. Runner connects to `wss://hearth.example.com/playwright/chromium?token=…&timezone=Europe/Paris`.
    Options can also come as a JSON `hearth-options` header.
 2. Gateway authenticates the key → team, checks the team's limit, and picks the pool from engine +
-   client Playwright version (`User-Agent: Playwright/1.64.1`). A version with no pool is refused
+   client Playwright version (`User-Agent: Playwright/1.65.1`). A version with no pool is refused
    with a clear message before the WS upgrade.
 3. Gateway claims a ready pod (Lua CAS on `pool:<id>:ready`). If none, it enqueues and holds the
    upgrade, sending nothing until a pod is ready or the queue timeout passes (then HTTP 429 with
@@ -166,10 +166,10 @@ race (the allocation race was a real incident internally).
 ```yaml
 apiVersion: hearth.testzeus.com/v1alpha1
 kind: BrowserPool
-metadata: { name: chromium-1-64 }
+metadata: { name: chromium-1-65 }
 spec:
   engine: chromium            # chromium | firefox | webkit
-  playwrightVersion: "1.64"
+  playwrightVersion: "1.65"
   protocols: [playwright, cdp, webdriver]
   warm: { min: 2, max: 20 }   # idle ready pods kept
   maxSessions: 200            # hard cap for the pool
@@ -191,7 +191,7 @@ kind: Team
 metadata: { name: checkout }
 spec:
   maxSessions: 50
-  pools: [chromium-1-64, pixel8-api35]   # empty = all
+  pools: [chromium-1-65, pixel8-api35]   # empty = all
   reserved: [{ pool: pixel8-api35, count: 2 }]
 ```
 

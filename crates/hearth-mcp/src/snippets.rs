@@ -280,11 +280,11 @@ mod tests {
             Some(Language::Python),
             Some("firefox"),
         );
-        let out = connection_info("http://farm.test", &a, &["1.64".into()]).expect("info");
+        let out = connection_info("http://farm.test", &a, &["1.65".into()]).expect("info");
         assert!(out.contains("p.firefox.connect"));
         assert!(out.contains("/playwright/firefox"));
         assert!(out.contains("os.environ['HEARTH_KEY']"));
-        assert!(out.contains("this farm runs 1.64"));
+        assert!(out.contains("this farm runs 1.65"));
         assert!(out.contains("export HEARTH_URL=http://farm.test"));
     }
 

@@ -12,4 +12,4 @@ node connect.mjs firefox               # the smallest client, no test runner
 
 No local browsers are needed: `playwright.config.mjs` sets `connectOptions`, so the built-in
 `browser`, `context` and `page` fixtures use the farm. Keep `@playwright/test` on the same
-`major.minor` as the farm's pools (1.64 here).
+`major.minor` as the farm's pools (1.65 here).

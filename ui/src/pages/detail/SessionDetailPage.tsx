@@ -23,6 +23,7 @@ function Meta({ session, now }: { session: Session; now: number }) {
   const dur = sessionDuration(session, now);
   const rows: [string, ReactNode][] = [
     ["Session", <code key="id">{session.id}</code>],
+    ["Name", session.name ?? "—"],
     ["Team", session.team],
     ["Pool", <code key="pool">{session.pool}</code>],
     ["Protocol", protocolLabel(session.protocol)],

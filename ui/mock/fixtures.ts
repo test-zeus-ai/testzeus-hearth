@@ -7,9 +7,9 @@ export const MOCK_KEY = process.env.HEARTH_MOCK_KEY ?? "hk_demo_0123456789abcdef
 
 export function makePools(): Pool[] {
   return [
-    { name: "chromium-1-64", kind: "browser", engine: "chromium", protocol: "playwright", playwrightVersion: "1.64", maxSessions: 40, ready: 4, leased: 3, queued: 0 },
-    { name: "firefox-1-64", kind: "browser", engine: "firefox", protocol: "playwright", playwrightVersion: "1.64", maxSessions: 20, ready: 2, leased: 1, queued: 0 },
-    { name: "webkit-1-64", kind: "browser", engine: "webkit", protocol: "playwright", playwrightVersion: "1.64", maxSessions: 10, ready: 0, leased: 10, queued: 3 },
+    { name: "chromium-1-65", kind: "browser", engine: "chromium", protocol: "playwright", playwrightVersion: "1.65", maxSessions: 40, ready: 4, leased: 3, queued: 0 },
+    { name: "firefox-1-65", kind: "browser", engine: "firefox", protocol: "playwright", playwrightVersion: "1.65", maxSessions: 20, ready: 2, leased: 1, queued: 0 },
+    { name: "webkit-1-65", kind: "browser", engine: "webkit", protocol: "playwright", playwrightVersion: "1.65", maxSessions: 10, ready: 0, leased: 10, queued: 3 },
     { name: "chromium-1-63", kind: "browser", engine: "chromium", protocol: "playwright", playwrightVersion: "1.63", maxSessions: 10, ready: 1, leased: 0, queued: 0 },
     { name: "chrome-webdriver", kind: "browser", engine: "chromium", protocol: "webdriver", maxSessions: 20, ready: 2, leased: 1, queued: 0 },
     { name: "firefox-webdriver", kind: "browser", engine: "firefox", protocol: "webdriver", maxSessions: 10, ready: 1, leased: 0, queued: 0 },
@@ -54,22 +54,22 @@ export function makeSessions(now = Date.now()): Session[] {
   };
 
   return [
-    s("s_7Kq2fA91bX", "chromium-1-64", "chromium", "playwright", "running", 2.3, null, { client: "Playwright/1.64.1 (checkout.spec.ts)" }),
-    s("s_3Rt8mZ02cY", "firefox-1-64", "firefox", "playwright", "running", 0.6, null, { client: "Playwright/1.64.0 (python)" }),
+    s("s_7Kq2fA91bX", "chromium-1-65", "chromium", "playwright", "running", 2.3, null, { client: "Playwright/1.65.1 (checkout.spec.ts)", name: "checkout applies a coupon" }),
+    s("s_3Rt8mZ02cY", "firefox-1-65", "firefox", "playwright", "running", 0.6, null, { client: "Playwright/1.65.1 (python)" }),
     s("s_9Pd4nW55eQ", "pixel8-api35", "android", "appium", "running", 7.1, null, { client: "WebdriverIO/9.4.1" }),
     s("s_1Vb6hJ33kL", "ipad-air-ios18", "ios", "appium", "running", 4.4, null, { client: "Appium-Python-Client/5.1" }),
     s("s_5Gc0xT77pR", "chrome-webdriver", "chromium", "webdriver", "running", 1.2, null, { client: "selenium/4.38.0 (java)" }),
-    s("s_2Hn5yU18qM", "webkit-1-64", "webkit", "playwright", "queued", 0.2, null, { client: "Playwright/1.64.1 (cart.spec.ts)" }),
-    s("s_6Lm3kE29wN", "webkit-1-64", "webkit", "playwright", "queued", 0.1, null, { client: "Playwright/1.64.1" }),
-    s("s_8Zx1cV40bA", "chromium-1-64", "chromium", "cdp", "finishing", 3.5, 3.4, { client: "Playwright/1.64.1 (connectOverCDP)" }),
-    s("s_4Qw7eR62tY", "chromium-1-64", "chromium", "playwright", "done", 12, 3.2, { client: "Playwright/1.64.1 (search.spec.ts)" }),
-    s("s_0As9dF84gH", "firefox-1-64", "firefox", "playwright", "done", 26, 1.1, { client: "Playwright/1.64.1" }),
+    s("s_2Hn5yU18qM", "webkit-1-65", "webkit", "playwright", "queued", 0.2, null, { client: "Playwright/1.65.1 (cart.spec.ts)" }),
+    s("s_6Lm3kE29wN", "webkit-1-65", "webkit", "playwright", "queued", 0.1, null, { client: "Playwright/1.65.1" }),
+    s("s_8Zx1cV40bA", "chromium-1-65", "chromium", "cdp", "finishing", 3.5, 3.4, { client: "Playwright/1.65.1 (connectOverCDP)" }),
+    s("s_4Qw7eR62tY", "chromium-1-65", "chromium", "playwright", "done", 12, 3.2, { client: "Playwright/1.65.1 (search.spec.ts)" }),
+    s("s_0As9dF84gH", "firefox-1-65", "firefox", "playwright", "done", 26, 1.1, { client: "Playwright/1.65.1" }),
     s("s_Jk2lZ06xC1", "pixel8-api35", "android", "appium", "failed", 41, 0.4, {
       client: "WebdriverIO/9.4.1",
       error: "App hearth:app:4be1…9c0d failed to install: INSTALL_FAILED_NO_MATCHING_ABIS",
       artifacts: ["logs/appium.log", "logs/logcat.txt"],
     }),
-    s("s_Vb3nM28qW4", "webkit-1-64", "webkit", "playwright", "failed", 58, 0.05, {
+    s("s_Vb3nM28qW4", "webkit-1-65", "webkit", "playwright", "failed", 58, 0.05, {
       client: "Playwright/1.62.0",
       error: "Browser closed unexpectedly: the page crashed (out of memory)",
       artifacts: ["video.mp4", "logs/browser.log"],

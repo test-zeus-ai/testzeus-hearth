@@ -43,7 +43,7 @@ One `Dockerfile` builds every image; pick one with `--target`:
 ```bash
 docker build --target gateway -t hearth-gateway:dev .
 docker build --target operator -t hearth-operator:dev .
-docker build --target browser -t hearth-browser:1.64 .
+docker build --target browser -t hearth-browser:1.65 .
 docker build --target browser-webdriver -t hearth-browser-webdriver:dev .
 docker build --target android -t hearth-android:35 .      # linux/amd64 only
 ```
@@ -52,7 +52,7 @@ docker build --target android -t hearth-android:35 .      # linux/amd64 only
 | --- | --- | --- |
 | `gateway` | `hearth-gateway` | The gateway and the built web UI, on distroless |
 | `operator` | `hearth-operator` | The operator, on distroless |
-| `browser` | `hearth-browser:<major.minor>` | Playwright's image for `PLAYWRIGHT_VERSION` (build arg, default `1.64.1`), Xvfb, ffmpeg, xdotool and `hearth-node` |
+| `browser` | `hearth-browser:<major.minor>` | Playwright's image for `PLAYWRIGHT_VERSION` (build arg, default `1.65.1`), Xvfb, ffmpeg, xdotool and `hearth-node` |
 | `browser-webdriver` | `hearth-browser-webdriver` | Debian's Chromium and chromedriver, Firefox ESR and geckodriver, Xvfb, ffmpeg and `hearth-node` |
 | `android` | `hearth-android:35` | Ubuntu, the Android SDK with an API 35 x86_64 system image and AVD, Appium with UiAutomator2, `hearth-agent`; needs `/dev/kvm` |
 
@@ -75,7 +75,7 @@ retagged with its content id (`dev-<id>`), so after a rebuild the pod templates 
 operator replaces idle pods running the old build. Options:
 
 - `--tag dev` is the tag of the gateway, operator and WebDriver images to load.
-- `--playwright 1.64` is the tag of the browser image to load.
+- `--playwright 1.65` is the tag of the browser image to load.
 - `--set key=value` passes chart values, for example `--set storage.bundled.size=2Gi`, and
   `-f values.yaml` (repeatable) passes values files.
 

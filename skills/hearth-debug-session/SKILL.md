@@ -105,7 +105,7 @@ kubectl -n hearth get events --sort-by=.lastTimestamp | tail -30
 
 | Code / message | Cause | Fix |
 | --- | --- | --- |
-| `428 no_pool` `this farm runs Playwright 1.64 for chromium, not 1.60` | Client `major.minor` has no pool | Pin the client to the farm's version, or add a pool for it |
+| `428 no_pool` `this farm runs Playwright 1.65 for chromium, not 1.60` | Client `major.minor` has no pool | Pin the client to the farm's version, or add a pool for it |
 | `428`/`404 no_pool` `this farm has no webkit pool for playwright` | No pool for that engine and protocol | Add one under `pools:` in the chart values |
 | `no pool named "x" serves chromium over playwright` | `?pool=` or `hearth:options.pool` is wrong | Check names with `kubectl -n hearth get browserpools` |
 | `404 unknown_engine` | Path is not `/playwright/chromium|firefox|webkit` | Fix the URL |

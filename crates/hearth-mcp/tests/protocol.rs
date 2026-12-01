@@ -167,7 +167,7 @@ async fn connection_info_never_shows_the_key() {
         .await;
     let t = text_of(&r);
     assert!(t.contains("/playwright/chromium") && t.contains("process.env.HEARTH_KEY"));
-    assert!(t.contains("this farm runs 1.64"));
+    assert!(t.contains("this farm runs 1.65"));
     assert!(!t.contains(KEY));
     let bad = c
         .call(

@@ -117,6 +117,8 @@ pub struct SessionRecord {
     pub state: String,
     pub pod: Option<String>,
     pub client: Option<String>,
+    /// A name the client gave the session, e.g. the test case, to find it again.
+    pub name: Option<String>,
     pub created_ms: u64,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
@@ -145,6 +147,7 @@ impl SessionRecord {
         let opt = |name, v: &Option<String>| v.clone().map(|v| (name, v));
         f.extend(opt("pod", &self.pod));
         f.extend(opt("client", &self.client));
+        f.extend(opt("name", &self.name));
         f.extend(opt("error", &self.error));
         f.extend(opt("artifactPrefix", &self.artifact_prefix));
         f.extend(self.started_ms.map(|v| ("startedMs", v.to_string())));
@@ -164,6 +167,7 @@ impl SessionRecord {
             state: m.remove("state").unwrap_or_default(),
             pod: m.remove("pod"),
             client: m.remove("client"),
+            name: m.remove("name"),
             created_ms: num(m.remove("createdMs")).unwrap_or_default(),
             started_ms: num(m.remove("startedMs")),
             ended_ms: num(m.remove("endedMs")),
@@ -681,6 +685,7 @@ mod tests {
             protocol: "playwright".into(),
             state: "running".into(),
             pod: Some("pod-1".into()),
+            name: Some("checkout works".into()),
             created_ms: 5,
             started_ms: Some(6),
             artifacts: vec!["video.mp4".into()],

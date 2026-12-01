@@ -73,17 +73,17 @@ copied into `spec`. Field reference: [Pools and scaling](pools-and-scaling.md#br
 pools:
   - name: chromium
     engine: chromium
-    playwrightVersion: "1.64"
+    playwrightVersion: "1.65"
     warm: 2
     maxSessions: 50
   - name: firefox
     engine: firefox
-    playwrightVersion: "1.64"
+    playwrightVersion: "1.65"
     warm: 1
     maxSessions: 20
   - name: webkit
     engine: webkit
-    playwrightVersion: "1.64"
+    playwrightVersion: "1.65"
     warm: 1
     maxSessions: 20
   - name: selenium-chrome

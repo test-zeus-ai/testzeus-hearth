@@ -31,6 +31,17 @@ for (const [name, options] of [
   });
 }
 
+test("Selenium: hearth:options.name names the session", async () => {
+  const name = `e2e selenium ${Date.now()}`;
+  const options = new chrome.Options();
+  options.set("hearth:options", { name });
+  const driver = await new Builder().usingServer(hub).forBrowser("chrome").setChromeOptions(options).build();
+  await driver.quit();
+  const found = await api(`/api/sessions?name=${encodeURIComponent(name)}`);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].protocol, "webdriver");
+});
+
 test("Selenium: errors come back in W3C form", async () => {
   const res = await fetch(`${http}/wd/hub/session`, {
     method: "POST",

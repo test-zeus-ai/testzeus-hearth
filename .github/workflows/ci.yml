@@ -120,7 +120,7 @@ jobs:
         run: |
           docker build --target gateway -t hearth-gateway:dev .
           docker build --target operator -t hearth-operator:dev .
-          docker build --target browser -t hearth-browser:1.64 .
+          docker build --target browser -t hearth-browser:1.65 .
           docker build --target browser-webdriver -t hearth-browser-webdriver:dev .
       - name: Farm up
         run: cargo run -q -p hearth-cli -- up local --chart charts/hearth --local-images --set storage.bundled.size=2Gi

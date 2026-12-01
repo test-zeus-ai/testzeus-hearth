@@ -11,17 +11,19 @@ use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::{Engine, MinorVersion, Protocol, choose_pool};
+use hearth_core::model::{Engine, MinorVersion, Protocol, choose_pool, clean_session_name};
 use hearth_core::proxy::{
     Refused, header_value, is_websocket_upgrade, pick_headers, splice_websocket,
 };
 
 use crate::AppState;
-use crate::allocate::{Allocated, Want, allocate};
+use crate::allocate::{Allocated, Client, Want, allocate};
 use crate::auth::Team;
 use crate::error::ApiError;
 
 pub const NODE_TOKEN_HEADER: &str = "x-hearth-node-token";
+/// Names a Playwright or CDP session, e.g. after the test case.
+pub const NAME_HEADER: &str = "x-hearth-name";
 
 pub async fn connect(
     state: State<AppState>,
@@ -131,7 +133,10 @@ async fn open(
         &want,
         &team.0,
         protocol,
-        user_agent,
+        Client {
+            user_agent,
+            name: session_name(req.headers(), &query),
+        },
     )
     .await?;
     log_allocated(&got, &team, &pool.name);
@@ -164,6 +169,15 @@ async fn open(
             }
         }
     }
+}
+
+/// The session name from the `x-hearth-name` header or the `name` query parameter.
+fn session_name(headers: &HeaderMap, query: &HashMap<String, String>) -> Option<String> {
+    headers
+        .get(NAME_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .or(query.get("name").map(String::as_str))
+        .and_then(clean_session_name)
 }
 
 pub fn log_allocated(got: &Allocated, team: &Team, pool: &str) {

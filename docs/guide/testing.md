@@ -24,7 +24,7 @@ themselves when the farm has no device pools; chaos tests skip without `kubectl`
 | `playwright.test.mjs` | Chromium, Firefox and WebKit: a whole browser per session | `newContext` works more than once; the session ends `done` with `video.mp4` |
 | | Headless launch | `x-playwright-launch-options` `{headless: true}` is honoured; no video |
 | | A burst larger than the warm pool | Every session queues and finishes (`HEARTH_BURST`, default 5) |
-| | Wrong client version | Refused before connecting: `runs Playwright 1.64 for chromium, not 1.10` |
+| | Wrong client version | Refused before connecting: `runs Playwright 1.65 for chromium, not 1.10` |
 | | Unknown key or engine | `401` for a bad key, `404` for `/playwright/edge` |
 | | Video download | `GET /api/sessions/{id}/artifacts/video.mp4` is a real MP4; a missing artifact is `404` |
 | `cdp.test.mjs` | `connectOverCDP` on Chromium | A page loads, a CDP session answers `Browser.getVersion`, video recorded |

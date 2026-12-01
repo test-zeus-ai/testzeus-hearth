@@ -8,11 +8,11 @@ use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use hearth_core::model::{Protocol, choose_pool};
 use hearth_core::store::SessionRecord;
-use hearth_core::w3c::{Target, error_body, merged_capabilities, target};
+use hearth_core::w3c::{Target, error_body, merged_capabilities, session_name, target};
 use serde_json::{Value, json};
 
 use crate::AppState;
-use crate::allocate::{Want, allocate};
+use crate::allocate::{Client, Want, allocate};
 use crate::auth::{SessionCaller, Team, W3cTeam};
 use crate::devices;
 use crate::error::ApiError;
@@ -55,10 +55,13 @@ pub async fn new_session(
         );
     };
     let caps = merged_capabilities(&request);
-    let client = headers
-        .get("user-agent")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string);
+    let client = Client {
+        user_agent: headers
+            .get("user-agent")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string),
+        name: session_name(&caps),
+    };
     match target(&caps) {
         Err(msg) => w3c_error(StatusCode::BAD_REQUEST, "session not created", &msg),
         Ok(Target::Browser { engine, pool }) => {
@@ -75,7 +78,7 @@ async fn browser_session(
     team: &Team,
     engine: hearth_core::model::Engine,
     pool: Option<&str>,
-    client: Option<String>,
+    client: Client,
     body: Bytes,
 ) -> Result<Response, ApiError> {
     let pools = state.store.pools().await?;

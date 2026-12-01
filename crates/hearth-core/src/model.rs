@@ -64,7 +64,7 @@ impl MinorVersion {
         Some(Self { major, minor })
     }
 
-    /// The version in a Playwright client's `User-Agent`, e.g. `Playwright/1.64.1 (arm64; ...)`.
+    /// The version in a Playwright client's `User-Agent`, e.g. `Playwright/1.65.1 (arm64; ...)`.
     pub fn from_playwright_user_agent(user_agent: &str) -> Option<Self> {
         let start = user_agent.find("Playwright/")? + "Playwright/".len();
         let rest = &user_agent[start..];
@@ -229,6 +229,18 @@ impl FromStr for SessionState {
     }
 }
 
+/// Longest session name kept, in characters.
+pub const MAX_SESSION_NAME: usize = 200;
+
+/// A session name from a client: control characters removed, trimmed and cut to
+/// [`MAX_SESSION_NAME`] characters. Blank is no name.
+pub fn clean_session_name(raw: &str) -> Option<String> {
+    let kept: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let name: String = kept.trim().chars().take(MAX_SESSION_NAME).collect();
+    let name = name.trim_end().to_string();
+    (!name.is_empty()).then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,10 +258,10 @@ mod tests {
 
     #[test]
     fn reads_version_from_playwright_user_agent() {
-        let ua = "Playwright/1.64.1 (arm64; macOS 27.0) node/22.12";
+        let ua = "Playwright/1.65.1 (arm64; macOS 27.0) node/22.12";
         assert_eq!(
             MinorVersion::from_playwright_user_agent(ua),
-            MinorVersion::parse("1.64")
+            MinorVersion::parse("1.65")
         );
         assert_eq!(MinorVersion::from_playwright_user_agent("curl/8.0"), None);
     }
@@ -258,8 +270,8 @@ mod tests {
     fn picks_exact_version_or_newest() {
         let pools = vec![
             pool("c63", Engine::Chromium, "1.63"),
-            pool("c64", Engine::Chromium, "1.64"),
-            pool("f64", Engine::Firefox, "1.64"),
+            pool("c64", Engine::Chromium, "1.65"),
+            pool("f64", Engine::Firefox, "1.65"),
         ];
         assert_eq!(
             choose_pool(&pools, Engine::Chromium, Protocol::Playwright, None, None)
@@ -278,7 +290,7 @@ mod tests {
 
     #[test]
     fn explains_a_version_with_no_pool() {
-        let pools = vec![pool("c64", Engine::Chromium, "1.64")];
+        let pools = vec![pool("c64", Engine::Chromium, "1.65")];
         let err = choose_pool(
             &pools,
             Engine::Chromium,
@@ -289,7 +301,7 @@ mod tests {
         .unwrap_err();
         assert!(
             err.to_string()
-                .contains("runs Playwright 1.64 for chromium, not 1.60")
+                .contains("runs Playwright 1.65 for chromium, not 1.60")
         );
         assert_eq!(
             choose_pool(&pools, Engine::Webkit, Protocol::Playwright, None, None).unwrap_err(),
@@ -299,10 +311,10 @@ mod tests {
 
     #[test]
     fn separates_protocols_and_honours_a_named_pool() {
-        let mut wd = pool("wd-chrome", Engine::Chromium, "1.64");
+        let mut wd = pool("wd-chrome", Engine::Chromium, "1.65");
         wd.protocol = Protocol::Webdriver;
         wd.playwright_version = None;
-        let pools = vec![pool("c64", Engine::Chromium, "1.64"), wd];
+        let pools = vec![pool("c64", Engine::Chromium, "1.65"), wd];
         let got = choose_pool(&pools, Engine::Chromium, Protocol::Webdriver, None, None);
         assert_eq!(got.unwrap().name, "wd-chrome");
         let named = choose_pool(
@@ -327,5 +339,19 @@ mod tests {
     fn parses_engine_aliases() {
         assert_eq!("Chrome".parse::<Engine>().unwrap(), Engine::Chromium);
         assert!("edge".parse::<Engine>().is_err());
+    }
+
+    #[test]
+    fn session_names_are_cleaned_and_capped() {
+        assert_eq!(
+            clean_session_name("  checkout\nworks \u{7}"),
+            Some("checkoutworks".into())
+        );
+        assert_eq!(clean_session_name(" \t "), None);
+        let long = "é".repeat(MAX_SESSION_NAME + 50);
+        assert_eq!(
+            clean_session_name(&long).unwrap().chars().count(),
+            MAX_SESSION_NAME
+        );
     }
 }

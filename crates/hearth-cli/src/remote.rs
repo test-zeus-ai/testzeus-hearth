@@ -280,6 +280,7 @@ pub fn session(farm: &Farm, id: &str, json: bool) -> Result<()> {
         ("Engine", "engine"),
         ("Protocol", "protocol"),
         ("Pool", "pool"),
+        ("Name", "name"),
         ("Client", "client"),
         ("Error", "error"),
     ] {
