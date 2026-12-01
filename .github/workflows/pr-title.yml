@@ -1,0 +1,26 @@
+name: PR title
+
+# Squash merges use the PR title as the commit message, so it must follow Conventional Commits
+# (the same types the changelog and release notes group by).
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  conventional:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Title follows Conventional Commits
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|docs|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: [^ ].*'
+          if printf '%s' "$TITLE" | grep -Eq "$re"; then
+            echo "ok: $TITLE"
+          else
+            echo "::error::PR title \"$TITLE\" must look like 'feat(ui): add X' (types: feat, fix, docs, refactor, perf, test, build, ci, chore, revert)"
+            exit 1
+          fi
