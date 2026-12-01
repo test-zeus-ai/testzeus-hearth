@@ -17,6 +17,8 @@ jobs:
       contents: read
       packages: write
     strategy:
+      # One image failing must not cancel the others mid-push.
+      fail-fast: false
       matrix:
         include:
           - { target: gateway, image: hearth-gateway, tag: "" }
