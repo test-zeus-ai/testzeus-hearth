@@ -1,8 +1,7 @@
 # Videos
 
 Short videos of Hearth, with a spoken walkthrough and subtitles. They were recorded on a real
-farm (`hearth up local` on a Mac) and show real commands and real output. Click a picture to play
-the video. The steps under each one do the same on your machine. The MP4 files, their pictures and
+farm (`hearth up local` on a Mac) and show real commands and real output. Click a picture, or the player under it on GitHub, to play the video. The steps under each one do the same on your machine. The MP4 files, their pictures and
 `.srt` subtitles are in
 [`docs/assets/videos`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/docs/assets/videos).
 
@@ -18,7 +17,9 @@ The demos use a team called `checkout` with its own key; any team works. To make
 
 ### Hearth, in ninety seconds
 
-[![Hearth, in ninety seconds (1:09)](../assets/videos/explainers/01-what-is-hearth.jpg)](../assets/videos/explainers/01-what-is-hearth.mp4)
+[![Hearth, in ninety seconds (1:09)](../assets/videos/explainers/01-what-is-hearth.jpg)](https://github.com/user-attachments/assets/55674aaf-7c6b-4c4e-87a1-d5e9628ced14)
+
+https://github.com/user-attachments/assets/55674aaf-7c6b-4c4e-87a1-d5e9628ced14
 
 <sub>[Download the MP4](../assets/videos/explainers/01-what-is-hearth.mp4)</sub>
 
@@ -29,7 +30,9 @@ video of every session, and agents that use the farm. To try it:
 
 ### How a session flows
 
-[![How a session flows (1:19)](../assets/videos/explainers/02-how-a-session-flows.jpg)](../assets/videos/explainers/02-how-a-session-flows.mp4)
+[![How a session flows (1:19)](../assets/videos/explainers/02-how-a-session-flows.jpg)](https://github.com/user-attachments/assets/18e950bc-f2df-45e2-9003-392bc1c90dc3)
+
+https://github.com/user-attachments/assets/18e950bc-f2df-45e2-9003-392bc1c90dc3
 
 <sub>[Download the MP4](../assets/videos/explainers/02-how-a-session-flows.mp4)</sub>
 
@@ -53,7 +56,9 @@ team's slot and deletes the pod. Devices take the same path through `hearth-agen
 
 ### 1. Run your Playwright tests on Hearth
 
-[![Run your Playwright tests on Hearth (1:27)](../assets/videos/features/01-playwright-tests.jpg)](../assets/videos/features/01-playwright-tests.mp4)
+[![Run your Playwright tests on Hearth (1:27)](../assets/videos/features/01-playwright-tests.jpg)](https://github.com/user-attachments/assets/e286e081-0458-484c-8507-7e1933887647)
+
+https://github.com/user-attachments/assets/e286e081-0458-484c-8507-7e1933887647
 
 <sub>[Download the MP4](../assets/videos/features/01-playwright-tests.mp4)</sub>
 
@@ -71,7 +76,9 @@ team's slot and deletes the pod. Devices take the same path through `hearth-agen
 
 ### 2. Watch a session live, and take control
 
-[![Watch a session live, and take control (1:07)](../assets/videos/features/02-live-view-and-take-control.jpg)](../assets/videos/features/02-live-view-and-take-control.mp4)
+[![Watch a session live, and take control (1:07)](../assets/videos/features/02-live-view-and-take-control.jpg)](https://github.com/user-attachments/assets/b014706a-6a9f-401c-8ab5-7304b0b0709a)
+
+https://github.com/user-attachments/assets/b014706a-6a9f-401c-8ab5-7304b0b0709a
 
 <sub>[Download the MP4](../assets/videos/features/02-live-view-and-take-control.mp4)</sub>
 
@@ -88,7 +95,9 @@ team's slot and deletes the pod. Devices take the same path through `hearth-agen
 
 ### 3. Selenium on the same URL
 
-[![Selenium on the same URL (0:45)](../assets/videos/features/03-selenium.jpg)](../assets/videos/features/03-selenium.mp4)
+[![Selenium on the same URL (0:45)](../assets/videos/features/03-selenium.jpg)](https://github.com/user-attachments/assets/3d55364b-c482-4776-931b-6982ad65b285)
+
+https://github.com/user-attachments/assets/3d55364b-c482-4776-931b-6982ad65b285
 
 <sub>[Download the MP4](../assets/videos/features/03-selenium.mp4)</sub>
 
@@ -102,7 +111,9 @@ team's slot and deletes the pod. Devices take the same path through `hearth-agen
 
 ### 4. iOS simulators and Android emulators
 
-[![iOS simulators and Android emulators (1:06)](../assets/videos/features/04-mobile-devices.jpg)](../assets/videos/features/04-mobile-devices.mp4)
+[![iOS simulators and Android emulators (1:06)](../assets/videos/features/04-mobile-devices.jpg)](https://github.com/user-attachments/assets/39e2d16b-dd1b-488d-871c-5e5da9009704)
+
+https://github.com/user-attachments/assets/39e2d16b-dd1b-488d-871c-5e5da9009704
 
 <sub>[Download the MP4](../assets/videos/features/04-mobile-devices.mp4)</sub>
 
@@ -121,7 +132,9 @@ team's slot and deletes the pod. Devices take the same path through `hearth-agen
 
 ### 5. Pools, queues and team limits
 
-[![Pools, queues and team limits (1:12)](../assets/videos/features/05-pools-queues-and-limits.jpg)](../assets/videos/features/05-pools-queues-and-limits.mp4)
+[![Pools, queues and team limits (1:12)](../assets/videos/features/05-pools-queues-and-limits.jpg)](https://github.com/user-attachments/assets/1e80908a-4cde-4ee7-809f-ab8868e2b94d)
+
+https://github.com/user-attachments/assets/1e80908a-4cde-4ee7-809f-ab8868e2b94d
 
 <sub>[Download the MP4](../assets/videos/features/05-pools-queues-and-limits.mp4)</sub>
 
@@ -138,7 +151,9 @@ team's slot and deletes the pod. Devices take the same path through `hearth-agen
 
 ### 6. Let your coding agent use the farm
 
-[![Let your coding agent use the farm (0:56)](../assets/videos/features/06-coding-agents.jpg)](../assets/videos/features/06-coding-agents.mp4)
+[![Let your coding agent use the farm (0:56)](../assets/videos/features/06-coding-agents.jpg)](https://github.com/user-attachments/assets/d5956ff0-537c-4940-8549-a6da901008ac)
+
+https://github.com/user-attachments/assets/d5956ff0-537c-4940-8549-a6da901008ac
 
 <sub>[Download the MP4](../assets/videos/features/06-coding-agents.mp4)</sub>
 
@@ -152,7 +167,9 @@ team's slot and deletes the pod. Devices take the same path through `hearth-agen
 
 ### 7. Hercules on Hearth
 
-[![Hercules on Hearth (1:10)](../assets/videos/features/07-hercules-qa-agent.jpg)](../assets/videos/features/07-hercules-qa-agent.mp4)
+[![Hercules on Hearth (1:10)](../assets/videos/features/07-hercules-qa-agent.jpg)](https://github.com/user-attachments/assets/692a9287-9ca3-4f2e-acc3-04e9f29134c6)
+
+https://github.com/user-attachments/assets/692a9287-9ca3-4f2e-acc3-04e9f29134c6
 
 <sub>[Download the MP4](../assets/videos/features/07-hercules-qa-agent.mp4)</sub>
 

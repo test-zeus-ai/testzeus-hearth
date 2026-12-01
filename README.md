@@ -126,61 +126,61 @@ Each run is a session named after the case, with live view and a video. A ready-
 ## Videos
 
 Short videos with a spoken walkthrough and subtitles, recorded on a real farm. Click a picture to
-play one; [Videos](docs/guide/videos.md) has the steps to do the same on your machine.
+play one ([all of them in one place](https://github.com/test-zeus-ai/testzeus-hearth/issues/12)); [Videos](docs/guide/videos.md) has the steps to do the same on your machine.
 
 <table>
 <tr>
 <td>
 
-<a href="docs/assets/videos/explainers/01-what-is-hearth.mp4"><img src="docs/assets/videos/explainers/01-what-is-hearth.jpg" width="400" alt="Hearth, in ninety seconds (1:09)"></a><br><b>Hearth, in ninety seconds</b> (1:09)
+<a href="https://github.com/user-attachments/assets/55674aaf-7c6b-4c4e-87a1-d5e9628ced14"><img src="docs/assets/videos/explainers/01-what-is-hearth.jpg" width="400" alt="Hearth, in ninety seconds (1:09)"></a><br><b>Hearth, in ninety seconds</b> (1:09)
 
 </td>
 <td>
 
-<a href="docs/assets/videos/explainers/02-how-a-session-flows.mp4"><img src="docs/assets/videos/explainers/02-how-a-session-flows.jpg" width="400" alt="How a session flows (1:19)"></a><br><b>How a session flows</b> (1:19)
-
-</td>
-</tr>
-<tr>
-<td>
-
-<a href="docs/assets/videos/features/01-playwright-tests.mp4"><img src="docs/assets/videos/features/01-playwright-tests.jpg" width="400" alt="Run your Playwright tests on Hearth (1:27)"></a><br><b>Run your Playwright tests on Hearth</b> (1:27)
-
-</td>
-<td>
-
-<a href="docs/assets/videos/features/02-live-view-and-take-control.mp4"><img src="docs/assets/videos/features/02-live-view-and-take-control.jpg" width="400" alt="Watch a session live, and take control (1:07)"></a><br><b>Watch a session live, and take control</b> (1:07)
+<a href="https://github.com/user-attachments/assets/18e950bc-f2df-45e2-9003-392bc1c90dc3"><img src="docs/assets/videos/explainers/02-how-a-session-flows.jpg" width="400" alt="How a session flows (1:19)"></a><br><b>How a session flows</b> (1:19)
 
 </td>
 </tr>
 <tr>
 <td>
 
-<a href="docs/assets/videos/features/03-selenium.mp4"><img src="docs/assets/videos/features/03-selenium.jpg" width="400" alt="Selenium on the same URL (0:45)"></a><br><b>Selenium on the same URL</b> (0:45)
+<a href="https://github.com/user-attachments/assets/e286e081-0458-484c-8507-7e1933887647"><img src="docs/assets/videos/features/01-playwright-tests.jpg" width="400" alt="Run your Playwright tests on Hearth (1:27)"></a><br><b>Run your Playwright tests on Hearth</b> (1:27)
 
 </td>
 <td>
 
-<a href="docs/assets/videos/features/04-mobile-devices.mp4"><img src="docs/assets/videos/features/04-mobile-devices.jpg" width="400" alt="iOS simulators and Android emulators (1:06)"></a><br><b>iOS simulators and Android emulators</b> (1:06)
-
-</td>
-</tr>
-<tr>
-<td>
-
-<a href="docs/assets/videos/features/05-pools-queues-and-limits.mp4"><img src="docs/assets/videos/features/05-pools-queues-and-limits.jpg" width="400" alt="Pools, queues and team limits (1:12)"></a><br><b>Pools, queues and team limits</b> (1:12)
-
-</td>
-<td>
-
-<a href="docs/assets/videos/features/06-coding-agents.mp4"><img src="docs/assets/videos/features/06-coding-agents.jpg" width="400" alt="Let your coding agent use the farm (0:56)"></a><br><b>Let your coding agent use the farm</b> (0:56)
+<a href="https://github.com/user-attachments/assets/b014706a-6a9f-401c-8ab5-7304b0b0709a"><img src="docs/assets/videos/features/02-live-view-and-take-control.jpg" width="400" alt="Watch a session live, and take control (1:07)"></a><br><b>Watch a session live, and take control</b> (1:07)
 
 </td>
 </tr>
 <tr>
 <td>
 
-<a href="docs/assets/videos/features/07-hercules-qa-agent.mp4"><img src="docs/assets/videos/features/07-hercules-qa-agent.jpg" width="400" alt="Hercules on Hearth (1:10)"></a><br><b>Hercules on Hearth</b> (1:10)
+<a href="https://github.com/user-attachments/assets/3d55364b-c482-4776-931b-6982ad65b285"><img src="docs/assets/videos/features/03-selenium.jpg" width="400" alt="Selenium on the same URL (0:45)"></a><br><b>Selenium on the same URL</b> (0:45)
+
+</td>
+<td>
+
+<a href="https://github.com/user-attachments/assets/39e2d16b-dd1b-488d-871c-5e5da9009704"><img src="docs/assets/videos/features/04-mobile-devices.jpg" width="400" alt="iOS simulators and Android emulators (1:06)"></a><br><b>iOS simulators and Android emulators</b> (1:06)
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a href="https://github.com/user-attachments/assets/1e80908a-4cde-4ee7-809f-ab8868e2b94d"><img src="docs/assets/videos/features/05-pools-queues-and-limits.jpg" width="400" alt="Pools, queues and team limits (1:12)"></a><br><b>Pools, queues and team limits</b> (1:12)
+
+</td>
+<td>
+
+<a href="https://github.com/user-attachments/assets/d5956ff0-537c-4940-8549-a6da901008ac"><img src="docs/assets/videos/features/06-coding-agents.jpg" width="400" alt="Let your coding agent use the farm (0:56)"></a><br><b>Let your coding agent use the farm</b> (0:56)
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a href="https://github.com/user-attachments/assets/692a9287-9ca3-4f2e-acc3-04e9f29134c6"><img src="docs/assets/videos/features/07-hercules-qa-agent.jpg" width="400" alt="Hercules on Hearth (1:10)"></a><br><b>Hercules on Hearth</b> (1:10)
 
 </td>
 </tr>
