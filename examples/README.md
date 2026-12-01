@@ -19,7 +19,7 @@ export HEARTH_KEY=hth_...                 # a team's API key: `hearth key`
 | [`selenium-java`](selenium-java) | Selenium 4 + JUnit (Maven) | `mvn test` |
 | [`selenium-node`](selenium-node) | selenium-webdriver 4 | `npm install && npm start` |
 | [`appium-python`](appium-python) | Appium Python client + pytest, Android and iOS | `pip install -r requirements.txt && pytest` |
-| [`appium-node`](appium-node) | WebdriverIO 9 | `npm install && npm start` |
+| [`appium-node`](appium-node) | WebdriverIO 10 | `npm install && npm start` |
 | [`hercules`](hercules) | [Hercules](https://github.com/test-zeus-ai/testzeus-hercules), the open-source QA agent | `hercules run login.feature ...`, then `hercules cloud run <run-id> --cloud hearth` |
 
 The Playwright examples need a client whose `major.minor` matches a pool on the farm (1.65 for the

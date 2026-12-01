@@ -21,6 +21,9 @@ updates:
     # Playwright follows the farm's browser image; bump it together with the image.
     ignore:
       - dependency-name: "@playwright/test"
+      # TypeScript 7 (the native compiler) is not supported by typescript-eslint yet.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
     labels: [dependencies]
@@ -56,6 +59,13 @@ updates:
     # The Playwright base image tracks PLAYWRIGHT_VERSION and is bumped together with the clients.
     ignore:
       - dependency-name: mcr.microsoft.com/playwright
+      # The UI build stage follows Node LTS (even majors); move it by hand when a new LTS ships.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # The Android emulator image stays on an Ubuntu LTS that its SDK and packages are tested on;
+      # move it by hand after a full image build.
+      - dependency-name: ubuntu
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
     labels: [dependencies]

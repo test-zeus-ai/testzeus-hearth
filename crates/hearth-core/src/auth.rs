@@ -1,6 +1,6 @@
 //! API keys. A key is 32 random bytes shown once as `hth_<hex>`; only its SHA-256 is stored.
 
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 
 pub const KEY_PREFIX: &str = "hth_";

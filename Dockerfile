@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && mkdir -p /out && cp target/release/hearth-gateway target/release/hearth-operator \
       target/release/hearth-node target/release/hearth-agent /out/
 
-FROM node:22-alpine AS ui
+FROM node:24-alpine AS ui
 WORKDIR /ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci --no-audit --no-fund

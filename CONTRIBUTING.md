@@ -88,6 +88,10 @@ plus the end-to-end suite on kind, CodeQL and the OpenSSF Scorecard.
   change or have the right to submit it under the project's license. To sign off commits you
   already made: `git rebase --signoff main`.
 - Fill in the pull request template: what changed and why, and how you tested it.
+- `main` is protected: every change lands through a pull request with green CI and CodeQL, one
+  approval from a code owner, and resolved review threads. Pull requests are squash-merged, so the
+  **PR title** becomes the commit message and must follow Conventional Commits too (a check
+  enforces it). Release tags (`v*`) are created by maintainers only.
 - A maintainer reviews it; changes to the security model, HTTP API, CRDs or release process need
   two approvals.
 
