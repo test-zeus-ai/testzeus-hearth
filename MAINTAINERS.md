@@ -6,7 +6,7 @@ repository in [CODEOWNERS](.github/CODEOWNERS).
 
 | Name | GitHub | Areas |
 | --- | --- | --- |
-| _To be added_ | | |
+| Shriyansh Agnihotri | [@shriyanshagnihotri](https://github.com/shriyanshagnihotri) | Lead: everything |
 
 ## Emeritus
 

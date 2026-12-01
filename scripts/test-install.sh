@@ -16,6 +16,7 @@ tar -czf "$W/rel/hearth-$T.tar.gz" -C "$W/bin" hearth hearth-agent
 (cd "$W/rel" && sum "hearth-$T.tar.gz" > SHA256SUMS && echo "0000  hearth-other.tar.gz" >> SHA256SUMS)
 
 echo "== 1. good release, piped through sh"
+# shellcheck disable=SC2002 # piped on purpose, the way `curl ... | sh` runs it
 cat "$INSTALLER" | HEARTH_DOWNLOAD_BASE="file://$W/rel" $SH -s -- --install-dir "$W/inst"
 test -x "$W/inst/hearth" && test -x "$W/inst/hearth-agent"
 "$W/inst/hearth" | grep -q 9.9.9-test

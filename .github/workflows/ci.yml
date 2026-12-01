@@ -104,6 +104,14 @@ jobs:
     needs: [rust, ui, chart]
     runs-on: ubuntu-24.04
     steps:
+      # Four images plus their copies in kind fill the runner's disk; drop preinstalled SDKs the
+      # job never uses first.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
+          docker system prune -af --volumes >/dev/null
+          df -h /
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
@@ -122,6 +130,8 @@ jobs:
           docker build --target operator -t hearth-operator:dev .
           docker build --target browser -t hearth-browser:1.65 .
           docker build --target browser-webdriver -t hearth-browser-webdriver:dev .
+          docker builder prune -af >/dev/null
+          df -h /
       - name: Farm up
         run: cargo run -q -p hearth-cli -- up local --chart charts/hearth --local-images --set storage.bundled.size=2Gi
       - name: End-to-end tests
