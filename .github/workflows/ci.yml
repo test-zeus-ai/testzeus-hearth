@@ -133,7 +133,7 @@ jobs:
           docker builder prune -af >/dev/null
           df -h /
       - name: Farm up
-        run: cargo run -q -p hearth-cli -- up local --chart charts/hearth --local-images --set storage.bundled.size=2Gi
+        run: cargo run -q -p hearth-cli -- up local --chart charts/hearth --local-images -f e2e/values-ci.yaml --set storage.bundled.size=2Gi
       - name: End-to-end tests
         run: |
           cd e2e
