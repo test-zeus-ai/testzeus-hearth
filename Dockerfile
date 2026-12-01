@@ -4,11 +4,14 @@
 ARG PLAYWRIGHT_VERSION=1.65.1
 
 FROM rust:1-bookworm AS build
+# Multi-platform builds run side by side: each platform gets its own target/ cache (or one could
+# copy the other's binaries), and the shared registry cache is locked while one of them unpacks.
+ARG TARGETPLATFORM
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,id=hearth-target-${TARGETPLATFORM} \
     cargo build --release --locked -p hearth-gateway -p hearth-operator -p hearth-node -p hearth-agent \
  && mkdir -p /out && cp target/release/hearth-gateway target/release/hearth-operator \
       target/release/hearth-node target/release/hearth-agent /out/
