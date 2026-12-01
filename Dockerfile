@@ -67,7 +67,7 @@ ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/hearth-node"]
 
 # An Android emulator pod: one emulator, its Appium and a hearth-agent. Needs a node with
 # /dev/kvm (x86_64 hosts with nested or bare-metal virtualisation).
-FROM ubuntu:24.04 AS android
+FROM ubuntu:26.04 AS android
 ARG API_LEVEL=35
 ARG CMDLINE_TOOLS=13114758
 ARG APPIUM_VERSION=3.9.1
