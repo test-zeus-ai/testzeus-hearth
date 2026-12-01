@@ -9,7 +9,7 @@ more than the pool's cap.
 The chart creates one `BrowserPool` per entry under `pools:`. You can also apply them directly:
 
 ```yaml
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: BrowserPool
 metadata:
   name: chromium-1-64
@@ -145,7 +145,7 @@ Use `nodeSelector` to keep browsers on a dedicated node group, sized so a node h
 
 ## Upgrades replace idle pods
 
-Every pod is labelled with a hash of the pod template it was made from (`hearth.dev/template`).
+Every pod is labelled with a hash of the pod template it was made from (`hearth.testzeus.com/template`).
 When the template changes, for example a new image after `helm upgrade` or a change to `resources`,
 the operator deletes idle pods made from the old template and creates new ones. Busy pods finish
 their session first, then are replaced as they exit. A pod from the old template that has not

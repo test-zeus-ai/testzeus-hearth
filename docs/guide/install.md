@@ -7,7 +7,7 @@ lists and stops sessions, and runs the MCP server for coding agents. Release arc
 ## One line
 
 ```bash
-curl -fsSL https://hearth.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
 ```
 
 The installer:
@@ -15,7 +15,7 @@ The installer:
 1. Picks the archive for your machine: macOS on Apple silicon or Intel, Linux on x86_64 or arm64
    (glibc). Under Rosetta it picks the native arm64 build.
 2. Downloads `hearth-<target>.tar.gz` and `SHA256SUMS` from the latest
-   [GitHub release](https://github.com/hearth-dev/hearth/releases), and refuses to install if the
+   [GitHub release](https://github.com/test-zeus-ai/testzeus-hearth/releases), and refuses to install if the
    archive's SHA-256 does not match.
 3. Puts `hearth` and `hearth-agent` in `~/.local/bin`. It never uses `sudo` unless you pass
    `--sudo`.
@@ -31,7 +31,7 @@ Options go after `sh -s --`; each has an environment variable too:
 | `--dry-run` | | off | Print what would be downloaded and where it would go; change nothing |
 
 ```bash
-curl -fsSL https://hearth.dev/install.sh | sh -s -- --version 0.2.0 --install-dir /usr/local/bin --sudo
+curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh -s -- --version 0.2.0 --install-dir /usr/local/bin --sudo
 ```
 
 Check it:
@@ -42,8 +42,8 @@ hearth doctor        # checks Docker, kind, Helm, kubectl and, if set, the farm 
 ```
 
 !!! tip "Read it first"
-    The script is short POSIX `sh`. Read it at <https://hearth.dev/install.sh> or in the
-    repository as [`install.sh`](https://github.com/hearth-dev/hearth/blob/main/install.sh), or
+    The script is short POSIX `sh`. Read it at <https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh> or in the
+    repository as [`install.sh`](https://github.com/test-zeus-ai/testzeus-hearth/blob/main/install.sh), or
     download it, read it, then run `sh install.sh`.
 
 ## Download by hand
@@ -60,8 +60,8 @@ Each release has one archive per platform, plus `SHA256SUMS` and a copy of `inst
 ```bash
 v=0.2.0
 t=aarch64-apple-darwin
-curl -fLO "https://github.com/hearth-dev/hearth/releases/download/v$v/hearth-$t.tar.gz"
-curl -fLO "https://github.com/hearth-dev/hearth/releases/download/v$v/SHA256SUMS"
+curl -fLO "https://github.com/test-zeus-ai/testzeus-hearth/releases/download/v$v/hearth-$t.tar.gz"
+curl -fLO "https://github.com/test-zeus-ai/testzeus-hearth/releases/download/v$v/SHA256SUMS"
 grep " hearth-$t.tar.gz\$" SHA256SUMS | shasum -a 256 -c -     # Linux: sha256sum -c -
 tar -xzf "hearth-$t.tar.gz"
 mv hearth hearth-agent ~/.local/bin/
@@ -74,7 +74,7 @@ The archive holds the two binaries at its top level.
 You need Rust (stable; the repository's `rust-toolchain.toml` selects it):
 
 ```bash
-git clone https://github.com/hearth-dev/hearth
+git clone https://github.com/test-zeus-ai/testzeus-hearth
 cd hearth
 cargo install --path crates/hearth-cli --locked
 cargo install --path crates/hearth-agent --locked
@@ -88,7 +88,7 @@ Run the installer again. It replaces both binaries in place, so a running `heart
 going until you restart it:
 
 ```bash
-curl -fsSL https://hearth.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
 ```
 
 Upgrading the CLI does not upgrade a farm. To upgrade a farm, run `hearth up local` again (or
@@ -111,7 +111,7 @@ delete those folders to remove them.
 (`hearth-<target>.tar.gz` and `SHA256SUMS`), for example an internal mirror:
 
 ```bash
-curl -fsSL https://hearth.dev/install.sh | HEARTH_DOWNLOAD_BASE=https://mirror.example.com/hearth/v0.2.0 sh
+curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | HEARTH_DOWNLOAD_BASE=https://mirror.example.com/hearth/v0.2.0 sh
 ```
 
 `file://` locations work too, which is how the installer is tested

@@ -14,6 +14,7 @@ export function makePools(): Pool[] {
     { name: "chrome-webdriver", kind: "browser", engine: "chromium", protocol: "webdriver", maxSessions: 20, ready: 2, leased: 1, queued: 0 },
     { name: "firefox-webdriver", kind: "browser", engine: "firefox", protocol: "webdriver", maxSessions: 10, ready: 1, leased: 0, queued: 0 },
     { name: "pixel8-api35", kind: "device", platform: "android", protocol: "appium", deviceName: "Pixel 8", osVersion: "15", maxSessions: 6, ready: 1, leased: 2, queued: 1 },
+    { name: "iphone-17-ios-27-2", kind: "device", platform: "ios", protocol: "appium", deviceName: "iPhone 17", osVersion: "27.2", maxSessions: 5, ready: 0, leased: 0, queued: 2, oldestWaitSecs: 95 },
     { name: "ipad-air-ios18", kind: "device", platform: "ios", protocol: "appium", deviceName: "iPad Air 11-inch", osVersion: "18.4", maxSessions: 4, ready: 2, leased: 1, queued: 0 },
   ];
 }

@@ -1,5 +1,10 @@
 # Device agents on hosts
 
+!!! tip "Adding a Mac?"
+    The quick way is [Add a Mac in two minutes](hosts.md): `hearth hosts add` and one pasted line.
+    This page explains what the agent does, and the older way of configuring a host by hand in
+    the chart values.
+
 iOS simulators only run on macOS, and Android emulators need hardware virtualisation that many
 clusters do not have. So devices can live on machines outside the cluster. Each such machine runs
 `hearth-agent`, which reports its devices to the gateway and gets them ready for sessions. The
@@ -50,12 +55,12 @@ devicePools:
 ```
 
 ```bash
-helm upgrade hearth oci://ghcr.io/hearth-dev/charts/hearth -n hearth -f values.yaml
+helm upgrade hearth oci://ghcr.io/test-zeus-ai/charts/hearth -n hearth -f values.yaml
 hearth agent-token mac-1        # prints the host's token
 ```
 
 - The token lives in the Secret `<release>-agent-<host>` (key `token`), labelled
-  `hearth.dev/agent: <host>`. It is generated once and kept across upgrades and uninstalls.
+  `hearth.testzeus.com/agent: <host>`. It is generated once and kept across upgrades and uninstalls.
   `hearth agent-token` reads `hearth-agent-<host>`, so it assumes the release is named `hearth`.
 - The operator publishes the SHA-256 of every agent token within a few seconds. Only the hash is
   stored in Redis.
@@ -135,7 +140,7 @@ level and `HEARTH_LOG_FORMAT=json` switches to JSON.
 ## 3. Run it
 
 The release archives (`hearth-<platform>.tar.gz` on the
-[releases page](https://github.com/hearth-dev/hearth/releases)) contain `hearth-agent` next to
+[releases page](https://github.com/test-zeus-ai/testzeus-hearth/releases)) contain `hearth-agent` next to
 `hearth`. Or build it: `cargo build --release -p hearth-agent`.
 
 ```bash
@@ -160,15 +165,15 @@ adapt, not files shipped with Hearth.
 ??? example "macOS: a LaunchAgent (example)"
 
     Simulators need a logged-in user session, so use a LaunchAgent of the user that owns Xcode,
-    not a LaunchDaemon. Save as `~/Library/LaunchAgents/dev.hearth.agent.plist`, then
-    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.hearth.agent.plist`.
+    not a LaunchDaemon. Save as `~/Library/LaunchAgents/com.testzeus.hearth.agent.plist`, then
+    `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.testzeus.hearth.agent.plist`.
 
     ```xml
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
     <plist version="1.0">
     <dict>
-      <key>Label</key><string>dev.hearth.agent</string>
+      <key>Label</key><string>com.testzeus.hearth.agent</string>
       <key>ProgramArguments</key>
       <array>
         <string>/usr/local/bin/hearth-agent</string>
@@ -247,7 +252,7 @@ Heartbeats are refused when something does not match; the agent logs the gateway
 
 | Answer | Why |
 | --- | --- |
-| `401 bad_token` | The token is unknown: wrong token, or the Secret lacks the `hearth.dev/agent` label |
+| `401 bad_token` | The token is unknown: wrong token, or the Secret lacks the `hearth.testzeus.com/agent` label |
 | `403 wrong_host` | `host` is not the token's host |
 | `403 wrong_device` | A device id does not start with `<host>-` |
 | `403 unknown_pool` | A `pool` is not a `DevicePool` of that platform (or is a browser pool's name) |

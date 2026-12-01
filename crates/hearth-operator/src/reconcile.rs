@@ -321,8 +321,8 @@ impl Operator {
     }
 }
 
-const TEMPLATE_LABEL: &str = "hearth.dev/template";
-const TOKEN_HASH_ANNOTATION: &str = "hearth.dev/token-sha256";
+const TEMPLATE_LABEL: &str = "hearth.testzeus.com/template";
+const TOKEN_HASH_ANNOTATION: &str = "hearth.testzeus.com/token-sha256";
 /// A pod that has not registered this long after it was created will not.
 const BOOT_DEADLINE_SECS: i64 = 600;
 /// The same for a pod from an older template, which should be replaced quickly.

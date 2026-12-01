@@ -11,6 +11,8 @@ export interface Me {
   activeSessions: number;
   /** 0 means unlimited. */
   maxSessions: number;
+  /** Admin teams may manage hosts. */
+  admin?: boolean;
 }
 
 export interface Pool {
@@ -26,6 +28,8 @@ export interface Pool {
   ready: number;
   leased: number;
   queued: number;
+  /** Seconds the oldest queued session has waited, when any are queued. */
+  oldestWaitSecs?: number;
 }
 
 export interface Session {
@@ -56,4 +60,72 @@ export interface App {
 
 export interface ApiErrorBody {
   error: { code: string; message: string };
+}
+
+export type HostSource = "farm" | "config";
+export type HostStatus = "waiting" | "online" | "offline" | "draining" | "drained";
+export type HostMode = "active" | "draining";
+
+export interface PlanEntry {
+  pool: string;
+  count: number;
+}
+
+/** One line of a host's desired devices: an existing pool, or a new one described by what it runs. */
+export type PlanLine =
+  | { pool: string; count: number }
+  | { platform: "ios"; deviceType: string; runtime: string; count: number; pool?: string }
+  | { platform: "android"; avd: string; count: number; pool?: string };
+
+export interface HostFacts {
+  os: string;
+  arch: string;
+  cpus: number;
+  memoryMb: number;
+  agentVersion: string;
+  xcode?: string;
+  iosRuntimes: string[];
+  iosDeviceTypes: string[];
+  androidAvds: string[];
+}
+
+export interface HostDevice {
+  id: string;
+  pool: string;
+  platform: string;
+  deviceName: string;
+  osVersion: string;
+  /** ready, leased, booting, resetting, failed, draining, retiring, offline… */
+  state: string;
+  session?: string;
+}
+
+export interface Host {
+  name: string;
+  /** config = defined in Helm values: read-only here. */
+  source: HostSource;
+  status: HostStatus;
+  mode: HostMode;
+  plan: PlanEntry[];
+  createdMs?: number;
+  joinedMs?: number;
+  /** Present while an unused join code is still valid. */
+  joinExpiresMs?: number;
+  lastSeenMs?: number;
+  agentUrl?: string;
+  /** false: the farm cannot call the agent back. */
+  reachable?: boolean;
+  reachError?: string;
+  facts?: HostFacts;
+  /** Most devices this host should run. */
+  capacity?: number;
+  devices: HostDevice[];
+  busy: number;
+}
+
+export interface JoinCode {
+  /** The host's name. */
+  host: string;
+  joinCode: string;
+  expiresMs: number;
 }

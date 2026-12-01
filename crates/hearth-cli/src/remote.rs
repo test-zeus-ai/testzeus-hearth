@@ -21,13 +21,52 @@ impl Farm {
     }
 
     pub fn get(&self, path: &str) -> Result<Value> {
-        let mut resp = ureq::get(self.endpoint(path))
+        let resp = ureq::get(self.endpoint(path))
             .header("authorization", &self.auth())
             .config()
             .http_status_as_error(false)
             .build()
-            .call()
-            .with_context(|| format!("cannot reach the farm at {}", self.url))?;
+            .call();
+        self.answer(resp)
+    }
+
+    /// `POST` a JSON body (an empty object when `body` is `None`) and read the JSON answer.
+    pub fn post(&self, path: &str, body: Option<&Value>) -> Result<Value> {
+        let empty = Value::Object(Default::default());
+        let resp = ureq::post(self.endpoint(path))
+            .header("authorization", &self.auth())
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .send_json(body.unwrap_or(&empty));
+        self.answer(resp)
+    }
+
+    /// `PUT` a JSON body and read the JSON answer.
+    pub fn put(&self, path: &str, body: &Value) -> Result<Value> {
+        let resp = ureq::put(self.endpoint(path))
+            .header("authorization", &self.auth())
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .send_json(body);
+        self.answer(resp)
+    }
+
+    /// `DELETE` and read the JSON answer (`null` when empty).
+    pub fn delete_json(&self, path: &str) -> Result<Value> {
+        let resp = ureq::delete(self.endpoint(path))
+            .header("authorization", &self.auth())
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .call();
+        self.answer(resp)
+    }
+
+    /// The JSON body of a successful answer; the farm's error message otherwise.
+    fn answer(&self, resp: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value> {
+        let mut resp = resp.with_context(|| format!("cannot reach the farm at {}", self.url))?;
         let body: Value = resp.body_mut().read_json().unwrap_or_default();
         if !resp.status().is_success() {
             bail!(
@@ -117,6 +156,9 @@ pub fn status(farm: &Farm) -> Result<()> {
             p["maxSessions"].to_string()
         );
     }
+    for hint in crate::hosts::view::shortage_hints(&pools) {
+        println!("\n{hint}");
+    }
     Ok(())
 }
 
@@ -148,12 +190,15 @@ pub fn upload_app(farm: &Farm, file: &Path) -> Result<()> {
     Ok(())
 }
 
-fn ago(ms: u64) -> String {
-    let now = std::time::SystemTime::now()
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    let s = now.saturating_sub(ms) / 1000;
+        .unwrap_or(0)
+}
+
+fn ago(ms: u64) -> String {
+    let s = now_ms().saturating_sub(ms) / 1000;
     match s {
         0..60 => format!("{s}s ago"),
         60..3600 => format!("{}m ago", s / 60),

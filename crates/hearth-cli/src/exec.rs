@@ -135,7 +135,7 @@ pub fn require(tools: &[&str], dry_run: bool) -> Result<()> {
     let missing: Vec<&str> = tools.iter().copied().filter(|t| !installed(t)).collect();
     if !missing.is_empty() {
         bail!(
-            "missing tools: {}; see https://hearth.dev/guide/install/",
+            "missing tools: {}; see https://test-zeus-ai.github.io/testzeus-hearth/guide/install/",
             missing.join(", ")
         );
     }

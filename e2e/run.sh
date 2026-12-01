@@ -13,7 +13,7 @@ export HEARTH_KEY="${HEARTH_KEY:-$(key_of default)}"
 # A team limited to one session, for the limit tests.
 if [ -z "${HEARTH_LIMITED_KEY:-}" ]; then
   kubectl -n "$NS" get secret "$REL-key-e2e-limited" >/dev/null 2>&1 || kubectl -n "$NS" apply -f - >/dev/null <<YAML
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: Team
 metadata: { name: e2e-limited }
 spec: { maxSessions: 1 }
@@ -22,7 +22,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: $REL-key-e2e-limited
-  labels: { hearth.dev/team: e2e-limited }
+  labels: { hearth.testzeus.com/team: e2e-limited }
 stringData: { key: hth_e2e_limited_$(openssl rand -hex 16) }
 YAML
   kubectl -n "$NS" get secret "$REL-key-e2e-limited" >/dev/null

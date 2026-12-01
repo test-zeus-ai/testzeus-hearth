@@ -63,9 +63,9 @@ WebDriver driver = RemoteWebDriver.builder()
 ```
 
 Runnable examples:
-[`selenium-python`](https://github.com/hearth-dev/hearth/tree/main/examples/selenium-python),
-[`selenium-java`](https://github.com/hearth-dev/hearth/tree/main/examples/selenium-java),
-[`selenium-node`](https://github.com/hearth-dev/hearth/tree/main/examples/selenium-node).
+[`selenium-python`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/selenium-python),
+[`selenium-java`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/selenium-java),
+[`selenium-node`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/selenium-node).
 
 ## Capabilities
 

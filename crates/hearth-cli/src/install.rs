@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use crate::exec::{Step, run_step};
 
-pub const DEFAULT_CHART: &str = "oci://ghcr.io/hearth-dev/charts/hearth";
+pub const DEFAULT_CHART: &str = "oci://ghcr.io/test-zeus-ai/charts/hearth";
 
 /// Chart options every `hearth up` target shares.
 #[derive(Debug, Clone, clap::Args)]

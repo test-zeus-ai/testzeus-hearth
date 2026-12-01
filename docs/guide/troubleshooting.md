@@ -73,7 +73,7 @@ seconds. Check it with:
 curl -s -H "Authorization: Bearer $HEARTH_KEY" "$HEARTH_URL/api/me"
 ```
 
-If you made the Secret by hand, check it has the label `hearth.dev/team` and the key under
+If you made the Secret by hand, check it has the label `hearth.testzeus.com/team` and the key under
 `data.key`.
 
 ### ``send an API key as `Authorization: Bearer <key>`, basic auth, or `?token=<key>` ``
@@ -235,12 +235,23 @@ and pass its `hearth:app:` reference instead.
 
 `400 invalid argument`. A command path held `..`, `.`, `?`, `#`, a backslash or `%`.
 
+## Hosts
+
+| Code | Message | Fix |
+| --- | --- | --- |
+| `403 not_admin` | ``managing hosts needs an admin team's key (set `admin: true` on the team)`` | Use an admin key, or `hearth keys create <team> --admin` |
+| `401 bad_join_code` | `this join code is unknown, already used or expired; ...` | `hearth hosts join-code <host>` (or **Reconnect** in the UI) and paste the new line |
+| `400 plan_does_not_fit` | `... is more than this host can run well ...`, `runtime "iOS 27.2" is not installed on this Mac ...` | Fewer devices, install the runtime, or add another Mac |
+| `409 host_exists` | `there is already a host named "mac-1"` | Pick another name, or reconnect the existing host |
+
+More in [Add a Mac](hosts.md#troubleshooting).
+
 ## Agents
 
 | Code | Message | Fix |
 | --- | --- | --- |
 | `401 missing_token` | ``agents send `Authorization: Bearer <agent token>` `` | Give the agent its token |
-| `401 bad_token` | `this agent token is not known to the farm` | Check the token, and that the Secret has the `hearth.dev/agent` label |
+| `401 bad_token` | `this agent token is not known to the farm` | Check the token, and that the Secret has the `hearth.testzeus.com/agent` label |
 | `403 wrong_host` | `this token speaks for host "mac-1"` | `host` in the agent's config must be the token's host |
 | `403 wrong_device` | `device ids from mac-1 must start with "mac-1-"; got "..."` | Device ids are `<host>-<pool>-<n>` |
 | `403 unknown_pool` | `device pool "x" (ios) is not a DevicePool on this farm; create it first` | Add the pool under `devicePools:` with the same name and platform |
@@ -251,5 +262,5 @@ and pass its `hearth:app:` reference instead.
 ## Still stuck?
 
 Collect `kubectl -n hearth get pods,browserpools,devicepools`, the gateway and operator logs, and
-open an issue on [GitHub](https://github.com/hearth-dev/hearth/issues). Remove keys and tokens
+open an issue on [GitHub](https://github.com/test-zeus-ai/testzeus-hearth/issues). Remove keys and tokens
 from what you paste.

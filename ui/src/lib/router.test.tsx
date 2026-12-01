@@ -11,6 +11,8 @@ describe("matchRoute", () => {
     ["/pools", { name: "pools" }],
     ["/apps/", { name: "apps" }],
     ["/connect", { name: "connect" }],
+    ["/hosts", { name: "hosts" }],
+    ["/hosts/mac-mini-3/", { name: "host", host: "mac-mini-3" }],
     ["/nope", { name: "notFound" }],
   ])("%s", (path, want) => expect(matchRoute(path)).toEqual(want));
 });

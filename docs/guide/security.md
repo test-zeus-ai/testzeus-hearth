@@ -4,7 +4,7 @@ A browser farm runs code it did not write: every page a test opens is untrusted,
 app uploaded to a device. This page says what Hearth protects, how, and what is left to you.
 
 To report a vulnerability, see
-[SECURITY.md](https://github.com/hearth-dev/hearth/blob/main/SECURITY.md).
+[SECURITY.md](https://github.com/test-zeus-ai/testzeus-hearth/blob/main/SECURITY.md).
 
 ## Threat model
 

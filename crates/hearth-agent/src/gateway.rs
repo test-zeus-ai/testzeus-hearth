@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use tokio_util::io::ReaderStream;
 
-use crate::model::Heartbeat;
+use crate::model::{Heartbeat, HeartbeatReply};
 
 #[derive(Clone)]
 pub struct Gateway {
@@ -33,7 +33,7 @@ impl Gateway {
         })
     }
 
-    pub async fn heartbeat(&self, hb: &Heartbeat) -> Result<()> {
+    pub async fn heartbeat(&self, hb: &Heartbeat) -> Result<HeartbeatReply, HeartbeatError> {
         let resp = self
             .http
             .post(format!("{}/internal/agent/heartbeat", self.base))
@@ -42,8 +42,22 @@ impl Gateway {
             .json(hb)
             .send()
             .await
-            .context("sending heartbeat")?;
-        check(resp.status(), "heartbeat")
+            .map_err(|e| {
+                HeartbeatError::Other(anyhow::Error::new(e).context("sending heartbeat"))
+            })?;
+        let status = resp.status();
+        if status == StatusCode::UNAUTHORIZED {
+            return Err(HeartbeatError::Revoked);
+        }
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(HeartbeatError::Other(anyhow::anyhow!(
+                "heartbeat: gateway answered {status}: {}",
+                body.chars().take(300).collect::<String>()
+            )));
+        }
+        // Older gateways answer `{"ok":true}` only; that is an unmanaged host.
+        Ok(resp.json().await.unwrap_or_default())
     }
 
     /// Streams an uploaded app to `dest` and checks its SHA-256. The file only appears at
@@ -102,6 +116,52 @@ impl Gateway {
             .with_context(|| format!("uploading {name}"))?;
         check(resp.status(), "artifact upload")
     }
+}
+
+/// Why a heartbeat failed.
+#[derive(Debug)]
+pub enum HeartbeatError {
+    /// The farm does not know this agent's token: the host was removed or reconnected elsewhere.
+    Revoked,
+    Other(anyhow::Error),
+}
+
+impl std::fmt::Display for HeartbeatError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Revoked => write!(f, "the farm no longer accepts this agent's token"),
+            Self::Other(e) => write!(f, "{e:#}"),
+        }
+    }
+}
+
+/// Trades a join code for the host name and token.
+pub async fn join(base: &str, code: &str) -> Result<(String, String)> {
+    #[derive(serde::Deserialize)]
+    struct Joined {
+        host: String,
+        token: String,
+    }
+    let resp = Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .build()?
+        .post(format!(
+            "{}/internal/agent/join",
+            base.trim_end_matches('/')
+        ))
+        .timeout(Duration::from_secs(20))
+        .json(&serde_json::json!({ "code": code }))
+        .send()
+        .await
+        .with_context(|| format!("cannot reach the farm at {base}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        let body: serde_json::Value = resp.json().await.unwrap_or_default();
+        let msg = body["error"]["message"].as_str().unwrap_or("no details");
+        bail!("the farm refused the join code ({status}): {msg}");
+    }
+    let j: Joined = resp.json().await.context("reading the join answer")?;
+    Ok((j.host, j.token))
 }
 
 fn check(status: StatusCode, what: &str) -> Result<()> {

@@ -43,7 +43,7 @@ and replicas can come and go.
 **hearth-operator** runs one reconcile loop every 3 seconds. Each pass it:
 
 1. Publishes every `Team`'s session limit, the SHA-256 hashes of the API keys in Secrets labelled
-   `hearth.dev/team`, and the hashes of agent tokens in Secrets labelled `hearth.dev/agent`.
+   `hearth.testzeus.com/team`, and the hashes of agent tokens in Secrets labelled `hearth.testzeus.com/agent`.
 2. Publishes every `BrowserPool` and `DevicePool` for the gateway.
 3. Sizes each browser pool (and each `DevicePool` with `cluster:` set): deletes finished pods,
    creates pods to cover the warm count plus the queue, removes idle pods above it after a delay,
@@ -143,7 +143,7 @@ between sessions by their agent.
 | --- | --- | --- |
 | Sessions, queue, pod and device registrations, pod token hashes, team counters, UI sign-ins | Redis, under a prefix (`hearth` by default) | Session records 7 days; the rest is live state |
 | Pools, teams | `BrowserPool`, `DevicePool`, `Team` resources | Until you delete them |
-| API keys, agent tokens | Secrets labelled `hearth.dev/team` or `hearth.dev/agent` | Kept even if the chart is uninstalled |
+| API keys, agent tokens | Secrets labelled `hearth.testzeus.com/team` or `hearth.testzeus.com/agent` | Kept even if the chart is uninstalled |
 | Videos, device artifacts, uploaded apps | The S3-compatible bucket | Until you delete them |
 
 The bundled Valkey keeps nothing on disk. Losing it ends running sessions and clears the session

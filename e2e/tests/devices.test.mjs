@@ -38,7 +38,16 @@ async function controlHello(id) {
     sock.once("message", (m) => resolve(JSON.parse(m.toString())));
     sock.once("error", reject);
   });
+  openSockets.add(sock);
+  sock.once("close", () => openSockets.delete(sock));
   return { sock, hello };
+}
+
+// A failed check must not leave a control socket open: it keeps the test runner alive.
+const openSockets = new Set();
+function closeSockets() {
+  for (const s of openSockets) s.terminate();
+  openSockets.clear();
 }
 
 async function liveFrame(id) {
@@ -70,6 +79,7 @@ for (const pool of ["iphone17-ios27", "ipadair11-ios27"]) {
       await eventually(async () => (await (await driver.$("~status")).getText()) === "Tapped 3", { timeout: 30_000, what: "the tap from take control" });
       sock.close();
     } finally {
+      closeSockets();
       await driver.deleteSession();
     }
     const done = await finished(id);
@@ -103,6 +113,7 @@ test("Android: install, run, live view, video", { skip: !ready("pixel-api35") &&
     await eventually(async () => (await driver.getCurrentPackage()) !== "com.android.settings", { timeout: 30_000, what: "home from take control" });
     sock.close();
   } finally {
+    closeSockets();
     await driver.deleteSession();
   }
   const done = await finished(id);
@@ -123,6 +134,7 @@ test("devices refuse host-reaching capabilities and commands", { skip: !ready("p
     await assert.rejects(driver.execute("mobile: shell", { command: "id" }), /not allowed/);
     await assert.rejects(driver.execute("mobile: installApp", { appPath: "http://example.com/x.apk" }), /not allowed/);
   } finally {
+    closeSockets();
     await driver.deleteSession();
   }
 });

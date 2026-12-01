@@ -6,8 +6,36 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Hearth is now TestZeus Hearth (`github.com/test-zeus-ai/testzeus-hearth`, website
+  https://testzeus.com/hearth) and is licensed under **AGPL-3.0-only**, like Hercules. The CRD
+  group is `hearth.testzeus.com`, images and the chart live under `ghcr.io/test-zeus-ai`, and the
+  web UI uses the TestZeus look shared with the Hercules tester UI, with a blue-flame Ember.
+
+### Added (hosts: Macs and device machines managed from the farm)
+- Add a Mac in two steps: **Hosts → Add a Mac** in the UI (or `hearth hosts add`) gives a
+  one-line command to paste on the Mac. It installs `hearth-agent`, joins with a one-time code
+  (works once, for an hour), and starts the agent as a login service. Then choose which
+  simulators or emulators the Mac runs; the agent creates and removes them to match, and busy
+  devices finish their session first.
+- The farm checks plans against what the Mac really has (installed iOS runtimes, simulator
+  types, Android virtual devices) and its cores and memory, and explains a plan that does not
+  fit.
+- Drain (finish running sessions, take no new ones), resume, reconnect with a new code, and
+  remove (revokes the host's token). Hosts show whether the farm can reach the agent.
+- `hearth-agent join`, `hearth-agent uninstall`; `GET /join.sh`; the `/api/hosts` API.
+- Pools report `oldestWaitSecs`, so a pool short of devices is visible.
+- Teams have `admin`; only admin teams manage hosts. The chart's `default` team is an admin.
+
+### Upgrade notes
+- `helm upgrade --reuse-values` keeps your old `teams` list, so no team is an admin after the
+  upgrade. Set one: `--set 'teams[0].name=default' --set 'teams[0].admin=true'` (or
+  `hearth keys create <team> --admin`). Apply the updated CRDs first
+  (`helm show crds <chart> | kubectl apply -f -`; `hearth up` does this for you).
+- Hosts listed under `agents:` keep working unchanged and show up on the Hosts page, read-only.
+
 ### Added (install, coding agents, project)
-- One-line installer: `curl -fsSL https://hearth.dev/install.sh | sh` installs `hearth` and
+- One-line installer: `curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh` installs `hearth` and
   `hearth-agent` after checking the archive against the release's `SHA256SUMS`. Releases also
   publish a macOS x86_64 archive, `install.sh` and `SHA256SUMS`.
 - Agent skills in `skills/` (`hearth-setup`, `hearth-connect-tests`, `hearth-debug-session`,
@@ -133,5 +161,5 @@ The first release is being prepared. What is in the code today:
 
 ### Docs and examples
 
-- Documentation site at hearth.dev and runnable examples for Playwright (Node, Python, Java,
+- Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).

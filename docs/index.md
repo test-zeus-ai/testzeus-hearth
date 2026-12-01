@@ -11,12 +11,12 @@ hide:
 
 # A browser and device farm for Kubernetes
 
-Hearth is open source (Apache-2.0). You install one Helm chart. From then on your Playwright,
+Hearth is open source (AGPL-3.0). You install one Helm chart. From then on your Playwright,
 Selenium and Appium tests point at one URL. Hearth starts a fresh browser for every session, queues
 requests when the farm is full, grows and shrinks its pools, and keeps a video of every session.
 
 ```bash
-curl -fsSL https://hearth.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
 hearth up local
 ```
 

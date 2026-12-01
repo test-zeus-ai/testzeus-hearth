@@ -142,9 +142,16 @@ mod tests {
             "device_screenshot",
             "device_source",
             "device_close",
+            "hosts_list",
+            "host_show",
+            "host_add",
+            "host_set_plan",
+            "host_drain",
+            "host_resume",
+            "host_remove",
         ] {
             assert!(names.iter().any(|n| n == want), "missing {want}");
         }
-        assert_eq!(names.len(), 21);
+        assert_eq!(names.len(), 28);
     }
 }

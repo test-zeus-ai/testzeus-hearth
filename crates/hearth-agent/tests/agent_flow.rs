@@ -76,7 +76,10 @@ async fn prepare_release_cycle_uploads_and_resets() {
         .await;
     assert_eq!(r.status(), 200);
     let body: Value = r.json().await.expect("json");
-    assert_eq!(body["caps"]["appium:appPackage"], "dev.hearth.demo");
+    assert_eq!(
+        body["caps"]["appium:appPackage"],
+        "com.testzeus.hearth.demo"
+    );
     assert_eq!(
         body["caps"]["appium:udid"], "emulator-5554",
         "device caps are included"

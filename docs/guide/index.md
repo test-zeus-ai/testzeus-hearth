@@ -20,7 +20,8 @@ Short guides, one task each. Start with [Getting started](getting-started.md).
 | [Playwright](playwright.md) | Node, Python, Java and .NET clients; matching versions; launch options; headless; CDP |
 | [Selenium](selenium.md) | `/wd/hub` and the root endpoint; the key as basic auth; Chrome and Firefox; picking a pool |
 | [Mobile devices](devices.md) | Appium on Android and iOS; `DevicePool`; in-cluster emulators; app upload and `hearth:app:` references |
-| [Device agents on hosts](agents.md) | Running `hearth-agent` on a Mac or Linux host; tokens; networking |
+| [Add a Mac](hosts.md) | Add a Mac with one pasted line, choose its simulators, drain, remove, reconnect, scale out |
+| [Device agents on hosts](agents.md) | What `hearth-agent` does; configuring a host by hand in the chart values; networking |
 | [The web UI](ui.md) | Sign in, sessions, live view, take control, recordings, apps, connect snippets |
 
 ## Run the farm
@@ -44,4 +45,4 @@ Short guides, one task each. Start with [Getting started](getting-started.md).
 | [Testing](testing.md) | What each test suite and scenario covers |
 
 Runnable examples for every client live in the
-[`examples/`](https://github.com/hearth-dev/hearth/tree/main/examples) folder of the repository.
+[`examples/`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples) folder of the repository.

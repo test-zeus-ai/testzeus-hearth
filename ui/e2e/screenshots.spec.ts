@@ -15,6 +15,9 @@ const PAGES = [
   { name: "pools", path: "/pools", ready: ".pool" },
   { name: "apps", path: "/apps", ready: ".app" },
   { name: "connect", path: "/connect", ready: ".snippet" },
+  { name: "hosts", path: "/hosts", ready: ".host" },
+  { name: "host", path: "/hosts/mac-1", ready: ".plan-row" },
+  { name: "host-unreachable", path: "/hosts/mac-2", ready: ".plan-row" },
 ];
 
 test.skip(!process.env.SCREENSHOTS, "set SCREENSHOTS=1 to capture screenshots");
@@ -37,6 +40,17 @@ for (const theme of THEMES) {
         await page.waitForTimeout(400);
         await page.screenshot({ path: `screenshots/${theme}-${width}-${p.name}.png`, fullPage: true });
       }
+
+      // The Add a Mac dialog: name step, then the join command.
+      await page.goto("/hosts");
+      await page.getByRole("button", { name: "Add a Mac" }).first().click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `screenshots/${theme}-${width}-add-mac.png` });
+      await page.getByRole("button", { name: "Next: get the command" }).click();
+      await expect(page.getByTestId("join-command")).toBeVisible();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `screenshots/${theme}-${width}-add-mac-join.png` });
 
       // The page must never scroll sideways.
       for (const p of PAGES) {

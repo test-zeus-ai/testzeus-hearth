@@ -1,24 +1,30 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hearth-dark.svg">
-    <img src="docs/assets/hearth-light.svg" alt="Hearth" width="320">
+    <img src="docs/assets/hearth-light.svg" alt="Hearth by TestZeus" width="420">
   </picture>
 </h1>
 
-[![CI](https://github.com/hearth-dev/hearth/actions/workflows/ci.yml/badge.svg)](https://github.com/hearth-dev/hearth/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/hearth-dev/hearth?include_prereleases&sort=semver)](https://github.com/hearth-dev/hearth/releases)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/hearth-dev/hearth/badge)](https://scorecard.dev/viewer/?uri=github.com/hearth-dev/hearth)
-[![Docs](https://github.com/hearth-dev/hearth/actions/workflows/docs.yml/badge.svg)](https://hearth.dev)
-[![Playwright 1.64](https://img.shields.io/badge/Playwright-1.64-2ead33.svg)](https://hearth.dev/guide/playwright/)
+[![CI](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/ci.yml/badge.svg)](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/test-zeus-ai/testzeus-hearth?include_prereleases&sort=semver)](https://github.com/test-zeus-ai/testzeus-hearth/releases)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/test-zeus-ai/testzeus-hearth/badge)](https://scorecard.dev/viewer/?uri=github.com/test-zeus-ai/testzeus-hearth)
+[![Docs](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/docs.yml/badge.svg)](https://test-zeus-ai.github.io/testzeus-hearth)
+[![Playwright 1.64](https://img.shields.io/badge/Playwright-1.64-2ead33.svg)](https://test-zeus-ai.github.io/testzeus-hearth/guide/playwright/)
 
-Hearth is an open-source browser and device farm for Kubernetes. You install one Helm chart; from
+Hearth is an open-source browser and device farm for Kubernetes by [TestZeus](https://testzeus.com)
+([website](https://testzeus.com/hearth), [docs](https://test-zeus-ai.github.io/testzeus-hearth/)).
+You install one Helm chart; from
 then on your Playwright, Selenium and Appium tests point at one URL. Hearth starts a fresh browser
 for every session, queues requests when the farm is full, grows and shrinks its pools, and keeps a
 video of every session. A web UI on the same URL shows sessions live and lets you take control.
 
 It is for teams that run end-to-end tests in CI and want their own grid: no client plugins, no
-per-minute bill, and the browsers run next to the apps they test.
+per-minute bill, and the browsers run next to the apps they test. iOS capacity grows by adding
+Macs from the farm's UI with one pasted command.
+
+Hearth is part of TestZeus open source, next to
+[Hercules](https://github.com/test-zeus-ai/testzeus-hercules), the open-source QA engine.
 
 > Status: early, no release yet. Browsers (Playwright, CDP, Selenium), Android emulators and iOS
 > simulators, the web UI, teams, limits, warm pools and recordings work today. See the
@@ -27,12 +33,12 @@ per-minute bill, and the browsers run next to the apps they test.
 ## Get started in one line
 
 ```bash
-curl -fsSL https://hearth.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
 hearth up local
 ```
 
 The first line installs `hearth` and `hearth-agent` into `~/.local/bin` after checking their
-SHA-256 ([other ways to install](https://hearth.dev/guide/install/)). The second creates a local
+SHA-256 ([other ways to install](https://test-zeus-ai.github.io/testzeus-hearth/guide/install/)). The second creates a local
 [kind](https://kind.sigs.k8s.io) cluster, installs the chart, and prints a URL and an API key; it
 needs Docker, kind, Helm and kubectl (`hearth doctor` checks). `hearth up aws` and
 `hearth up gcp` do the same in your cloud account.
@@ -52,13 +58,13 @@ test project's folder. It looks around, asks you a few questions, installs Heart
 tests on it and connects itself to the farm. Your API key never goes through the chat.
 
 ```text
-Set up Hearth (open-source browser and device farm for Kubernetes, https://hearth.dev) for this
-project's end-to-end tests. Guide: https://hearth.dev/guide/coding-agents/
+Set up Hearth (open-source browser and device farm for Kubernetes, https://test-zeus-ai.github.io/testzeus-hearth) for this
+project's end-to-end tests. Guide: https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/
 
 1. Look first, don't ask yet: which test frameworks this project uses (Playwright and its exact
    version, Selenium, Appium), whether docker, kind, helm and kubectl are installed and Docker is
    running, which Kubernetes contexts exist, and whether `hearth` is installed.
-2. Install the CLI if it is missing: `curl -fsSL https://hearth.dev/install.sh | sh` (no sudo),
+2. Install the CLI if it is missing: `curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh` (no sudo),
    then `hearth skills install` and follow the hearth-setup skill. Run `hearth doctor`.
 3. Ask me, one question at a time, with your best guess as the default:
    - Where should the farm run: on this machine (`hearth up local`), AWS (`hearth up aws`),
@@ -78,23 +84,27 @@ project's end-to-end tests. Guide: https://hearth.dev/guide/coding-agents/
 ```
 
 Agent skills and the MCP server are also a Claude Code plugin:
-`/plugin marketplace add hearth-dev/hearth`, then `/plugin install hearth@hearth`. See
-[Coding agents](https://hearth.dev/guide/coding-agents/).
+`/plugin marketplace add test-zeus-ai/testzeus-hearth`, then `/plugin install hearth@testzeus-hearth`. See
+[Coding agents](https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/).
 
 ## Three ways to use it
 
 - **Playwright**: `chromium.connect`, `firefox.connect`, `webkit.connect` and `connectOverCDP`
   from Node, Python, Java and .NET. Every session gets a whole browser in its own pod.
-  See [Playwright](https://hearth.dev/guide/playwright/).
+  See [Playwright](https://test-zeus-ai.github.io/testzeus-hearth/guide/playwright/).
 - **Selenium**: a Grid-compatible W3C endpoint at `/wd/hub` for Chrome and Firefox, with the key as
-  the basic-auth password. See [Selenium](https://hearth.dev/guide/selenium/).
+  the basic-auth password. See [Selenium](https://test-zeus-ai.github.io/testzeus-hearth/guide/selenium/).
 - **Appium**: the same `/wd/hub` serves Android emulators and iOS simulators, from `hearth-agent`
   on Macs and Linux hosts or emulator pods in the cluster. Apps are uploaded once
   (`hearth app upload app.apk`) and referenced by hash.
-  See [Mobile devices](https://hearth.dev/guide/devices/).
+  See [Mobile devices](https://test-zeus-ai.github.io/testzeus-hearth/guide/devices/).
+- **More iOS capacity = another Mac**: `hearth hosts add mac-2` (or **Hosts** in the UI) prints one
+  line to paste on the Mac; `hearth hosts plan mac-2 "iPhone 17@iOS 27.2=3"` picks its simulators.
+  Drain, remove and reconnect are one command each.
+  See [Add a Mac](https://test-zeus-ai.github.io/testzeus-hearth/guide/hosts/).
 
 And the **web UI**: running sessions with live view and take control, recordings, pools, app
-uploads and copy-paste connect snippets. See [The web UI](https://hearth.dev/guide/ui/).
+uploads and copy-paste connect snippets. See [The web UI](https://test-zeus-ai.github.io/testzeus-hearth/guide/ui/).
 
 ## Quick start, step by step
 
@@ -104,8 +114,8 @@ uploads and copy-paste connect snippets. See [The web UI](https://hearth.dev/gui
 
 ```bash
 kubectl create namespace hearth
-helm show crds oci://ghcr.io/hearth-dev/charts/hearth | kubectl apply --server-side -f -
-helm install hearth oci://ghcr.io/hearth-dev/charts/hearth -n hearth
+helm show crds oci://ghcr.io/test-zeus-ai/charts/hearth | kubectl apply --server-side -f -
+helm install hearth oci://ghcr.io/test-zeus-ai/charts/hearth -n hearth
 ```
 
 You get two gateway replicas, the operator, a bundled Valkey and S3 store, five browser pools and a
@@ -120,7 +130,7 @@ export HEARTH_URL=http://localhost:8080
 ```
 
 For CI, expose the gateway with `gateway.ingress.*` or a `LoadBalancer`; see
-[Getting started](https://hearth.dev/guide/getting-started/).
+[Getting started](https://test-zeus-ai.github.io/testzeus-hearth/guide/getting-started/).
 
 **3. Check the farm.**
 
@@ -141,7 +151,7 @@ recording is there, and running sessions show live.
 
 ## Documentation
 
-Everything is at **[hearth.dev](https://hearth.dev)**, also readable in [`docs/guide`](docs/guide/index.md):
+Everything is at **[hearth.testzeus.com](https://test-zeus-ai.github.io/testzeus-hearth)**, also readable in [`docs/guide`](docs/guide/index.md):
 
 | Guide | |
 | --- | --- |
@@ -149,7 +159,7 @@ Everything is at **[hearth.dev](https://hearth.dev)**, also readable in [`docs/g
 | [Coding agents](docs/guide/coding-agents.md) | `hearth mcp` for Claude Code, Codex, Cursor, VS Code, Gemini CLI; skills and the plugin |
 | [Architecture](docs/guide/architecture.md) | Gateway, operator, browser pods, agents, and how a session flows |
 | [Playwright](docs/guide/playwright.md), [Selenium](docs/guide/selenium.md), [Mobile devices](docs/guide/devices.md) | Connecting your tests |
-| [Device agents on hosts](docs/guide/agents.md) | Macs and Linux hosts with simulators and emulators |
+| [Add a Mac](docs/guide/hosts.md), [Device agents on hosts](docs/guide/agents.md) | Macs and Linux hosts with simulators and emulators: one pasted line, then choose devices |
 | [Pools and scaling](docs/guide/pools-and-scaling.md), [Teams and keys](docs/guide/teams-and-keys.md) | Sizing, queueing, limits |
 | [Artifacts](docs/guide/artifacts.md), [Configuration](docs/guide/configuration.md) | Storage and every Helm value |
 | [Security](docs/guide/security.md), [Operations](docs/guide/operations.md), [Troubleshooting](docs/guide/troubleshooting.md) | Running it for real |
@@ -173,7 +183,7 @@ Appium (Python, WebdriverIO) are in [`examples/`](examples/README.md).
 | `e2e`, `examples` | End-to-end tests and client examples |
 | `docs`, `site` | The guides and the docs site |
 | `skills`, `.claude-plugin` | Agent skills and the Claude Code plugin marketplace |
-| `install.sh` | The one-line installer (served at `hearth.dev/install.sh`) |
+| `install.sh` | The one-line installer (served at `https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh`) |
 
 ## Contributing
 
@@ -185,4 +195,4 @@ issues privately: [SECURITY.md](SECURITY.md). This project follows the
 
 ## License
 
-[Apache-2.0](LICENSE). Ember, the fire spirit in the logo, keeps the browsers burning.
+[AGPL-3.0](LICENSE), like [Hercules](https://github.com/test-zeus-ai/testzeus-hercules). Ember, the fire spirit in the logo, keeps the browsers burning.

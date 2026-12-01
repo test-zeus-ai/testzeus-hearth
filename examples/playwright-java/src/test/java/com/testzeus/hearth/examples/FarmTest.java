@@ -1,4 +1,4 @@
-package dev.hearth.examples;
+package com.testzeus.hearth.examples;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 

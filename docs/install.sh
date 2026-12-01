@@ -2,8 +2,8 @@
 # Hearth installer: downloads `hearth` and `hearth-agent` from a GitHub release, checks them
 # against the release's SHA256SUMS, and puts them in ~/.local/bin.
 #
-#   curl -fsSL https://hearth.dev/install.sh | sh
-#   curl -fsSL https://hearth.dev/install.sh | sh -s -- --version 0.2.0 --dry-run
+#   curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh -s -- --version 0.2.0 --dry-run
 #
 # Options (or environment variables):
 #   --version <v>      HEARTH_VERSION       release to install, e.g. 0.2.0 (default: latest)
@@ -13,13 +13,13 @@
 #   -h, --help
 #
 # For testing and mirrors: HEARTH_DOWNLOAD_BASE replaces the release URL; assets are fetched from
-# "$HEARTH_DOWNLOAD_BASE/<asset>" (file:// works with curl). HEARTH_REPO defaults to hearth-dev/hearth.
+# "$HEARTH_DOWNLOAD_BASE/<asset>" (file:// works with curl). HEARTH_REPO defaults to test-zeus-ai/testzeus-hearth.
 #
-# Licensed under Apache-2.0. Source: https://github.com/hearth-dev/hearth/blob/main/install.sh
+# Licensed under AGPL-3.0-only. Source: https://github.com/test-zeus-ai/testzeus-hearth/blob/main/install.sh
 
 set -eu
 
-REPO="${HEARTH_REPO:-hearth-dev/hearth}"
+REPO="${HEARTH_REPO:-test-zeus-ai/testzeus-hearth}"
 VERSION="${HEARTH_VERSION:-latest}"
 INSTALL_DIR="${HEARTH_INSTALL_DIR:-}"
 USE_SUDO="${HEARTH_USE_SUDO:-0}"
@@ -48,7 +48,7 @@ Usage: install.sh [--version <v>] [--install-dir <dir>] [--sudo] [--dry-run]
   --dry-run          print what would happen, change nothing
   -h, --help         show this help
 
-  curl -fsSL https://hearth.dev/install.sh | sh -s -- --version 0.2.0
+  curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh -s -- --version 0.2.0
 EOF
 }
 
@@ -113,7 +113,7 @@ detect_target() {
     Darwin) os_part="apple-darwin" ;;
     Linux)
       if [ -f /etc/alpine-release ] || { has ldd && ldd --version 2>&1 | grep -qi musl; }; then
-        die "musl-based Linux (e.g. Alpine) is not supported by the release builds; build from source: https://hearth.dev/guide/install/#build-from-source"
+        die "musl-based Linux (e.g. Alpine) is not supported by the release builds; build from source: https://test-zeus-ai.github.io/testzeus-hearth/guide/install/#build-from-source"
       fi
       os_part="unknown-linux-gnu"
       ;;
@@ -219,7 +219,7 @@ next_steps() {
   say "  hearth status          # pools, capacity and queues"
   say "  hearth skills install  # teach your coding agent to use Hearth"
   say ""
-  say "Docs: https://hearth.dev/guide/getting-started/"
+  say "Docs: https://test-zeus-ai.github.io/testzeus-hearth/guide/getting-started/"
 }
 
 main() {

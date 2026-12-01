@@ -1,11 +1,12 @@
 {{- range .Values.teams }}
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: Team
 metadata:
   name: {{ .name }}
   labels: {{- include "hearth.labels" $ | nindent 4 }}
 spec:
   maxSessions: {{ .maxSessions | default 0 }}
+  admin: {{ .admin | default false }}
 ---
 {{- $secretName := printf "%s-key-%s" (include "hearth.name" $) .name }}
 {{- $existing := lookup "v1" "Secret" $.Release.Namespace $secretName }}
@@ -19,7 +20,7 @@ metadata:
   name: {{ $secretName }}
   labels:
     {{- include "hearth.labels" $ | nindent 4 }}
-    hearth.dev/team: {{ .name }}
+    hearth.testzeus.com/team: {{ .name }}
   annotations:
     # Keep the key if the chart is uninstalled, so runners keep working after a reinstall.
     helm.sh/resource-policy: keep

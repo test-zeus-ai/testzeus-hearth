@@ -38,11 +38,12 @@ impl FromRequestParts<AppState> for Agent {
                     "agents send `Authorization: Bearer <agent token>`",
                 )
             })?;
-        match state
-            .store
-            .host_for_agent_token_hash(&hash_key(token))
-            .await?
-        {
+        let hash = hash_key(token);
+        let host = match state.store.host_for_agent_token_hash(&hash).await? {
+            Some(h) => Some(h),
+            None => state.store.host_for_host_token_hash(&hash).await?,
+        };
+        match host {
             Some(host) => Ok(Agent(host)),
             None => Err(ApiError::new(
                 StatusCode::UNAUTHORIZED,
@@ -57,10 +58,27 @@ impl FromRequestParts<AppState> for Agent {
 pub async fn heartbeat(
     State(state): State<AppState>,
     Agent(host): Agent,
-    Json(hb): Json<Heartbeat>,
+    Json(mut hb): Json<Heartbeat>,
 ) -> Result<Response, ApiError> {
+    let rec = state.store.host(&hb.host).await?;
+    if rec.is_some() {
+        // A host managed from the farm may still report a device whose pool was just removed
+        // from its plan; leave that device out instead of refusing the heartbeat, so the agent
+        // gets the new plan and removes it.
+        let known = state.store.configured_device_pools().await?;
+        hb.devices.retain(|d| {
+            known
+                .iter()
+                .any(|p| p.name == d.pool && p.platform.eq_ignore_ascii_case(&d.platform))
+        });
+    }
     check_heartbeat(&state, &host, &hb).await?;
-    for lost in state.store.record_heartbeat(&hb).await? {
+    let draining = rec
+        .as_ref()
+        .is_some_and(|r| r.mode == hearth_core::hosts::HostMode::Draining);
+    let live = state.store.host_live(&hb.host).await?;
+    crate::hosts::maybe_check_reach(&state, &hb.host, &hb.agent_url, live.as_ref());
+    for lost in state.store.record_heartbeat(&hb, draining).await? {
         if state.store.take_device_session(&lost).await? {
             tracing::warn!(session = %lost, host = %host, "the device's agent lost the session");
             state
@@ -73,7 +91,20 @@ pub async fn heartbeat(
                 .await?;
         }
     }
-    Ok(Json(json!({"ok": true})).into_response())
+    // Hosts added from the farm get their plan back; configured hosts keep their own file.
+    let body = match rec {
+        Some(r) => {
+            let pools = state.store.managed_pools().await?;
+            json!({
+                "ok": true,
+                "managed": true,
+                "draining": draining,
+                "plan": hearth_core::hosts::plan_groups(&r.plan, &pools),
+            })
+        }
+        None => json!({"ok": true}),
+    };
+    Ok(Json(body).into_response())
 }
 
 /// What an agent may report: its own host (or, for the shared in-cluster token, hosts under it),

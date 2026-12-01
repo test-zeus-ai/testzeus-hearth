@@ -24,12 +24,17 @@ fn labelled_values(secrets: &[Secret], label: &str, key: &str) -> Vec<(String, S
 
 impl Operator {
     pub async fn sync_teams_and_tokens(&self) -> Result<()> {
+        let mut admins = Vec::new();
         for team in self.teams.list(&ListParams::default()).await?.items {
             let name = team.metadata.name.clone().unwrap_or_default();
             self.store
                 .set_team_limit(&name, team.spec.max_sessions)
                 .await?;
+            if team.spec.admin {
+                admins.push(name);
+            }
         }
+        self.store.replace_admin_teams(&admins).await?;
         let keys: HashMap<String, String> = {
             let secrets = self
                 .secrets

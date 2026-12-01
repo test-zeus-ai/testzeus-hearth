@@ -67,13 +67,13 @@ managedNodeGroups:
     minSize: 1
     maxSize: 2
     desiredCapacity: 1
-    labels: {{ hearth.dev/role: system }}
+    labels: {{ hearth.testzeus.com/role: system }}
   - name: browsers
     instanceType: {node_type}
     minSize: {min}
     maxSize: {max}
     desiredCapacity: {min}
-    labels: {{ hearth.dev/role: browsers }}
+    labels: {{ hearth.testzeus.com/role: browsers }}
     propagateASGTags: true
     iam:
       withAddonPolicies:

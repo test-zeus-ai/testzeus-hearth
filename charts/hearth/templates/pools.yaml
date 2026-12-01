@@ -1,5 +1,5 @@
 {{- range .Values.pools }}
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: BrowserPool
 metadata:
   name: {{ .name }}

@@ -1,4 +1,6 @@
 //! A fake gateway and a fake device for the agent's integration tests.
+// Each test binary uses part of this module.
+#![allow(dead_code)]
 
 use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
@@ -118,6 +120,7 @@ async fn artifact(
 /// A device that only records what was asked of it.
 pub struct FakeDevice {
     pub id: String,
+    pub pool: String,
     pub calls: Mutex<Vec<String>>,
     /// Resets fail while this is above zero.
     pub failing_resets: AtomicU32,
@@ -126,8 +129,13 @@ pub struct FakeDevice {
 
 impl FakeDevice {
     pub fn new(id: &str) -> Arc<Self> {
+        Self::in_pool(id, "fake-pool")
+    }
+
+    pub fn in_pool(id: &str, pool: &str) -> Arc<Self> {
         Arc::new(Self {
             id: id.into(),
+            pool: pool.into(),
             calls: Mutex::new(Vec::new()),
             failing_resets: AtomicU32::new(0),
             recording_dir: Mutex::new(None),
@@ -149,7 +157,7 @@ impl Device for FakeDevice {
         &self.id
     }
     fn pool(&self) -> &str {
-        "fake-pool"
+        &self.pool
     }
     fn platform(&self) -> Platform {
         Platform::Android
@@ -176,7 +184,7 @@ impl Device for FakeDevice {
             "install {}",
             app.extension().and_then(|e| e.to_str()).unwrap_or("")
         ));
-        let caps = json!({"appium:appPackage": "dev.hearth.demo"});
+        let caps = json!({"appium:appPackage": "com.testzeus.hearth.demo"});
         Ok(caps.as_object().cloned().unwrap_or_default())
     }
     async fn start_recording(&self, dir: &FsPath) -> Result<()> {
@@ -215,7 +223,9 @@ impl Device for FakeDevice {
         ];
         Ok(futures::stream::iter(frames).boxed())
     }
-    async fn shutdown(&self) {}
+    async fn shutdown(&self) {
+        self.log("shutdown");
+    }
 }
 
 pub struct Harness {

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Ember } from "../components/Ember";
 import { ThemeToggle } from "../components/Layout";
+import { Wordmark } from "../components/Wordmark";
 import { Notice } from "../components/bits";
 import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -41,7 +42,7 @@ export function SignIn({ reason }: { reason?: string }) {
       </div>
       <main className="signin__card" id="main">
         <div className="signin__mascot">
-          <Ember size={112} alive title="Ember, the Hearth mascot" />
+          <Ember size={80} alive title="Ember, the Hearth mascot" />
         </div>
         <h1 className="signin__title">Welcome to the hearth</h1>
         <p className="signin__lede">
@@ -73,6 +74,9 @@ export function SignIn({ reason }: { reason?: string }) {
             {busy ? "Lighting up…" : "Sign in"}
           </button>
         </form>
+        <p className="signin__maker">
+          Hearth, an open-source farm by <Wordmark className="brand__wordmark" />
+        </p>
       </main>
     </div>
   );

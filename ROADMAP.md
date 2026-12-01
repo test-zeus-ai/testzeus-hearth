@@ -14,12 +14,12 @@ item, open or comment on an issue first.
 | M4: Android | `hearth-agent` on hosts and in emulator pods, `DevicePool`, Appium through `/wd/hub`, app upload by hash, snapshot reset |
 | M5: iOS | Simulators on Macs, prebuilt WebDriverAgent, golden clone reset, rotation, iPad landscape |
 | M6: Hardening | Prometheus metrics and a Grafana dashboard, chaos tests, security review, CI, multi-arch images, chart release |
-| M7: Docs and examples | hearth.dev, guides per protocol and platform, examples in several languages, the scenario test matrix |
+| M7: Docs and examples | docs site, guides per protocol and platform, examples in several languages, the scenario test matrix |
 
 ## Now: first release
 
 - [ ] Tag the first release: images, chart, `hearth` and `hearth-agent` archives with
-      `SHA256SUMS`, and the one-line installer at `https://hearth.dev/install.sh`.
+      `SHA256SUMS`, and the one-line installer at `https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh`.
 - [ ] `hearth up local`, `hearth up aws`, `hearth up gcp` and `hearth down`.
 - [ ] `hearth doctor`, `hearth sessions`, `hearth stop`, `hearth open`, `hearth connect`.
 - [ ] Coding agents: `hearth mcp` (MCP server) and `hearth skills install`; the repository as a

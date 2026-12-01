@@ -38,6 +38,9 @@ pub struct Heartbeat {
     pub agent_url: String,
     pub agent_token: String,
     pub devices: Vec<DeviceReport>,
+    /// What the host can run; agents send it now and then, not on every beat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<crate::hosts::HostFacts>,
 }
 
 /// What the gateway needs to drive a device.
@@ -159,10 +162,16 @@ impl Store {
         self.keys().k("devicesessions")
     }
 
-    /// Records an agent's heartbeat. Returns sessions whose device dropped them.
-    pub async fn record_heartbeat(&self, hb: &Heartbeat) -> Result<Vec<String>> {
+    /// Records an agent's heartbeat. Returns sessions whose device dropped them. On a draining
+    /// host, idle devices are kept out of the ready set.
+    pub async fn record_heartbeat(&self, hb: &Heartbeat, draining: bool) -> Result<Vec<String>> {
         let mut lost = Vec::new();
         for d in &hb.devices {
+            let reported = if draining && d.state == "ready" {
+                "draining"
+            } else {
+                d.state.as_str()
+            };
             let fields = serde_json::json!({
                 "host": hb.host,
                 "addr": hb.agent_url,
@@ -181,7 +190,7 @@ impl Store {
                 .key(k.leased(&d.pool))
                 .arg(&d.id)
                 .arg(&d.pool)
-                .arg(&d.state)
+                .arg(reported)
                 .arg(d.session.clone().unwrap_or_default())
                 .arg(fields.to_string())
                 .arg(now_ms())
@@ -206,6 +215,12 @@ impl Store {
                 )
                 .await?;
         }
+        // Devices the agent no longer runs (its plan shrank) are forgotten.
+        let ids: Vec<String> = hb.devices.iter().map(|d| d.id.clone()).collect();
+        lost.extend(self.forget_host_devices(&hb.host, &ids).await?);
+        self.note_host_devices(&hb.host, &ids).await?;
+        self.record_host_live(&hb.host, &hb.agent_url, hb.facts.as_ref())
+            .await?;
         Ok(lost)
     }
 
@@ -246,10 +261,7 @@ impl Store {
 
     /// Device pools: every pool an agent reported, with limits from the published `DevicePool`s.
     pub async fn device_pools(&self) -> Result<Vec<DevicePoolInfo>> {
-        let configured: Option<String> = self.c().get(self.dev_pools_key()).await?;
-        let configured: Vec<DevicePoolInfo> = configured
-            .and_then(|j| serde_json::from_str(&j).ok())
-            .unwrap_or_default();
+        let configured = self.configured_device_pools().await?;
         let seen: HashMap<String, String> = self.c().hgetall(self.dev_pools_seen_key()).await?;
         let mut out: Vec<DevicePoolInfo> = configured.clone();
         for (name, json) in seen {
@@ -279,12 +291,18 @@ impl Store {
         Ok(out)
     }
 
-    /// Device pools defined as `DevicePool` resources.
+    /// Device pools defined as `DevicePool` resources, and those made from the farm.
     pub async fn configured_device_pools(&self) -> Result<Vec<DevicePoolInfo>> {
         let configured: Option<String> = self.c().get(self.dev_pools_key()).await?;
-        Ok(configured
+        let mut out: Vec<DevicePoolInfo> = configured
             .and_then(|j| serde_json::from_str(&j).ok())
-            .unwrap_or_default())
+            .unwrap_or_default();
+        for spec in self.managed_pools().await?.into_values() {
+            if !out.iter().any(|p| p.name == spec.name) {
+                out.push(spec.info());
+            }
+        }
+        Ok(out)
     }
 
     pub async fn publish_device_pools(&self, pools: &[DevicePoolInfo]) -> Result<()> {

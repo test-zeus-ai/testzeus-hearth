@@ -18,6 +18,8 @@ pub enum DeviceState {
     Busy,
     Resetting,
     Failed,
+    /// Leaving: the farm's plan no longer includes it. It is shut down and removed.
+    Retiring,
 }
 
 /// What happened to a device.
@@ -34,6 +36,8 @@ pub enum Event {
     },
     /// Try to bring a failed device back.
     Recover,
+    /// The plan dropped this device. Only idle devices can leave; busy ones finish first.
+    Retire,
 }
 
 /// Failed resets in a row after which a device is `failed`.
@@ -54,6 +58,7 @@ impl DeviceState {
             }
             (Resetting, Event::ResetFailed { .. }) => Some(Resetting),
             (Failed, Event::Recover) => Some(Resetting),
+            (Booting | Ready | Failed, Event::Retire) => Some(Retiring),
             _ => None,
         }
     }
@@ -81,6 +86,21 @@ pub struct Heartbeat {
     pub agent_url: String,
     pub agent_token: String,
     pub devices: Vec<DeviceReport>,
+    /// What this host can run; sent now and then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<hearth_core::hosts::HostFacts>,
+}
+
+/// The gateway's answer to a heartbeat. Hosts added from the farm get their plan here.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeartbeatReply {
+    #[serde(default)]
+    pub managed: bool,
+    #[serde(default)]
+    pub draining: bool,
+    #[serde(default)]
+    pub plan: Vec<hearth_core::hosts::PlanGroup>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +180,14 @@ mod tests {
         assert_eq!(DeviceState::Ready.next(Event::Release), None);
         assert_eq!(DeviceState::Resetting.next(Event::Lease), None);
         assert_eq!(DeviceState::Failed.next(Event::Lease), None);
+        assert_eq!(DeviceState::Busy.next(Event::Retire), None);
+        assert_eq!(DeviceState::Resetting.next(Event::Retire), None);
+        assert_eq!(DeviceState::Retiring.next(Event::Lease), None);
+        assert_eq!(DeviceState::Retiring.next(Event::Recover), None);
+        assert_eq!(
+            DeviceState::Ready.next(Event::Retire),
+            Some(DeviceState::Retiring)
+        );
     }
 
     #[test]
@@ -193,6 +221,7 @@ mod tests {
                 caps: Map::new(),
                 session: None,
             }],
+            facts: None,
         };
         let v = serde_json::to_value(&hb).expect("serialises");
         assert_eq!(v["agentUrl"], "http://a");

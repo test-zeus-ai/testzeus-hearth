@@ -143,6 +143,12 @@ impl FarmClient {
         Self::json_body(resp).await
     }
 
+    /// `POST` or `PUT` a JSON body to an API route; an empty answer is `null`.
+    pub async fn send_json(&self, method: Method, path: &str, body: &Value) -> FarmResult<Value> {
+        let req = self.request(method, path, DEFAULT_TIMEOUT).json(body);
+        Self::json_body(Self::send(req).await?).await
+    }
+
     /// `DELETE` a JSON API route; an empty answer is `null`.
     pub async fn delete(&self, path: &str) -> FarmResult<Value> {
         let resp = Self::send(self.request(Method::DELETE, path, DEFAULT_TIMEOUT)).await?;

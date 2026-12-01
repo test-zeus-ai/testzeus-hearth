@@ -6,6 +6,8 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import { Link, matchRoute, useLocation, type Route } from "./lib/router";
 import { AppsPage } from "./pages/AppsPage";
 import { ConnectPage } from "./pages/ConnectPage";
+import { HostDetailPage } from "./pages/hosts/HostDetailPage";
+import { HostsPage } from "./pages/hosts/HostsPage";
 import { PoolsPage } from "./pages/PoolsPage";
 import { SignIn } from "./pages/SignIn";
 import { SessionDetailPage } from "./pages/detail/SessionDetailPage";
@@ -17,10 +19,22 @@ const TITLES: Record<Route["name"], string> = {
   pools: "Pools",
   apps: "Apps",
   connect: "Connect",
+  hosts: "Hosts",
+  host: "Host",
   notFound: "Not found",
 };
 
-function Page({ route }: { route: Route }) {
+function AdminOnly() {
+  return (
+    <EmptyState title="Hosts are for admins">
+      <p>
+        Adding and managing Macs needs an admin team&apos;s key. <Link to="/pools">See pools</Link>
+      </p>
+    </EmptyState>
+  );
+}
+
+function Page({ route, admin }: { route: Route; admin: boolean }) {
   switch (route.name) {
     case "sessions":
       return <SessionsPage />;
@@ -32,6 +46,10 @@ function Page({ route }: { route: Route }) {
       return <AppsPage />;
     case "connect":
       return <ConnectPage />;
+    case "hosts":
+      return admin ? <HostsPage /> : <AdminOnly />;
+    case "host":
+      return admin ? <HostDetailPage key={route.host} name={route.host} /> : <AdminOnly />;
     case "notFound":
       return (
         <EmptyState title="This log is not on the pile">
@@ -63,7 +81,7 @@ function Shell() {
   if (auth.status === "signedOut") return <SignIn reason={auth.reason} />;
   return (
     <Layout route={route}>
-      <Page route={route} />
+      <Page route={route} admin={auth.admin} />
     </Layout>
   );
 }

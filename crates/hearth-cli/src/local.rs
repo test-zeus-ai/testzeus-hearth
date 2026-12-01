@@ -12,7 +12,7 @@ const NODE_PORT: u16 = 30080;
 #[derive(Debug, Clone, clap::Args)]
 pub struct LocalArgs {
     /// kind cluster name.
-    #[arg(long, default_value = "hearth")]
+    #[arg(long, default_value = DEFAULT_CLUSTER)]
     pub cluster: String,
     /// Use images built on this machine (`docker build --target ...`) instead of pulling them.
     #[arg(long)]
@@ -69,6 +69,9 @@ pub fn up(a: &LocalArgs) -> Result<()> {
     let key = crate::kube::team_key(&p, "default").ok();
     print_ready(&url, key.as_deref())
 }
+
+/// The kind cluster `hearth up local` makes unless told otherwise.
+pub const DEFAULT_CLUSTER: &str = "hearth";
 
 pub fn down(cluster: &str, dry_run: bool) -> Result<()> {
     Runner { dry_run }.execute(&[run_step("kind", &["delete", "cluster", "--name", cluster])])

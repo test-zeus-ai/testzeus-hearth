@@ -8,6 +8,7 @@ pub mod appium;
 pub mod apps;
 pub mod config;
 pub mod device;
+pub mod facts;
 pub mod gateway;
 #[cfg(target_os = "macos")]
 pub mod ios;
@@ -15,4 +16,5 @@ pub mod mjpeg;
 pub mod model;
 pub mod process;
 pub mod server;
+pub mod service;
 pub mod unzip;

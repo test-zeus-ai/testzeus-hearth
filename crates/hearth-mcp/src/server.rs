@@ -21,7 +21,11 @@ and device_close when done.
 - Session ids default to the latest session you opened, so you can omit them.
 - To connect a test suite to the farm, use connection_info; it never shows the API key.
 - list_sessions and get_session find past runs and their recordings; session_screenshot shows \
-any running session; stop_session ends one.";
+any running session; stop_session ends one.
+- With an admin key, hosts_list and host_show show the Macs that run simulators. To add one: \
+host_add gives a join command for the user to paste on the Mac, then host_set_plan chooses its \
+simulators. host_drain, host_resume and host_remove (confirm: true) manage them. Ask the user \
+before changing hosts.";
 
 /// The Hearth MCP server for one farm and key.
 #[derive(Clone)]
@@ -37,7 +41,10 @@ impl HearthServer {
         Ok(Self {
             farm: FarmClient::new(config)?,
             sessions: Sessions::default(),
-            tool_router: Self::farm_tools() + Self::browser_tools() + Self::device_tools(),
+            tool_router: Self::farm_tools()
+                + Self::browser_tools()
+                + Self::device_tools()
+                + Self::host_tools(),
         })
     }
 

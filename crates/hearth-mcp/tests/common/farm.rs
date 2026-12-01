@@ -134,6 +134,37 @@ async fn api(
             ([("content-type", "image/jpeg")], JPEG.to_vec()).into_response()
         }
         ("POST", ["apps"]) => upload(&headers, &body),
+        ("GET", ["hosts"]) => axum::Json(json!([host("mac-1")])).into_response(),
+        ("GET", ["hosts", "missing"]) => {
+            api_error(StatusCode::NOT_FOUND, "not_found", "no such host")
+        }
+        ("GET", ["hosts", name]) => axum::Json(host(name)).into_response(),
+        ("POST", ["hosts"]) => (
+            StatusCode::CREATED,
+            axum::Json(json!({"host": "mac-2", "joinCode": "hj_test", "expiresMs": 99})),
+        )
+            .into_response(),
+        ("PUT", ["hosts", "mac-1", "plan"]) => {
+            let req: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            let count: u64 = req["devices"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d["count"].as_u64())
+                .sum();
+            if count > 6 {
+                return api_error(
+                    StatusCode::BAD_REQUEST,
+                    "plan_does_not_fit",
+                    "mac-1 has room for 6 devices; this plan asks for more",
+                );
+            }
+            axum::Json(host("mac-1")).into_response()
+        }
+        ("POST", ["hosts", name, "drain" | "resume"]) => axum::Json(host(name)).into_response(),
+        ("DELETE", ["hosts", name]) => {
+            axum::Json(json!({"removed": name, "stoppedSessions": 0})).into_response()
+        }
         _ => api_error(StatusCode::NOT_FOUND, "not_found", "no such route"),
     }
 }
@@ -147,6 +178,12 @@ fn pools() -> Value {
         {"name": "pixel8", "kind": "device", "platform": "android", "protocol": "appium",
          "deviceName": "Pixel 8", "osVersion": "15", "maxSessions": 10, "ready": 0, "leased": 1, "queued": 2}
     ])
+}
+
+fn host(name: &str) -> Value {
+    json!({"name": name, "source": "farm", "status": "online", "mode": "active",
+           "plan": [{"pool": "iphone-17-ios-27-2", "count": 2}], "capacity": 6,
+           "reachable": true, "devices": [], "busy": 0})
 }
 
 fn session(id: &str) -> Value {

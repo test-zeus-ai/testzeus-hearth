@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// A set of identical browsers. One pod serves one session; idle pods wait warm.
 #[derive(CustomResource, Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[kube(
-    group = "hearth.dev",
+    group = "hearth.testzeus.com",
     version = "v1alpha1",
     kind = "BrowserPool",
     namespaced,
@@ -127,14 +127,22 @@ pub struct PoolStatus {
 }
 
 /// A team: who may use the farm and how much. API keys are Secrets labelled
-/// `hearth.dev/team: <name>` with the key in `data.key`.
+/// `hearth.testzeus.com/team: <name>` with the key in `data.key`.
 #[derive(CustomResource, Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[kube(group = "hearth.dev", version = "v1alpha1", kind = "Team", namespaced)]
+#[kube(
+    group = "hearth.testzeus.com",
+    version = "v1alpha1",
+    kind = "Team",
+    namespaced
+)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamSpec {
     /// Most sessions the team runs at once; 0 means no limit.
     #[serde(default)]
     pub max_sessions: u32,
+    /// Admin teams manage the farm's hosts (the Macs and machines that run devices).
+    #[serde(default)]
+    pub admin: bool,
 }
 
 /// Queue timeouts are capped; the gateway fails requests left waiting much longer than this.
@@ -199,7 +207,7 @@ impl BrowserPool {
 /// when `cluster` is set.
 #[derive(CustomResource, Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[kube(
-    group = "hearth.dev",
+    group = "hearth.testzeus.com",
     version = "v1alpha1",
     kind = "DevicePool",
     namespaced,

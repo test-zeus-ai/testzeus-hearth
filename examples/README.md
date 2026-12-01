@@ -23,4 +23,4 @@ export HEARTH_KEY=hth_...                 # a team's API key: `hearth key`
 
 The Playwright examples need a client whose `major.minor` matches a pool on the farm (1.64 for the
 default chart). The Appium examples need a device pool with devices and an uploaded app; see
-[Mobile devices](https://hearth.dev/guide/devices/).
+[Mobile devices](https://test-zeus-ai.github.io/testzeus-hearth/guide/devices/).

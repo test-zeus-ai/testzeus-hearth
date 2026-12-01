@@ -1,134 +1,160 @@
-/* Hearth design tokens. Light: cream paper, charcoal ink, wood structure, ember for what is live.
-   Dark: warm charcoal with glowing embers. A manual choice sets [data-theme] on <html>. */
+/* Hearth design tokens: the TestZeus look, shared with Hercules by TestZeus.
+   Manrope with tight headings, JetBrains Mono for code and "///" labels, Silkscreen for the
+   product name, dialog titles and status badges. Square corners, slate ink on white,
+   TestZeus blue as the one accent, status colours only where they mean something.
+   A manual choice sets [data-theme] on <html>; otherwise the system theme applies. */
 
 :root {
   color-scheme: light;
 
-  --font-display: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
-  --font-body: "Figtree Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --font-pixel: "Silkscreen", ui-monospace, monospace;
 
-  --paper: #f7f1e6;
-  --paper-raised: #fffaf2;
-  --paper-sunk: #efe5d4;
-  --ink: #2a2420;
-  --ink-soft: #574c43;
-  --ink-faint: #74675b;
-  --line: #e2d5c0;
-  --line-strong: #cdbb9f;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-md: 13.5px;
+  --text-lg: 15px;
+  --text-xl: 22px;
 
-  --log-a: #8a5a3b;
-  --log-b: #6f4630;
-  --log-ring: #e2bd8f;
-  --wood: #7a4f33;
-  --wood-wash: #efe2cd;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 36px;
+  --space-7: 56px;
 
-  --flame-outer: #e8590c;
-  --flame-inner: #ffb648;
-  --ember: #b93f0a;
-  --ember-fill: #e8590c;
-  --ember-wash: #fde5d2;
-  --ember-glow: rgba(232, 89, 12, 0.22);
-  --on-ember: #fffaf2;
+  /* Square corners everywhere. */
+  --radius-s: 0;
+  --radius-m: 0;
+  --radius-l: 0;
 
-  --ok: #3f6130;
-  --ok-wash: #e3ecd6;
-  --fail: #a32d22;
-  --fail-wash: #f8ddd6;
-  --wait: #7c5d10;
-  --wait-wash: #f5e8c3;
+  --duration-fast: 120ms;
+  --duration: 220ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  --focus: #1f5f8b;
-  --shadow: 0 1px 0 rgba(68, 44, 24, 0.06), 0 8px 24px -12px rgba(68, 44, 24, 0.25);
-  --shadow-lift: 0 1px 0 rgba(68, 44, 24, 0.08), 0 16px 36px -14px rgba(68, 44, 24, 0.35);
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --surface-sunk: #eef2f6;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #64748b;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-ink: #ffffff;
+  --accent-soft: #dbeafe;
+  --focus: #2563eb;
+  --shadow: 0 1px 0 rgba(15, 23, 42, 0.04);
+  --shadow-pop: 0 16px 40px rgba(2, 6, 23, 0.18);
+  --grid: rgba(15, 23, 42, 0.05);
+  --backdrop: rgba(2, 6, 23, 0.5);
+  --screen: #020617;
 
-  --radius-s: 6px;
-  --radius-m: 10px;
-  --radius-l: 18px;
+  --pass: #15803d;
+  --pass-soft: #dcfce7;
+  --fail: #b91c1c;
+  --fail-soft: #fee2e2;
+  --run: #b45309;
+  --run-soft: #fef3c7;
+  --queue: #475569;
+  --queue-soft: #f1f5f9;
+  --info: #0369a1;
+  --info-soft: #e0f2fe;
 
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2.25rem;
-  --space-7: 3.5rem;
-
-  --text-s: 0.8125rem;
-  --text-m: 0.9375rem;
-  --text-l: 1.125rem;
-  --text-xl: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem);
-  --text-hero: clamp(2.2rem, 1.4rem + 3.4vw, 3.6rem);
-
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 140ms;
-  --dur: 260ms;
+  /* Ember, the mascot: a blue flame on slate logs. */
+  --flame-top: #0fa2ff;
+  --flame-outer: #2563eb;
+  --flame-inner: #60a5fa;
+  --flame-core: #bfdbfe;
+  --flame-face: #0f172a;
+  --flame-glow: rgba(37, 99, 235, 0.16);
+  --log-a: #64748b;
+  --log-b: #475569;
+  --log-ring: #cbd5e1;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --paper: #1b1613;
-    --paper-raised: #241e1a;
-    --paper-sunk: #141110;
-    --ink: #f4e9da;
-    --ink-soft: #d1c1ac;
-    --ink-faint: #ab9b8b;
-    --line: #382e27;
-    --line-strong: #4d4037;
-    --log-a: #a5714f;
-    --log-b: #8a5a3b;
-    --log-ring: #f0cf9f;
-    --wood: #d2a77f;
-    --wood-wash: #2c241f;
-    --flame-outer: #ff7a2f;
-    --flame-inner: #ffd27a;
-    --ember: #ff9a52;
-    --ember-fill: #ff7a2f;
-    --ember-wash: rgba(255, 122, 47, 0.14);
-    --ember-glow: rgba(255, 122, 47, 0.35);
-    --on-ember: #1b1613;
-    --ok: #a9c98c;
-    --ok-wash: rgba(169, 201, 140, 0.12);
-    --fail: #f39a8c;
-    --fail-wash: rgba(243, 154, 140, 0.12);
-    --wait: #e8c86a;
-    --wait-wash: rgba(232, 200, 106, 0.12);
-    --focus: #8cc8f0;
-    --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.7);
-    --shadow-lift: 0 1px 0 rgba(0, 0, 0, 0.3), 0 18px 40px -14px rgba(0, 0, 0, 0.8);
+    --bg: #020617;
+    --surface: #0b1120;
+    --surface-2: #111a2e;
+    --surface-sunk: #01040f;
+    --line: #1e293b;
+    --line-strong: #334155;
+    --text: #f1f5f9;
+    --text-2: #a3b0c2;
+    --text-3: #8391a7;
+    --accent: #60a5fa;
+    --accent-hover: #93c5fd;
+    --accent-ink: #020617;
+    --accent-soft: #172554;
+    --focus: #93c5fd;
+    --shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+    --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.6);
+    --grid: rgba(148, 163, 184, 0.06);
+    --backdrop: rgba(0, 0, 0, 0.65);
+    --pass: #4ade80;
+    --pass-soft: #052e16;
+    --fail: #f87171;
+    --fail-soft: #3b0d0d;
+    --run: #fbbf24;
+    --run-soft: #2d1f04;
+    --queue: #94a3b8;
+    --queue-soft: #1e293b;
+    --info: #38bdf8;
+    --info-soft: #082f49;
+    --flame-top: #38bdf8;
+    --flame-outer: #3b82f6;
+    --flame-inner: #93c5fd;
+    --flame-core: #dbeafe;
+    --flame-glow: rgba(96, 165, 250, 0.22);
+    --log-a: #64748b;
+    --log-b: #475569;
+    --log-ring: #94a3b8;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #1b1613;
-  --paper-raised: #241e1a;
-  --paper-sunk: #141110;
-  --ink: #f4e9da;
-  --ink-soft: #d1c1ac;
-  --ink-faint: #ab9b8b;
-  --line: #382e27;
-  --line-strong: #4d4037;
-  --log-a: #a5714f;
-  --log-b: #8a5a3b;
-  --log-ring: #f0cf9f;
-  --wood: #d2a77f;
-  --wood-wash: #2c241f;
-  --flame-outer: #ff7a2f;
-  --flame-inner: #ffd27a;
-  --ember: #ff9a52;
-  --ember-fill: #ff7a2f;
-  --ember-wash: rgba(255, 122, 47, 0.14);
-  --ember-glow: rgba(255, 122, 47, 0.35);
-  --on-ember: #1b1613;
-  --ok: #a9c98c;
-  --ok-wash: rgba(169, 201, 140, 0.12);
-  --fail: #f39a8c;
-  --fail-wash: rgba(243, 154, 140, 0.12);
-  --wait: #e8c86a;
-  --wait-wash: rgba(232, 200, 106, 0.12);
-  --focus: #8cc8f0;
-  --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 10px 30px -14px rgba(0, 0, 0, 0.7);
-  --shadow-lift: 0 1px 0 rgba(0, 0, 0, 0.3), 0 18px 40px -14px rgba(0, 0, 0, 0.8);
+  --bg: #020617;
+  --surface: #0b1120;
+  --surface-2: #111a2e;
+  --surface-sunk: #01040f;
+  --line: #1e293b;
+  --line-strong: #334155;
+  --text: #f1f5f9;
+  --text-2: #a3b0c2;
+  --text-3: #8391a7;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-ink: #020617;
+  --accent-soft: #172554;
+  --focus: #93c5fd;
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.6);
+  --grid: rgba(148, 163, 184, 0.06);
+  --backdrop: rgba(0, 0, 0, 0.65);
+  --pass: #4ade80;
+  --pass-soft: #052e16;
+  --fail: #f87171;
+  --fail-soft: #3b0d0d;
+  --run: #fbbf24;
+  --run-soft: #2d1f04;
+  --queue: #94a3b8;
+  --queue-soft: #1e293b;
+  --info: #38bdf8;
+  --info-soft: #082f49;
+  --flame-top: #38bdf8;
+  --flame-outer: #3b82f6;
+  --flame-inner: #93c5fd;
+  --flame-core: #dbeafe;
+  --flame-glow: rgba(96, 165, 250, 0.22);
+  --log-a: #64748b;
+  --log-b: #475569;
+  --log-ring: #94a3b8;
 }

@@ -12,7 +12,7 @@ laptop, then a farm on a real cluster.
 - The `hearth` command:
 
     ```bash
-    curl -fsSL https://hearth.dev/install.sh | sh
+    curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
     ```
 
     It installs `hearth` and `hearth-agent` into `~/.local/bin` after checking their SHA-256. See
@@ -116,8 +116,8 @@ For any other cluster, use Helm as below.
 
 ```bash
 kubectl create namespace hearth
-helm show crds oci://ghcr.io/hearth-dev/charts/hearth | kubectl apply --server-side -f -
-helm install hearth oci://ghcr.io/hearth-dev/charts/hearth -n hearth
+helm show crds oci://ghcr.io/test-zeus-ai/charts/hearth | kubectl apply --server-side -f -
+helm install hearth oci://ghcr.io/test-zeus-ai/charts/hearth -n hearth
 ```
 
 The defaults give a working farm: two gateway replicas, the operator, a bundled Valkey (Redis), a
@@ -161,7 +161,7 @@ gateway:
 ```
 
 ```bash
-helm upgrade hearth oci://ghcr.io/hearth-dev/charts/hearth -n hearth -f values.yaml
+helm upgrade hearth oci://ghcr.io/test-zeus-ai/charts/hearth -n hearth -f values.yaml
 ```
 
 Sessions are long-lived WebSockets (Playwright) and long HTTP conversations (Selenium, Appium).

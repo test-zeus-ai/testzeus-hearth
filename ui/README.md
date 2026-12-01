@@ -47,7 +47,7 @@ paths are relative.
 
 - Serve `ui/dist` at `/`. Any `GET` that is not under `/api`, `/playwright`, `/cdp`, `/wd` or another
   protocol route and matches no file answers `index.html` (SPA fallback), so `/sessions/<id>`,
-  `/pools`, `/apps` and `/connect` work on reload.
+  `/pools`, `/apps`, `/connect`, `/hosts` and `/hosts/<name>` work on reload.
 - `index.html` should be sent with `Cache-Control: no-cache`; `assets/*` are content-hashed and can
   be cached for a year.
 - Routes resolve against `<base href="/">` in `index.html`. To mount the UI under a prefix, rewrite
@@ -71,9 +71,12 @@ All JSON, same origin, cookie auth after sign-in (`credentials: same-origin`). E
 | `GET /api/sessions/{id}/artifacts/{name}` | Video player, downloads |
 | `GET /api/pools` | Pools, Connect |
 | `GET /api/apps`, `POST /api/apps` (raw body, `x-filename`) | Apps |
+| `GET /api/hosts` every 4 s, `GET /api/hosts/{name}`, `POST /api/hosts {name, like?}` | Hosts (admins only: `admin` from `/api/me`) |
+| `POST /api/hosts/{name}/join-code`, `PUT /api/hosts/{name}/plan`, `POST …/drain`, `POST …/resume`, `DELETE /api/hosts/{name}` | Add a Mac, Reconnect, devices editor, Drain/Resume, Remove |
 
 The API key typed at sign-in is held in memory only (to fill the Connect snippets); it is never
 written to `localStorage`, `sessionStorage` or a cookie by the UI. Only the theme choice is stored.
+A host's one-time join code lives only in the Add a Mac / Reconnect dialog while it is open.
 
 ## Layout
 

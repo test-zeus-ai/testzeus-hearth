@@ -34,6 +34,9 @@ pub struct PoolView {
     max_sessions: u32,
     #[serde(flatten)]
     counts: PoolCounts,
+    /// How long the longest-waiting client has waited; a pool short of devices or browsers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    oldest_wait_secs: Option<u64>,
 }
 
 /// `GET /api/pools`: browser pools, then device pools.
@@ -45,6 +48,7 @@ pub async fn pools(
     for p in state.store.pools().await? {
         out.push(PoolView {
             counts: state.store.pool_counts(&p.name).await?,
+            oldest_wait_secs: crate::hosts::oldest_wait_secs(&state, &p.name).await?,
             kind: "browser",
             engine: Some(p.engine.to_string()),
             platform: None,
@@ -59,6 +63,7 @@ pub async fn pools(
     for p in state.store.device_pools().await? {
         out.push(PoolView {
             counts: state.store.pool_counts(&p.name).await?,
+            oldest_wait_secs: crate::hosts::oldest_wait_secs(&state, &p.name).await?,
             kind: "device",
             engine: None,
             platform: Some(p.platform),
@@ -79,12 +84,15 @@ pub struct Me {
     team: String,
     active_sessions: u64,
     max_sessions: u32,
+    /// Admins manage hosts.
+    admin: bool,
 }
 
 pub async fn me(State(state): State<AppState>, team: Team) -> Result<Json<Me>, ApiError> {
     Ok(Json(Me {
         active_sessions: state.store.team_active(&team.0).await?,
         max_sessions: state.store.team_limit(&team.0).await?,
+        admin: state.store.is_admin(&team.0).await?,
         team: team.0,
     }))
 }

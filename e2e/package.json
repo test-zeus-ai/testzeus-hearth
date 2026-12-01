@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test --test-concurrency=1 --test-timeout=600000 tests/*.test.mjs",
     "test:browsers": "node --test --test-concurrency=1 tests/playwright.test.mjs tests/cdp.test.mjs tests/selenium.test.mjs",
-    "test:devices": "node --test --test-concurrency=1 tests/devices.test.mjs"
+    "test:devices": "node --test --test-concurrency=1 tests/devices.test.mjs",
+    "test:hosts": "node --test --test-concurrency=1 tests/hosts.test.mjs"
   },
   "dependencies": {
     "playwright": "1.64.1",

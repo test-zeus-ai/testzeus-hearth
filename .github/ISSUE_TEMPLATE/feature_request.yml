@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        For bigger changes, check the [roadmap](https://github.com/hearth-dev/hearth/blob/main/ROADMAP.md)
-        first, and consider starting a [discussion](https://github.com/hearth-dev/hearth/discussions).
+        For bigger changes, check the [roadmap](https://github.com/test-zeus-ai/testzeus-hearth/blob/main/ROADMAP.md)
+        first, and consider starting a [discussion](https://github.com/test-zeus-ai/testzeus-hearth/discussions).
   - type: textarea
     id: problem
     attributes:

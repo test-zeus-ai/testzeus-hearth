@@ -2,7 +2,7 @@
 
 How to build Hearth from source, run a farm made of your own builds, and run the tests. For how to
 send changes, see
-[CONTRIBUTING.md](https://github.com/hearth-dev/hearth/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/test-zeus-ai/testzeus-hearth/blob/main/CONTRIBUTING.md).
 
 ## The repository
 

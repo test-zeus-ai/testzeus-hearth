@@ -38,6 +38,7 @@ pub fn create_team_key(
     p: &Profile,
     team: &str,
     max_sessions: u32,
+    admin: bool,
     runner: Runner,
 ) -> Result<String> {
     if team.is_empty()
@@ -49,8 +50,8 @@ pub fn create_team_key(
     }
     let key = format!("hth_{}", random_hex(32)?);
     let manifest = format!(
-        "apiVersion: hearth.dev/v1alpha1\nkind: Team\nmetadata:\n  name: {team}\nspec:\n  maxSessions: {max_sessions}\n---\n\
-         apiVersion: v1\nkind: Secret\nmetadata:\n  name: {}-key-{team}\n  labels:\n    hearth.dev/team: {team}\ntype: Opaque\nstringData:\n  key: {key}\n",
+        "apiVersion: hearth.testzeus.com/v1alpha1\nkind: Team\nmetadata:\n  name: {team}\nspec:\n  maxSessions: {max_sessions}\n  admin: {admin}\n---\n\
+         apiVersion: v1\nkind: Secret\nmetadata:\n  name: {}-key-{team}\n  labels:\n    hearth.testzeus.com/team: {team}\ntype: Opaque\nstringData:\n  key: {key}\n",
         p.release
     );
     // Piped to kubectl, never written to disk: it holds the key.
@@ -78,7 +79,25 @@ pub fn create_team_key(
     Ok(key)
 }
 
-/// Teams and their limits.
+/// Whether a team exists and is an admin team. Unknown teams (or no access) are not.
+pub fn team_is_admin(p: &Profile, team: &str) -> bool {
+    output(
+        "kubectl",
+        &kubectl_args(
+            p,
+            &[
+                "get",
+                "teams.hearth.testzeus.com",
+                team,
+                "-o",
+                "jsonpath={.spec.admin}",
+            ],
+        ),
+    )
+    .is_ok_and(|v| v.trim() == "true")
+}
+
+/// Teams, their limits and admins.
 pub fn list_teams(p: &Profile) -> Result<String> {
     output(
         "kubectl",
@@ -86,9 +105,9 @@ pub fn list_teams(p: &Profile) -> Result<String> {
             p,
             &[
                 "get",
-                "teams.hearth.dev",
+                "teams.hearth.testzeus.com",
                 "-o",
-                "custom-columns=TEAM:.metadata.name,MAX SESSIONS:.spec.maxSessions",
+                "custom-columns=TEAM:.metadata.name,MAX SESSIONS:.spec.maxSessions,ADMIN:.spec.admin",
             ],
         ),
     )

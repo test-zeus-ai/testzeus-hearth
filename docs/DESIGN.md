@@ -30,8 +30,8 @@ Not goals for 1.0: real iOS hardware (simulators and Mac hosts only), test orche
 reporting dashboards, codegen, AI features.
 
 1.0 ships a **small web UI** (mandatory): sessions list with filters, live view and take control,
-video and trace playback, queue and pool status, team keys. Docs live at **hearth.dev**, served by
-GitHub Pages. License: **Apache-2.0**.
+video and trace playback, queue and pool status, team keys. Docs live at **https://test-zeus-ai.github.io/testzeus-hearth**, served by
+GitHub Pages. License: **AGPL-3.0**, like Hercules.
 
 ## 2. Feature set
 
@@ -164,7 +164,7 @@ race (the allocation race was a real incident internally).
 ### 3.5 Custom resources
 
 ```yaml
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: BrowserPool
 metadata: { name: chromium-1-64 }
 spec:
@@ -175,7 +175,7 @@ spec:
   maxSessions: 200            # hard cap for the pool
   resources: { cpu: "1", memory: 2Gi, shm: 1Gi }
 ---
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: DevicePool
 metadata: { name: pixel8-api35 }
 spec:
@@ -186,7 +186,7 @@ spec:
   warm: { min: 1, max: 10 }
   # ios pools have no image; capacity comes from Mac hosts registering this template
 ---
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: Team
 metadata: { name: checkout }
 spec:
@@ -195,7 +195,7 @@ spec:
   reserved: [{ pool: pixel8-api35, count: 2 }]
 ```
 
-API keys are Secrets labelled `hearth.dev/team: checkout`; `hearth keys create checkout` makes one.
+API keys are Secrets labelled `hearth.testzeus.com/team: checkout`; `hearth keys create checkout` makes one.
 
 ### 3.6 Autoscaling
 
@@ -251,7 +251,7 @@ viewer).
    clone reset, MJPEG, rotation, iPad landscape default.
 6. **M6 — Hardening.** Metrics and a Grafana dashboard, chaos tests (gateway, Redis, operator and
    pod loss), security review, CI, multi-arch images, chart release.
-7. **M7 — Documentation and examples.** Docs site at hearth.dev (GitHub Pages), guides per
+7. **M7 — Documentation and examples.** Docs site on GitHub Pages, guides per
    protocol and platform, examples in several languages, a full scenario test matrix.
 
 ## 5a. Device agent protocol
@@ -260,7 +260,7 @@ Agents run next to devices (a Mac, a Linux box, an emulator pod). They never tou
 storage: everything goes through the gateway, so the gateway holds the only credentials.
 
 Agent → gateway (`Authorization: Bearer <agent token>`; tokens are Secrets labelled
-`hearth.dev/agent: <host>`, and an agent may only report device ids that start with `<host>-`):
+`hearth.testzeus.com/agent: <host>`, and an agent may only report device ids that start with `<host>-`):
 
 - `POST /internal/agent/heartbeat` every 3 s:
   `{host, agentUrl, agentToken, devices: [{id, pool, platform, deviceName, osVersion, state,
@@ -281,6 +281,6 @@ ends a session on `DELETE`, or when no command arrives for `newCommandTimeout`.
 
 ## 6. Decisions
 
-- Name Hearth, CRD group `hearth.dev`, docs site at hearth.dev on GitHub Pages.
-- License Apache-2.0.
+- Name Hearth, CRD group `hearth.testzeus.com`, docs site on GitHub Pages.
+- License AGPL-3.0-only (was Apache-2.0 until 2026-12-01; changed to match Hercules).
 - A small web UI ships in 1.0 (see Goals).

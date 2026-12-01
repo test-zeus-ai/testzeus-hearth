@@ -75,7 +75,7 @@ export default defineConfig({
 });
 ```
 
-Runnable: [`examples/playwright-node`](https://github.com/hearth-dev/hearth/tree/main/examples/playwright-node).
+Runnable: [`examples/playwright-node`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/playwright-node).
 
 ## Python
 
@@ -99,7 +99,7 @@ with sync_playwright() as p:
 ```
 
 With `pytest-playwright`, override the `browser` fixture in `conftest.py`. Runnable:
-[`examples/playwright-python`](https://github.com/hearth-dev/hearth/tree/main/examples/playwright-python).
+[`examples/playwright-python`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/playwright-python).
 
 ## Java
 
@@ -121,7 +121,7 @@ try (Playwright playwright = Playwright.create()) {
 }
 ```
 
-Runnable: [`examples/playwright-java`](https://github.com/hearth-dev/hearth/tree/main/examples/playwright-java).
+Runnable: [`examples/playwright-java`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/playwright-java).
 
 ## .NET
 
@@ -138,7 +138,7 @@ var page = await browser.NewPageAsync();
 await page.GotoAsync("https://example.com");
 ```
 
-Runnable: [`examples/playwright-dotnet`](https://github.com/hearth-dev/hearth/tree/main/examples/playwright-dotnet).
+Runnable: [`examples/playwright-dotnet`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/playwright-dotnet).
 
 ## Session options
 

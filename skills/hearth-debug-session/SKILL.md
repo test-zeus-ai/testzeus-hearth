@@ -8,7 +8,7 @@ description: Investigate a failed or stuck Hearth session - find it, read the ga
 Every refusal and every early end has a short `code` and a plain message. Find it first; it
 usually names the fix.
 
-Docs: https://hearth.dev/guide/troubleshooting/ and https://hearth.dev/guide/api/
+Docs: https://test-zeus-ai.github.io/testzeus-hearth/guide/troubleshooting/ and https://test-zeus-ai.github.io/testzeus-hearth/guide/api/
 
 ## Setup
 
@@ -113,7 +113,7 @@ kubectl -n hearth get events --sort-by=.lastTimestamp | tail -30
 | `404 no_cdp` | CDP on Firefox or WebKit | CDP is `/cdp/chromium` only |
 | `400 not_websocket` | Plain HTTP to a WebSocket URL, or a proxy strips `Upgrade` | Let the ingress pass WebSockets |
 | `400` `this farm has no "safari" browser` | Selenium `browserName` other than chrome/firefox | Use `chrome` or `firefox` |
-| `401 bad_key` | Wrong, deleted, or very new key (published every 3 s) | Check with `GET /api/me`; Secret needs label `hearth.dev/team` |
+| `401 bad_key` | Wrong, deleted, or very new key (published every 3 s) | Check with `GET /api/me`; Secret needs label `hearth.testzeus.com/team` |
 | `401 missing_key` | No key reached the gateway | Send `Authorization: Bearer`, basic auth, or `?token=`; check proxies |
 | `429 team_limit` (`Retry-After: 10`) | Team at its `maxSessions` (queued count too) | Fewer workers, raise the limit, `quit()` forgotten Selenium sessions |
 | `429 pool_busy` `no chromium became free within 120s` | Pool full for the whole queue timeout | Raise pool `maxSessions`; check `Pending` pods (no nodes); raise `warm`; raise `queueTimeoutSeconds` |
@@ -144,7 +144,7 @@ Session `error` values (the session started, then ended early):
 | `the browser or device went away during the session` | Pod deleted, evicted or node lost; `kubectl get events` |
 | `the request was abandoned while waiting` | Its gateway died while queued; retry |
 
-If the error is not here, read https://hearth.dev/guide/troubleshooting/ in full.
+If the error is not here, read https://test-zeus-ai.github.io/testzeus-hearth/guide/troubleshooting/ in full.
 
 ## 6. Report back
 

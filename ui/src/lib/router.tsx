@@ -64,6 +64,8 @@ export type Route =
   | { name: "pools" }
   | { name: "apps" }
   | { name: "connect" }
+  | { name: "hosts" }
+  | { name: "host"; host: string }
   | { name: "notFound" };
 
 export function matchRoute(path: string): Route {
@@ -74,6 +76,9 @@ export function matchRoute(path: string): Route {
   if (clean === "/pools") return { name: "pools" };
   if (clean === "/apps") return { name: "apps" };
   if (clean === "/connect") return { name: "connect" };
+  if (clean === "/hosts") return { name: "hosts" };
+  const h = /^\/hosts\/([^/]+)$/.exec(clean);
+  if (h?.[1]) return { name: "host", host: decodeURIComponent(h[1]) };
   return { name: "notFound" };
 }
 

@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Question or idea
-    url: https://github.com/hearth-dev/hearth/discussions
+    url: https://github.com/test-zeus-ai/testzeus-hearth/discussions
     about: Ask how to do something, share a setup, or float an idea before opening a feature request.
   - name: Security vulnerability
-    url: https://github.com/hearth-dev/hearth/security/advisories/new
+    url: https://github.com/test-zeus-ai/testzeus-hearth/security/advisories/new
     about: Report security issues privately. Do not open a public issue.
   - name: Documentation
-    url: https://hearth.dev
+    url: https://test-zeus-ai.github.io/testzeus-hearth
     about: Guides for installing, connecting tests, devices, and running the farm.

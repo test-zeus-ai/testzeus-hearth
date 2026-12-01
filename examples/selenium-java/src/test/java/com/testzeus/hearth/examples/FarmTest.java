@@ -1,4 +1,4 @@
-package dev.hearth.examples;
+package com.testzeus.hearth.examples;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

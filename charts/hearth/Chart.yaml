@@ -4,9 +4,12 @@ description: A browser and device farm for Kubernetes. One URL for Playwright, S
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
-home: https://hearth.dev
+home: https://testzeus.com/hearth
 sources:
-  - https://github.com/hearth-dev/hearth
+  - https://github.com/test-zeus-ai/testzeus-hearth
 keywords: [playwright, selenium, appium, browser, testing, grid]
 annotations:
-  licenses: Apache-2.0
+  licenses: AGPL-3.0-only
+maintainers:
+  - name: TestZeus
+    url: https://testzeus.com

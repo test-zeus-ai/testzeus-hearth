@@ -3,6 +3,7 @@
 
 pub mod auth;
 pub mod devices;
+pub mod hosts;
 pub mod model;
 pub mod proxy;
 pub mod storage;

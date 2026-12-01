@@ -21,7 +21,7 @@ Options every `up` accepts:
 
 | Option | Meaning |
 | --- | --- |
-| `--chart`, `--chart-version` | The chart to install (default `oci://ghcr.io/hearth-dev/charts/hearth`, latest) |
+| `--chart`, `--chart-version` | The chart to install (default `oci://ghcr.io/test-zeus-ai/charts/hearth`, latest) |
 | `-f values.yaml`, `--set k=v` | Chart values, applied after the target's own; yours win |
 | `--namespace`, `--release` | Where to install (default `hearth`, `hearth`) |
 | `--dry-run` | Print the plan; change nothing |
@@ -45,18 +45,38 @@ Options every `up` accepts:
 | `hearth artifacts <id> [-o dir]` | Downloads a session's artifacts (the video, device logs) |
 | `hearth connect [--framework playwright\|cdp\|selenium\|appium] [--lang js\|python\|java\|dotnet] [--engine firefox]` | A snippet that points a test suite at the farm; the key comes from `$HEARTH_KEY` |
 | `hearth open` | Opens the web UI |
-| `hearth doctor` | Checks tools, cluster, pods, gateway, key and pools, and says what to fix |
+| `hearth doctor` | Checks tools, cluster, pods, gateway, key, pools and (admin keys) hosts, and says what to fix |
 | `hearth app upload <file>` | Uploads an `.apk` or a zipped simulator `.app`; prints its `hearth:app:<sha256>` reference |
 | `hearth app list` | Your team's apps |
+
+## Hosts (Macs)
+
+Add Macs (and Linux hosts) that run simulators and emulators, and manage them. These need an
+admin team's key. See [Add a Mac in two minutes](hosts.md).
+
+| Command | What it does |
+| --- | --- |
+| `hearth hosts [list] [--json]` | Every host: status, devices, busy, capacity use (`4/6`), last seen; flags unreachable hosts |
+| `hearth hosts show <host> [--json]` | One host: machine facts, plan, devices, whether the farm can reach it |
+| `hearth hosts add <host> [--like <other>] [--wait]` | Adds a host and prints the line to paste on the Mac; `--like` copies another host's plan; `--wait` waits until it joins |
+| `hearth hosts join-code <host>` | A new one-time join line, to reconnect the machine or a replacement (alias `reconnect`) |
+| `hearth hosts devices <host>` | What the host can run (iOS runtimes and device types, Android AVDs), with an example plan |
+| `hearth hosts plan <host> <spec>...` | Sets its devices, replacing the plan: `"iPhone 17@iOS 27.2=3"`, `android:Pixel_8_API_35=2`, `pool:<pool>=N`, `... as <pool>`; `--clear` for none |
+| `hearth hosts drain <host>` | No new sessions; running ones finish (`drained` = safe to switch off) |
+| `hearth hosts resume <host>` | Takes sessions again |
+| `hearth hosts remove <host> [--yes]` | Revokes its token and forgets it; asks first when sessions are running |
+
+`hearth status` adds a hint when a device pool has had requests waiting a minute with no free
+device, and `hearth doctor` checks hosts when the key is an admin's.
 
 ## Teams, keys and agents
 
 | Command | What it does |
 | --- | --- |
 | `hearth key [team]` | Prints a team's key (default team `default`) |
-| `hearth keys create <team> [--max-sessions N]` | Creates a team (or changes its limit) and prints a new key |
-| `hearth keys list` | Teams and their limits |
-| `hearth agent-token <host>` | The token for a device host's agent (hosts come from `agents:` in the values) |
+| `hearth keys create <team> [--max-sessions N] [--admin]` | Creates a team (or changes its limit) and prints a new key; `--admin` lets its keys manage hosts (an existing admin team stays admin) |
+| `hearth keys list` | Teams, their limits and which are admins |
+| `hearth agent-token <host>` | The token of a host listed under `agents:` in the values (the [older way](hosts.md#advanced-hosts-in-the-chart-values)) |
 
 These read and write Kubernetes Secrets, so they need `kubectl` access to the farm's cluster.
 

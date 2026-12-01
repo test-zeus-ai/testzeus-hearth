@@ -11,6 +11,6 @@ whatever their background or experience.
 
 If you see or experience behaviour that breaks the code of conduct, report it privately to the
 project maintainers through a
-[private security advisory](https://github.com/hearth-dev/hearth/security/advisories/new) marked
+[private security advisory](https://github.com/test-zeus-ai/testzeus-hearth/security/advisories/new) marked
 "Code of Conduct", or by contacting a maintainer directly. Reports are handled confidentially.
 Maintainers follow the Contributor Covenant's enforcement guidelines.

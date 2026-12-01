@@ -119,14 +119,14 @@ log store if you need them later.
 1. Apply the new CRDs (Helm never upgrades them):
 
     ```bash
-    helm show crds oci://ghcr.io/hearth-dev/charts/hearth --version <new> \
+    helm show crds oci://ghcr.io/test-zeus-ai/charts/hearth --version <new> \
       | kubectl apply --server-side --force-conflicts -f -
     ```
 
 2. Upgrade the chart:
 
     ```bash
-    helm upgrade hearth oci://ghcr.io/hearth-dev/charts/hearth --version <new> -n hearth -f values.yaml
+    helm upgrade hearth oci://ghcr.io/test-zeus-ai/charts/hearth --version <new> -n hearth -f values.yaml
     ```
 
 What happens:
@@ -183,7 +183,7 @@ helm uninstall hearth -n hearth
 To remove the rest by hand (deleting the CRDs also deletes every pool and team):
 
 ```bash
-kubectl -n hearth delete secret -l hearth.dev/team
-kubectl -n hearth delete secret -l hearth.dev/agent
-kubectl delete crd browserpools.hearth.dev devicepools.hearth.dev teams.hearth.dev
+kubectl -n hearth delete secret -l hearth.testzeus.com/team
+kubectl -n hearth delete secret -l hearth.testzeus.com/agent
+kubectl delete crd browserpools.hearth.testzeus.com devicepools.hearth.testzeus.com teams.hearth.testzeus.com
 ```

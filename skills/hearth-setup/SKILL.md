@@ -8,7 +8,7 @@ description: Install the Hearth CLI and bring up a Hearth browser and device far
 Hearth is an open-source browser and device farm for Kubernetes. One URL serves Playwright,
 CDP, Selenium and Appium. This skill gets a working farm and a verified connection.
 
-Docs: https://hearth.dev/guide/getting-started/ and https://hearth.dev/guide/install/
+Docs: https://test-zeus-ai.github.io/testzeus-hearth/guide/getting-started/ and https://test-zeus-ai.github.io/testzeus-hearth/guide/install/
 
 ## Rules
 
@@ -35,7 +35,7 @@ uname -sm
 ## 2. Install the CLI (if missing)
 
 ```bash
-curl -fsSL https://hearth.dev/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
 ```
 
 - Installs `hearth` and `hearth-agent` into `~/.local/bin` after checking the archive's SHA-256
@@ -88,8 +88,8 @@ a clear yes.
 
 ```bash
 kubectl config use-context <context>
-helm show crds oci://ghcr.io/hearth-dev/charts/hearth | kubectl apply --server-side -f -
-helm install hearth oci://ghcr.io/hearth-dev/charts/hearth -n hearth --create-namespace -f values.yaml
+helm show crds oci://ghcr.io/test-zeus-ai/charts/hearth | kubectl apply --server-side -f -
+helm install hearth oci://ghcr.io/test-zeus-ai/charts/hearth -n hearth --create-namespace -f values.yaml
 ```
 
 Keep the release name `hearth`: `hearth key` reads the Secret `hearth-key-<team>`. Expose the
@@ -133,7 +133,7 @@ means the operator has not published the key yet (it does every 3 seconds): retr
 - Register the MCP server so you can inspect sessions later:
   `claude mcp add --env HEARTH_URL="$HEARTH_URL" --transport stdio hearth -- hearth mcp`
   (the server reads `HEARTH_KEY` from the environment it starts in, or from the cluster like
-  `hearth key`). See https://hearth.dev/guide/coding-agents/.
+  `hearth key`). See https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/.
 
 ## Upgrade and tear down
 

@@ -1,4 +1,4 @@
-import type { ApiErrorBody, App, Me, Pool, Session, SessionState } from "./types";
+import type { ApiErrorBody, App, Host, JoinCode, Me, PlanLine, Pool, Session, SessionState } from "./types";
 
 /** An error answered by the gateway, or a network failure (status 0). */
 export class ApiError extends Error {
@@ -42,8 +42,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-const json = (value: unknown): RequestInit => ({
-  method: "POST",
+const json = (value: unknown, method = "POST"): RequestInit => ({
+  method,
   headers: { "content-type": "application/json" },
   body: JSON.stringify(value),
 });
@@ -73,7 +73,20 @@ export const api = {
       headers: { "content-type": "application/octet-stream", "x-filename": file.name },
       body: file,
     }),
+  hosts: () => request<Host[]>("/api/hosts"),
+  host: (name: string) => request<Host>(hostPath(name)),
+  addHost: (name: string, like?: string) => request<JoinCode>("/api/hosts", json(like ? { name, like } : { name })),
+  joinCode: (name: string) => request<JoinCode>(`${hostPath(name)}/join-code`, { method: "POST" }),
+  setPlan: (name: string, devices: PlanLine[]) => request<Host>(`${hostPath(name)}/plan`, json({ devices }, "PUT")),
+  drainHost: (name: string) => request<Host>(`${hostPath(name)}/drain`, { method: "POST" }),
+  resumeHost: (name: string) => request<Host>(`${hostPath(name)}/resume`, { method: "POST" }),
+  removeHost: (name: string) =>
+    request<{ removed: boolean; stoppedSessions: number }>(hostPath(name), { method: "DELETE" }),
 };
+
+function hostPath(name: string): string {
+  return `/api/hosts/${encodeURIComponent(name)}`;
+}
 
 export const liveUrl = (id: string) => `/api/sessions/${encodeURIComponent(id)}/live`;
 

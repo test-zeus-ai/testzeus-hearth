@@ -18,8 +18,9 @@ ignore = [
 
 [licenses]
 version = 2
-# Permissive licenses compatible with distributing Hearth under Apache-2.0.
+# Licenses compatible with distributing Hearth under AGPL-3.0.
 allow = [
+    "AGPL-3.0-only",
     "0BSD",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
@@ -38,7 +39,7 @@ allow = [
 confidence-threshold = 0.9
 
 [licenses.private]
-# The workspace's own crates are Apache-2.0 and not published.
+# The workspace's own crates are AGPL-3.0-only and not published.
 ignore = true
 
 [bans]

@@ -8,7 +8,7 @@ Please report security issues privately, through GitHub's security advisories:
 2. Choose **Report a vulnerability**.
 3. Describe the issue, the affected version or commit, and how to reproduce it.
 
-Direct link: <https://github.com/hearth-dev/hearth/security/advisories/new>
+Direct link: <https://github.com/test-zeus-ai/testzeus-hearth/security/advisories/new>
 
 Do not open a public issue, pull request or discussion for a vulnerability. Do not include real
 API keys, agent tokens or customer data in the report.
@@ -39,4 +39,4 @@ Out of scope: vulnerabilities in browsers, Playwright, Selenium, Appium or Kuber
 (report those upstream), and setups that turn off the chart's protections (for example
 `browser.networkPolicy.enabled: false`).
 
-The threat model is described in the [Security guide](https://hearth.dev/guide/security/).
+The threat model is described in the [Security guide](https://test-zeus-ai.github.io/testzeus-hearth/guide/security/).

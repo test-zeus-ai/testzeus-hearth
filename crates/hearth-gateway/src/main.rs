@@ -7,6 +7,7 @@ mod apps;
 mod auth;
 mod devices;
 mod error;
+mod hosts;
 mod live;
 mod metrics;
 mod node_api;
@@ -83,6 +84,15 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
+/// `GET /join.sh`: the script the "Add a Mac" command pipes to `sh`. It holds no secrets; the
+/// join code is an argument.
+async fn join_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/x-shellscript; charset=utf-8")],
+        include_str!("join.sh"),
+    )
+}
+
 fn wd_routes() -> Router<AppState> {
     Router::new()
         .route("/status", get(webdriver::status))
@@ -102,6 +112,12 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .route("/sessions/{id}/live", get(live::live))
         .route("/sessions/{id}/control", get(live::control))
         .route("/sessions/{id}/artifacts/{name}", get(api::artifact))
+        .route("/hosts", get(hosts::list).post(hosts::create))
+        .route("/hosts/{name}", get(hosts::get_one).delete(hosts::remove))
+        .route("/hosts/{name}/plan", put(hosts::set_plan))
+        .route("/hosts/{name}/drain", post(hosts::drain))
+        .route("/hosts/{name}/resume", post(hosts::resume))
+        .route("/hosts/{name}/join-code", post(hosts::join_code))
         .route(
             "/apps",
             get(apps::list)
@@ -110,6 +126,7 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         );
     let agent = Router::new()
         .route("/heartbeat", post(devices::agent_api::heartbeat))
+        .route("/join", post(hosts::join))
         .route("/apps/{sha}", get(devices::agent_api::download_app))
         .route(
             "/sessions/{session}/artifacts/{name}",
@@ -129,6 +146,7 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .route("/healthz", get(|| async { "ok" }))
         .route("/readyz", get(ready))
         .route("/metrics", get(metrics_text))
+        .route("/join.sh", get(join_script))
         .route("/playwright/{engine}", get(playwright::connect))
         .route("/cdp/{engine}", get(playwright::connect_cdp))
         .nest("/api", api)

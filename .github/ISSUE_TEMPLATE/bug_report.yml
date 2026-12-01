@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for the report. Please remove API keys, agent tokens and internal host names from
         anything you paste. For security issues, use a private
-        [security advisory](https://github.com/hearth-dev/hearth/security/advisories/new) instead.
+        [security advisory](https://github.com/test-zeus-ai/testzeus-hearth/security/advisories/new) instead.
   - type: textarea
     id: what
     attributes:

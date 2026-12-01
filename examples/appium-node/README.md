@@ -1,7 +1,7 @@
 # Appium with WebdriverIO (Node.js)
 
 Needs a farm with device pools that have devices, and your app uploaded (see
-[Mobile devices](https://hearth.dev/guide/devices/)).
+[Mobile devices](https://test-zeus-ai.github.io/testzeus-hearth/guide/devices/)).
 
 ```bash
 export HEARTH_URL=http://localhost:8080 HEARTH_KEY=hth_...

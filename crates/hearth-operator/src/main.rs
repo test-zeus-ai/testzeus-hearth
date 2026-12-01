@@ -25,8 +25,8 @@ use kube::{Client, CustomResourceExt};
 use crate::crd::{BrowserPool, DevicePool, EngineName, Team};
 use crate::pod::PodDefaults;
 
-pub const TEAM_LABEL: &str = "hearth.dev/team";
-pub const AGENT_LABEL: &str = "hearth.dev/agent";
+pub const TEAM_LABEL: &str = "hearth.testzeus.com/team";
+pub const AGENT_LABEL: &str = "hearth.testzeus.com/agent";
 
 #[derive(Debug, Parser)]
 #[command(name = "hearth-operator", version)]
@@ -43,21 +43,21 @@ struct Cli {
     #[arg(
         long,
         env = "HEARTH_BROWSER_IMAGE",
-        default_value = "ghcr.io/hearth-dev/hearth-browser:{version}"
+        default_value = "ghcr.io/test-zeus-ai/hearth-browser:{version}"
     )]
     browser_image: String,
     /// Browser image for WebDriver pools that name none.
     #[arg(
         long,
         env = "HEARTH_WEBDRIVER_IMAGE",
-        default_value = "ghcr.io/hearth-dev/hearth-browser-webdriver:latest"
+        default_value = "ghcr.io/test-zeus-ai/hearth-browser-webdriver:latest"
     )]
     webdriver_image: String,
     /// Image for in-cluster Android emulators.
     #[arg(
         long,
         env = "HEARTH_ANDROID_IMAGE",
-        default_value = "ghcr.io/hearth-dev/hearth-android:35"
+        default_value = "ghcr.io/test-zeus-ai/hearth-android:35"
     )]
     android_image: String,
     #[arg(long, env = "HEARTH_BROWSER_PULL_POLICY")]

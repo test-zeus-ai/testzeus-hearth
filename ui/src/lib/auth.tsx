@@ -4,7 +4,7 @@ import { api, ApiError } from "./api";
 export type AuthState =
   | { status: "checking" }
   | { status: "signedOut"; reason?: string }
-  | { status: "signedIn"; team: string };
+  | { status: "signedIn"; team: string; /** May manage hosts. */ admin: boolean };
 
 interface AuthContextValue {
   auth: AuthState;
@@ -26,7 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let alive = true;
     api
       .me()
-      .then((me) => alive && setAuth({ status: "signedIn", team: me.team }))
+      .then((me) => alive && setAuth({ status: "signedIn", team: me.team, admin: me.admin === true }))
       .catch(() => alive && setAuth({ status: "signedOut" }));
     return () => {
       alive = false;
@@ -35,8 +35,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (k: string) => {
     const { team } = await api.login(k);
+    // Whether the team may manage hosts; a failure here only hides the admin pages.
+    const admin = await api
+      .me()
+      .then((me) => me.admin === true)
+      .catch(() => false);
     setKey(k);
-    setAuth({ status: "signedIn", team });
+    setAuth({ status: "signedIn", team, admin });
   }, []);
 
   const logout = useCallback(async () => {

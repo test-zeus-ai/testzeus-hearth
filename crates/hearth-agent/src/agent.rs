@@ -1,17 +1,38 @@
 //! The agent: device slots, their state machine, prepare/release and the heartbeat.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use async_trait::async_trait;
+use hearth_core::hosts::{HostFacts, PlanGroup};
 use serde_json::{Map, Value};
 use tokio::sync::{Mutex, Notify};
 
 use crate::apps::AppCache;
+use crate::config::{DeviceGroup, PlannedDevice, PortBases};
 use crate::device::{Device, Frames};
-use crate::gateway::Gateway;
-use crate::model::{DeviceReport, DeviceState, Event, Heartbeat, PrepareRequest, merge_caps};
+use crate::gateway::{Gateway, HeartbeatError};
+use crate::model::{
+    DeviceReport, DeviceState, Event, Heartbeat, Platform, PrepareRequest, merge_caps,
+};
+
+/// Builds devices for a plan the farm sends (hosts added from the farm).
+#[async_trait]
+pub trait DeviceFactory: Send + Sync {
+    async fn build(&self, planned: &PlannedDevice) -> Result<Arc<dyn Device>>;
+    /// What this host can run, for the farm's host page.
+    async fn facts(&self) -> HostFacts;
+}
+
+/// How long a pool waits before trying again after a device failed to build.
+const BUILD_BACKOFF: Duration = Duration::from_secs(60);
+/// Heartbeats between two reports of the host's facts.
+const FACTS_EVERY: u32 = 20;
+/// Refused heartbeats in a row after which a farm-managed host stops its devices.
+const REVOKED_AFTER: u32 = 3;
 
 /// Settings the agent core needs (the rest of the config belongs to the device backends).
 #[derive(Debug, Clone)]
@@ -35,6 +56,8 @@ struct SlotState {
 pub struct Slot {
     pub device: Arc<dyn Device>,
     st: Mutex<SlotState>,
+    /// For devices made from the farm's plan: what they are and their port index.
+    planned: Option<(DeviceGroup, u16)>,
 }
 
 /// An error with the HTTP status the gateway should see.
@@ -59,48 +82,72 @@ pub struct Agent {
     pub token: String,
     gateway: Gateway,
     apps: AppCache,
-    slots: Vec<Arc<Slot>>,
+    slots: std::sync::Mutex<Vec<Arc<Slot>>>,
     changed: Notify,
+    factory: Option<Arc<dyn DeviceFactory>>,
+    ports: PortBases,
+    /// Devices being built for the plan: id → (pool, port index).
+    building: std::sync::Mutex<HashMap<String, (String, u16)>>,
+    /// Pools whose last build failed, and when.
+    build_failed: std::sync::Mutex<HashMap<String, Instant>>,
 }
 
 impl Agent {
+    /// An agent with a fixed set of devices (from its config file).
     pub fn new(opts: AgentOptions, gateway: Gateway, devices: Vec<Arc<dyn Device>>) -> Arc<Self> {
-        let slots = devices
-            .into_iter()
-            .map(|device| {
-                Arc::new(Slot {
-                    device,
-                    st: Mutex::new(SlotState {
-                        state: DeviceState::Booting,
-                        session: None,
-                        released: None,
-                    }),
-                })
-            })
-            .collect();
+        Self::build(opts, gateway, devices, None, PortBases::default())
+    }
+
+    /// An agent whose devices come from the farm's plan.
+    pub fn managed(
+        opts: AgentOptions,
+        gateway: Gateway,
+        factory: Arc<dyn DeviceFactory>,
+        ports: PortBases,
+    ) -> Arc<Self> {
+        Self::build(opts, gateway, Vec::new(), Some(factory), ports)
+    }
+
+    fn build(
+        opts: AgentOptions,
+        gateway: Gateway,
+        devices: Vec<Arc<dyn Device>>,
+        factory: Option<Arc<dyn DeviceFactory>>,
+        ports: PortBases,
+    ) -> Arc<Self> {
+        let slots = devices.into_iter().map(|d| new_slot(d, None)).collect();
         Arc::new(Self {
             token: hearth_core::auth::random_token(32),
             apps: AppCache::new(opts.work_dir.join("apps"), opts.app_cache_entries),
             opts,
             gateway,
-            slots,
+            slots: std::sync::Mutex::new(slots),
             changed: Notify::new(),
+            factory,
+            ports,
+            building: std::sync::Mutex::new(HashMap::new()),
+            build_failed: std::sync::Mutex::new(HashMap::new()),
         })
     }
 
     /// Boots every device and starts the heartbeat and recovery loops.
     pub fn start(self: &Arc<Self>) {
-        for slot in &self.slots {
-            let (agent, slot) = (self.clone(), slot.clone());
+        for slot in self.slots() {
+            let agent = self.clone();
             tokio::spawn(async move { agent.boot(&slot).await });
         }
         tokio::spawn(self.clone().heartbeat_loop());
         tokio::spawn(self.clone().recover_loop());
     }
 
-    fn slot(&self, id: &str) -> Result<&Arc<Slot>, ApiError> {
-        self.slots
-            .iter()
+    /// The devices right now.
+    pub fn slots(&self) -> Vec<Arc<Slot>> {
+        self.slots.lock().expect("slots lock").clone()
+    }
+
+    fn slot(&self, id: &str) -> Result<Arc<Slot>, ApiError> {
+        self.slots()
+            .into_iter()
             .find(|s| s.device.id() == id)
             .ok_or_else(|| ApiError::new(404, format!("no device {id} on this agent")))
     }
@@ -137,7 +184,7 @@ impl Agent {
         req: PrepareRequest,
     ) -> Result<Map<String, Value>, ApiError> {
         check_session_id(&req.session)?;
-        let slot = self.slot(id)?.clone();
+        let slot = self.slot(id)?;
         {
             let mut st = slot.st.lock().await;
             let Some(next) = st.state.next(Event::Lease) else {
@@ -182,7 +229,7 @@ impl Agent {
 
     /// Ends the session: answers at once and does the slow work in the background.
     pub async fn release(self: &Arc<Self>, id: &str, session: &str) -> Result<(), ApiError> {
-        let slot = self.slot(id)?.clone();
+        let slot = self.slot(id)?;
         {
             let st = slot.st.lock().await;
             if st.released.as_deref() == Some(session) {
@@ -295,8 +342,9 @@ impl Agent {
     }
 
     pub async fn heartbeat_body(&self) -> Heartbeat {
-        let mut devices = Vec::with_capacity(self.slots.len());
-        for slot in &self.slots {
+        let slots = self.slots();
+        let mut devices = Vec::with_capacity(slots.len());
+        for slot in &slots {
             let st = slot.st.lock().await;
             let meta = slot.device.meta();
             devices.push(DeviceReport {
@@ -316,21 +364,44 @@ impl Agent {
             agent_url: self.opts.agent_url.clone(),
             agent_token: self.token.clone(),
             devices,
+            facts: None,
         }
     }
 
     async fn heartbeat_loop(self: Arc<Self>) {
         let mut failing = false;
+        let mut beats: u32 = 0;
+        let mut revoked: u32 = 0;
         loop {
-            let body = self.heartbeat_body().await;
+            let mut body = self.heartbeat_body().await;
+            if beats.is_multiple_of(FACTS_EVERY)
+                && let Some(f) = &self.factory
+            {
+                body.facts = Some(f.facts().await);
+            }
+            beats = beats.wrapping_add(1);
             match self.gateway.heartbeat(&body).await {
-                Ok(()) if failing => {
-                    tracing::info!("heartbeat back");
-                    failing = false;
+                Ok(reply) => {
+                    if failing {
+                        tracing::info!("heartbeat back");
+                        failing = false;
+                    }
+                    revoked = 0;
+                    if reply.managed && self.factory.is_some() {
+                        self.reconcile(&reply.plan).await;
+                    }
                 }
-                Ok(()) => {}
+                Err(HeartbeatError::Revoked) if self.factory.is_some() => {
+                    revoked += 1;
+                    if revoked == REVOKED_AFTER {
+                        tracing::error!(
+                            "the farm no longer knows this host (removed, or reconnected with a new join code); stopping its devices. Run `hearth-agent uninstall` to remove the agent, or join again"
+                        );
+                        self.reconcile(&[]).await;
+                    }
+                }
                 Err(e) if !failing => {
-                    tracing::warn!(error = format!("{e:#}"), "heartbeat failed");
+                    tracing::warn!(error = %e, "heartbeat failed");
                     failing = true;
                 }
                 Err(_) => {}
@@ -345,7 +416,7 @@ impl Agent {
     async fn recover_loop(self: Arc<Self>) {
         loop {
             tokio::time::sleep(self.opts.recover_every).await;
-            for slot in &self.slots {
+            for slot in &self.slots() {
                 if self.apply(slot, Event::Recover).await.is_none() {
                     continue;
                 }
@@ -370,10 +441,208 @@ impl Agent {
     }
 
     pub async fn shutdown(&self) {
-        for slot in &self.slots {
+        for slot in &self.slots() {
             slot.device.shutdown().await;
         }
     }
+
+    /// Makes the devices match the farm's plan: builds missing ones, retires extra idle ones.
+    /// Busy devices are retired on a later heartbeat, once their session ends.
+    pub async fn reconcile(self: &Arc<Self>, plan: &[PlanGroup]) {
+        let Some(factory) = self.factory.clone() else {
+            return;
+        };
+        let desired: Vec<DeviceGroup> = plan.iter().filter_map(to_group).collect();
+        let slots = self.slots();
+        let mut keep: Vec<Arc<Slot>> = Vec::new();
+        for slot in &slots {
+            let Some((group, _)) = &slot.planned else {
+                continue;
+            };
+            if desired.iter().any(|d| same_kind(d, group)) {
+                keep.push(slot.clone());
+            } else {
+                self.retire(slot.clone()).await;
+            }
+        }
+        for group in &desired {
+            let mine: Vec<&Arc<Slot>> = keep
+                .iter()
+                .filter(|s| s.planned.as_ref().is_some_and(|(g, _)| same_kind(g, group)))
+                .collect();
+            let mut alive = Vec::new();
+            for s in &mine {
+                if s.st.lock().await.state != DeviceState::Retiring {
+                    alive.push(*s);
+                }
+            }
+            let building = self
+                .building
+                .lock()
+                .expect("building lock")
+                .values()
+                .filter(|(p, _)| *p == group.pool)
+                .count();
+            let have = alive.len() + building;
+            let want = usize::from(group.count);
+            if have < want {
+                let backing_off = self
+                    .build_failed
+                    .lock()
+                    .expect("build_failed lock")
+                    .get(&group.pool)
+                    .is_some_and(|t| t.elapsed() < BUILD_BACKOFF);
+                if !backing_off {
+                    for _ in have..want {
+                        self.add(factory.clone(), group.clone());
+                    }
+                }
+            } else if alive.len() > want.saturating_sub(building) {
+                // Retire the highest-numbered idle ones first.
+                let extra = alive.len() - want.saturating_sub(building);
+                let mut by_id: Vec<&Arc<Slot>> = alive.clone();
+                by_id.sort_by_key(|s| std::cmp::Reverse(device_number(s.device.id())));
+                let mut retired = 0;
+                for s in by_id {
+                    if retired == extra {
+                        break;
+                    }
+                    if self.retire((*s).clone()).await {
+                        retired += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Starts building one device of `group` in the background.
+    fn add(self: &Arc<Self>, factory: Arc<dyn DeviceFactory>, group: DeviceGroup) {
+        let (id, index) = {
+            let slots = self.slots();
+            let mut building = self.building.lock().expect("building lock");
+            let used_ids: HashSet<String> = slots
+                .iter()
+                .map(|s| s.device.id().to_string())
+                .chain(building.keys().cloned())
+                .collect();
+            let used_idx: HashSet<u16> = slots
+                .iter()
+                .filter_map(|s| s.planned.as_ref().map(|(_, i)| *i))
+                .chain(building.values().map(|(_, i)| *i))
+                .collect();
+            let n = (1..)
+                .find(|n| !used_ids.contains(&format!("{}-{}-{n}", self.opts.host, group.pool)))
+                .expect("a free number");
+            let index = (0..).find(|i| !used_idx.contains(i)).expect("a free index");
+            let id = format!("{}-{}-{n}", self.opts.host, group.pool);
+            building.insert(id.clone(), (group.pool.clone(), index));
+            (id, index)
+        };
+        tracing::info!(device = %id, pool = %group.pool, "adding a device for the farm's plan");
+        let planned = PlannedDevice {
+            id: id.clone(),
+            group: group.clone(),
+            ports: self.ports.for_index(index),
+        };
+        let agent = self.clone();
+        tokio::spawn(async move {
+            let built = factory.build(&planned).await;
+            agent.building.lock().expect("building lock").remove(&id);
+            match built {
+                Ok(device) => {
+                    let slot = new_slot(device, Some((group, index)));
+                    agent.slots.lock().expect("slots lock").push(slot.clone());
+                    agent.changed.notify_one();
+                    agent.boot(&slot).await;
+                }
+                Err(e) => {
+                    tracing::error!(device = %id, error = format!("{e:#}"), "could not create the device; trying again in a minute");
+                    agent
+                        .build_failed
+                        .lock()
+                        .expect("build_failed lock")
+                        .insert(group.pool.clone(), Instant::now());
+                }
+            }
+        });
+    }
+
+    /// Takes an idle device out and shuts it down. False if it is busy.
+    async fn retire(self: &Arc<Self>, slot: Arc<Slot>) -> bool {
+        {
+            let mut st = slot.st.lock().await;
+            if st.state == DeviceState::Retiring {
+                return true;
+            }
+            match st.state.next(Event::Retire) {
+                Some(next) => st.state = next,
+                None => return false,
+            }
+        }
+        self.changed.notify_one();
+        tracing::info!(
+            device = slot.device.id(),
+            "removing a device the plan no longer has"
+        );
+        let agent = self.clone();
+        tokio::spawn(async move {
+            slot.device.shutdown().await;
+            agent
+                .slots
+                .lock()
+                .expect("slots lock")
+                .retain(|s| !Arc::ptr_eq(s, &slot));
+            agent.changed.notify_one();
+        });
+        true
+    }
+}
+
+fn new_slot(device: Arc<dyn Device>, planned: Option<(DeviceGroup, u16)>) -> Arc<Slot> {
+    Arc::new(Slot {
+        device,
+        st: Mutex::new(SlotState {
+            state: DeviceState::Booting,
+            session: None,
+            released: None,
+        }),
+        planned,
+    })
+}
+
+/// Same pool and same kind of device; the count does not matter.
+fn same_kind(a: &DeviceGroup, b: &DeviceGroup) -> bool {
+    a.pool == b.pool
+        && a.platform == b.platform
+        && a.avd == b.avd
+        && a.device_type == b.device_type
+        && a.runtime == b.runtime
+}
+
+/// The trailing number of a device id (`mac-1-iphone-17-ios-27-2-3` → 3).
+fn device_number(id: &str) -> u32 {
+    id.rsplit('-')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
+/// A plan group from the farm as the agent's device group; unknown platforms are skipped.
+pub fn to_group(g: &PlanGroup) -> Option<DeviceGroup> {
+    let platform = match g.platform.as_str() {
+        "ios" => Platform::Ios,
+        "android" => Platform::Android,
+        _ => return None,
+    };
+    Some(DeviceGroup {
+        pool: g.pool.clone(),
+        platform,
+        avd: g.avd.clone(),
+        device_type: g.device_type.clone(),
+        runtime: g.runtime.clone(),
+        count: g.count,
+        orientation: None,
+    })
 }
 
 /// Session ids end up in paths and URLs, so only a safe alphabet is accepted.

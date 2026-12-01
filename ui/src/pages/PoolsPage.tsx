@@ -4,9 +4,11 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { poolSubtitle, protocolLabel } from "../lib/format";
 import { usePoll } from "../lib/hooks";
+import { isShortOfDevices, shortageText } from "../lib/hosts";
+import { Link } from "../lib/router";
 import type { Pool } from "../lib/types";
 
-function PoolCard({ pool }: { pool: Pool }) {
+function PoolCard({ pool, admin }: { pool: Pool; admin: boolean }) {
   const mark = pool.kind === "device" ? (pool.platform ?? "android") : (pool.engine ?? "chromium");
   const busy = pool.leased > 0;
   return (
@@ -20,6 +22,16 @@ function PoolCard({ pool }: { pool: Pool }) {
         <span className="pool__proto">{protocolLabel(pool.protocol)}</span>
       </div>
       <CapacityBar pool={pool} />
+      {isShortOfDevices(pool) ? (
+        <p className="shortage" role="status">
+          <span>{shortageText(pool)}</span>
+          {admin ? (
+            <Link to="/hosts?add=1" className="button button--small">
+              Add a Mac
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
       {pool.playwrightVersion ? (
         <p className="pool__foot faint">
           Clients need Playwright <strong>{pool.playwrightVersion}.x</strong>
@@ -29,7 +41,7 @@ function PoolCard({ pool }: { pool: Pool }) {
   );
 }
 
-function PoolGroup({ title, pools }: { title: string; pools: Pool[] }) {
+function PoolGroup({ title, pools, admin }: { title: string; pools: Pool[]; admin: boolean }) {
   if (pools.length === 0) return null;
   const busy = pools.reduce((n, p) => n + p.leased, 0);
   const queued = pools.reduce((n, p) => n + p.queued, 0);
@@ -43,7 +55,7 @@ function PoolGroup({ title, pools }: { title: string; pools: Pool[] }) {
       </h2>
       <ul className="pools">
         {pools.map((p) => (
-          <PoolCard key={p.name} pool={p} />
+          <PoolCard key={p.name} pool={p} admin={admin} />
         ))}
       </ul>
     </section>
@@ -51,7 +63,8 @@ function PoolGroup({ title, pools }: { title: string; pools: Pool[] }) {
 }
 
 export function PoolsPage() {
-  const { expired } = useAuth();
+  const { auth, expired } = useAuth();
+  const admin = auth.status === "signedIn" && auth.admin;
   const q = usePoll(() => api.pools(), 3000, "pools", expired);
   const pools = q.data ?? [];
   return (
@@ -70,8 +83,8 @@ export function PoolsPage() {
         </EmptyState>
       ) : (
         <>
-          <PoolGroup title="Browsers" pools={pools.filter((p) => p.kind === "browser")} />
-          <PoolGroup title="Devices" pools={pools.filter((p) => p.kind === "device")} />
+          <PoolGroup title="Browsers" pools={pools.filter((p) => p.kind === "browser")} admin={admin} />
+          <PoolGroup title="Devices" pools={pools.filter((p) => p.kind === "device")} admin={admin} />
         </>
       )}
     </>

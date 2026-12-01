@@ -19,18 +19,17 @@
   padding: var(--space-4) var(--space-4) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
-  background: var(--paper-raised);
+  background: var(--surface);
   box-shadow: var(--shadow);
-  transition: transform var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+  transition: border-color var(--duration-fast) var(--ease);
 }
 
 .pool:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-lift);
+  border-color: var(--line-strong);
 }
 
 .pool--busy {
-  border-top: 3px solid var(--ember-fill);
+  box-shadow: inset 0 2px 0 var(--accent), var(--shadow);
 }
 
 .pool__head {
@@ -41,58 +40,58 @@
 }
 
 .pool__name {
-  font-size: var(--text-m);
-  font-weight: 700;
+  font-size: var(--text-lg);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .pool__sub {
-  color: var(--ink-soft);
-  font-size: var(--text-s);
+  color: var(--text-2);
+  font-size: var(--text-sm);
 }
 
 .pool__proto {
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--wood);
-  border: 1px solid var(--line-strong);
-  padding: 0.1rem 0.45rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 6px;
   border-radius: var(--radius-s);
 }
 
 .pool__foot {
-  font-size: var(--text-s);
+  font-size: var(--text-sm);
 }
 
 .capacity__bar {
   display: flex;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--paper-sunk);
+  height: 10px;
+  border-radius: 0;
+  background: var(--surface-2);
   border: 1px solid var(--line);
   overflow: hidden;
 }
 
 .capacity__busy {
-  background: linear-gradient(90deg, var(--ember-fill), var(--flame-inner));
+  background: var(--accent);
 }
 
 .capacity__ready {
-  background: var(--log-a);
-  opacity: 0.75;
+  background: var(--line-strong);
 }
 
 .capacity__queued {
-  background: repeating-linear-gradient(-45deg, var(--wait) 0 4px, transparent 4px 8px);
+  background: repeating-linear-gradient(-45deg, var(--run) 0 4px, transparent 4px 8px);
   opacity: 0.7;
 }
 
 .capacity__busy,
 .capacity__ready,
 .capacity__queued {
-  transition: width var(--dur) var(--ease-out);
+  transition: width var(--duration) var(--ease);
 }
 
 .capacity__legend {
@@ -100,7 +99,7 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
   margin: var(--space-2) 0 0;
-  font-size: var(--text-s);
+  font-size: var(--text-sm);
 }
 
 .capacity__legend div {
@@ -112,32 +111,32 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  color: var(--ink-faint);
+  color: var(--text-3);
 }
 
 .capacity__legend dd {
   margin: 0;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .swatch {
   width: 10px;
   height: 10px;
-  border-radius: 3px;
+  border-radius: 0;
 }
 
 .swatch--busy {
-  background: var(--ember-fill);
+  background: var(--accent);
 }
 
 .swatch--ready {
-  background: var(--log-a);
+  background: var(--line-strong);
 }
 
 .swatch--queued {
-  background: repeating-linear-gradient(-45deg, var(--wait) 0 2px, transparent 2px 4px);
-  border: 1px solid var(--wait);
+  background: repeating-linear-gradient(-45deg, var(--run) 0 2px, transparent 2px 4px);
+  border: 1px solid var(--run);
 }
 
 /* Apps */
@@ -151,17 +150,17 @@
   justify-items: center;
   text-align: center;
   padding: var(--space-6) var(--space-4);
-  border: 2px dashed var(--line-strong);
+  border: 1px dashed var(--line-strong);
   border-radius: var(--radius-l);
-  background: var(--paper-raised);
+  background: var(--surface);
   cursor: pointer;
-  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+  transition: border-color var(--duration-fast), background-color var(--duration-fast);
 }
 
 .dropzone:hover,
 .dropzone--over {
-  border-color: var(--ember);
-  background: var(--ember-wash);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .dropzone:focus-within {
@@ -174,14 +173,13 @@
 }
 
 .dropzone__title {
-  font-family: var(--font-display);
-  font-size: 1.35rem;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 
 .dropzone__help {
-  color: var(--ink-soft);
-  font-size: var(--text-s);
+  color: var(--text-2);
+  font-size: var(--text-sm);
 }
 
 .apps {
@@ -190,7 +188,7 @@
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
-  background: var(--paper-raised);
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -213,12 +211,12 @@
 }
 
 .app__name {
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .app__meta {
-  font-size: var(--text-s);
+  font-size: var(--text-sm);
 }
 
 .app__ref {
@@ -232,7 +230,7 @@
 .app__code {
   padding: 0.2rem 0.5rem;
   border-radius: var(--radius-s);
-  background: var(--paper-sunk);
+  background: var(--surface-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -249,7 +247,7 @@
 .snippet {
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
-  background: var(--paper-raised);
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -264,7 +262,7 @@
 }
 
 .snippet__title {
-  font-size: 1.2rem;
+  font-size: var(--text-lg);
 }
 
 .langs {
@@ -274,27 +272,27 @@
 }
 
 .lang {
-  min-height: 32px;
-  padding: 0.2rem 0.7rem;
-  border-radius: 999px;
+  min-height: 26px;
+  padding: 0 var(--space-2);
+  border-radius: 0;
   border: 1px solid var(--line);
   background: transparent;
-  font-size: var(--text-s);
+  font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--text-2);
   cursor: pointer;
-  transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+  transition: background-color var(--duration-fast), color var(--duration-fast), border-color var(--duration-fast);
 }
 
 .lang:hover {
-  color: var(--ink);
-  border-color: var(--wood);
+  color: var(--text);
+  border-color: var(--text-3);
 }
 
 .lang[aria-pressed="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .snippet__body {
@@ -305,9 +303,9 @@
   margin: 0;
   padding: var(--space-4) var(--space-4) var(--space-5);
   overflow-x: auto;
-  background: var(--paper-sunk);
+  background: var(--surface-2);
   line-height: 1.6;
-  font-size: 0.82rem;
+  font-size: 12.5px;
   tab-size: 2;
 }
 

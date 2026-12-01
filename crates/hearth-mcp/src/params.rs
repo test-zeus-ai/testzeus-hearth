@@ -1,7 +1,7 @@
 //! Tool arguments. Each struct's JSON schema is what agents see in `tools/list`.
 
 use rmcp::schemars::{self, JsonSchema};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// A browser engine served over WebDriver.
@@ -23,7 +23,7 @@ impl Engine {
 }
 
 /// A device platform served over Appium.
-#[derive(Debug, Clone, Copy, Deserialize, JsonSchema, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
     Android,
@@ -87,6 +87,62 @@ pub enum Language {
     Python,
     Java,
     Dotnet,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct HostArgs {
+    /// The host's name, as hosts_list shows it (e.g. mac-1).
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct HostAddArgs {
+    /// A new host name: 1 to 48 lowercase letters, digits and '-', like mac-mini-3.
+    pub name: String,
+    /// Copy the device plan of this existing host ("another Mac like mac-1").
+    pub like: Option<String>,
+}
+
+/// One line of a host's device plan. Give `pool` alone for an existing pool, or `platform` with
+/// `device_type` and `runtime` (iOS) or `avd` (Android); `pool` then names the new pool.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all(serialize = "camelCase"))]
+pub struct PlanDevice {
+    /// An existing pool by name, or the name for a new pool (default: made from the device).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<String>,
+    /// android or ios. Leave it out to use an existing pool by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<Platform>,
+    /// iOS simulator device type as the host reports it, e.g. "iPhone 17".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_type: Option<String>,
+    /// iOS runtime as the host reports it, e.g. "iOS 27.2".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<String>,
+    /// Android AVD name, e.g. "Pixel_8_API_35".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avd: Option<String>,
+    /// How many devices of this kind (1 to 100).
+    pub count: u16,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct HostPlanArgs {
+    /// The host's name.
+    pub name: String,
+    /// The whole plan; it replaces the current one. An empty list removes every device.
+    pub devices: Vec<PlanDevice>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct HostRemoveArgs {
+    /// The host's name.
+    pub name: String,
+    /// Must be true: removing revokes the host's token and stops sessions running on it. Ask
+    /// the user first.
+    #[serde(default)]
+    pub confirm: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -246,6 +302,28 @@ mod tests {
         assert!(parse::<TapArgs>(json!({"x": 1})).is_err());
         let t: TypeArgs = parse(json!({"selector": "#q", "text": "hi"})).expect("args");
         assert!(!t.clear && !t.press_enter && t.session_id.is_none());
+    }
+
+    #[test]
+    fn plan_devices_serialize_for_the_api() {
+        let a: HostPlanArgs = parse(json!({"name": "mac-1", "devices": [
+            {"platform": "ios", "device_type": "iPhone 17", "runtime": "iOS 27.2", "count": 2},
+            {"pool": "pixels", "count": 1}
+        ]}))
+        .expect("args");
+        let v = serde_json::to_value(&a.devices).expect("json");
+        assert_eq!(
+            v,
+            json!([{"platform": "ios", "deviceType": "iPhone 17", "runtime": "iOS 27.2", "count": 2},
+                   {"pool": "pixels", "count": 1}])
+        );
+        assert!(parse::<HostPlanArgs>(json!({"name": "m", "devices": [{"pool": "p"}]})).is_err());
+    }
+
+    #[test]
+    fn remove_is_unconfirmed_by_default() {
+        let a: HostRemoveArgs = parse(json!({"name": "mac-1"})).expect("args");
+        assert!(!a.confirm);
     }
 
     #[test]

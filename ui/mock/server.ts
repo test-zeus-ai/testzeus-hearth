@@ -5,9 +5,10 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
-import type { App, Pool, Session } from "../src/lib/types";
+import type { App, PlanLine, Pool, Session } from "../src/lib/types";
 import { BROWSER_SCREEN, DEVICE_SCREEN, framesFor } from "./frames.ts";
 import { makeApps, makePools, makeSessions, MOCK_KEY, MOCK_TEAM } from "./fixtures.ts";
+import { applyPlan, issueJoinCode, makeHosts, PlanError, viewHost, type MockHost } from "./hosts.ts";
 
 const COOKIE = "hearth_session";
 const VIDEO = readFileSync(fileURLToPath(new URL("./fixtures/video.mp4", import.meta.url)));
@@ -17,12 +18,13 @@ interface State {
   pools: Pool[];
   sessions: Session[];
   apps: App[];
+  hosts: MockHost[];
   /** Every control message received, for debugging the take-control flow. */
   controlLog: unknown[];
 }
 
 export function createState(): State {
-  return { pools: makePools(), sessions: makeSessions(), apps: makeApps(), controlLog: [] };
+  return { pools: makePools(), sessions: makeSessions(), apps: makeApps(), hosts: makeHosts(), controlLog: [] };
 }
 
 const isDevice = (s: Session) => s.engine === "android" || s.engine === "ios";
@@ -114,6 +116,68 @@ async function uploadApp(state: State, req: IncomingMessage, res: ServerResponse
   send(res, 200, app);
 }
 
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | undefined> {
+  try {
+    const v: unknown = JSON.parse((await readBody(req, 64 * 1024)).toString() || "{}");
+    return typeof v === "object" && v !== null ? (v as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** /api/hosts… for admins. */
+async function hosts(state: State, req: IncomingMessage, res: ServerResponse, path: string, method: string): Promise<void> {
+  if (path === "/api/hosts" && method === "GET") return send(res, 200, state.hosts.map((h) => viewHost(h)));
+  if (path === "/api/hosts" && method === "POST") {
+    const body = await readJson(req);
+    const name = typeof body?.name === "string" ? body.name : "";
+    const like = typeof body?.like === "string" ? body.like : undefined;
+    if (!/^[a-z0-9-]{1,48}$/.test(name))
+      return fail(res, 400, "bad_name", "use 1-48 lowercase letters, digits and dashes, like mac-mini-3");
+    if (state.hosts.some((h) => h.name === name)) return fail(res, 409, "host_exists", `there is already a host called ${name}`);
+    const template = like ? state.hosts.find((h) => h.name === like) : undefined;
+    if (like && !template) return fail(res, 400, "unknown_host", `there is no host called ${like}`);
+    const h: MockHost = { name, source: "farm", mode: "active", plan: template ? [...template.plan] : [], createdMs: Date.now(), devices: [] };
+    const code = issueJoinCode(h);
+    state.hosts = [...state.hosts, h];
+    return send(res, 201, { host: h.name, ...code });
+  }
+  const m = /^\/api\/hosts\/([^/]+)(?:\/(join-code|plan|drain|resume))?$/.exec(path);
+  const h = m ? state.hosts.find((x) => x.name === decodeURIComponent(m[1]!)) : undefined;
+  if (!m || !h) return fail(res, 404, "not_found", "no such host");
+  const action = m[2];
+  if (!action && method === "GET") return send(res, 200, viewHost(h));
+  if (h.source === "config" && method !== "GET")
+    return fail(res, 409, "config_host", "this host is set in the Helm values; change it there");
+  if (!action && method === "DELETE") {
+    const stopped = h.devices.filter((d) => d.state === "leased").length;
+    state.hosts = state.hosts.filter((x) => x !== h);
+    return send(res, 200, { removed: true, stoppedSessions: stopped });
+  }
+  if (action === "join-code" && method === "POST") return send(res, 200, { host: h.name, ...issueJoinCode(h) });
+  if (action === "drain" && method === "POST") {
+    h.mode = "draining";
+    return send(res, 200, viewHost(h));
+  }
+  if (action === "resume" && method === "POST") {
+    h.mode = "active";
+    return send(res, 200, viewHost(h));
+  }
+  if (action === "plan" && method === "PUT") {
+    const body = await readJson(req);
+    if (!Array.isArray(body?.devices)) return fail(res, 400, "bad_plan", "send {\"devices\": [...]}");
+    if (!h.facts) return fail(res, 409, "not_joined", "connect the host first");
+    try {
+      state.pools = applyPlan(h, body.devices as PlanLine[], state.pools).pools;
+    } catch (e) {
+      if (e instanceof PlanError) return fail(res, 400, e.code, e.message);
+      throw e;
+    }
+    return send(res, 200, viewHost(h));
+  }
+  return fail(res, 405, "method_not_allowed", "method not allowed");
+}
+
 /** Handles one /api request; returns false when the path is not ours. */
 export async function handle(state: State, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://mock");
@@ -125,6 +189,19 @@ export async function handle(state: State, req: IncomingMessage, res: ServerResp
   }
   if (path === "/__mock/reset" && method === "POST") {
     Object.assign(state, createState());
+    send(res, 204);
+    return true;
+  }
+  const join = /^\/__mock\/hosts\/([^/]+)\/join$/.exec(path);
+  if (join && method === "POST") {
+    // Pretend the Mac ran its join command now.
+    const h = state.hosts.find((x) => x.name === decodeURIComponent(join[1]!));
+    if (h) h.joinAtMs = Date.now();
+    send(res, h ? 204 : 404);
+    return true;
+  }
+  if (path === "/__mock/hosts" && method === "DELETE") {
+    state.hosts = [];
     send(res, 204);
     return true;
   }
@@ -152,7 +229,8 @@ export async function handle(state: State, req: IncomingMessage, res: ServerResp
   }
 
   const active = state.sessions.filter((s) => s.state === "running" || s.state === "finishing").length;
-  if (path === "/api/me") send(res, 200, { team: MOCK_TEAM, activeSessions: active, maxSessions: 50 });
+  if (path === "/api/me") send(res, 200, { team: MOCK_TEAM, activeSessions: active, maxSessions: 50, admin: true });
+  else if (path === "/api/hosts" || path.startsWith("/api/hosts/")) await hosts(state, req, res, path, method);
   else if (path === "/api/pools") send(res, 200, state.pools);
   else if (path === "/api/apps" && method === "GET") send(res, 200, state.apps);
   else if (path === "/api/apps" && method === "POST") await uploadApp(state, req, res);

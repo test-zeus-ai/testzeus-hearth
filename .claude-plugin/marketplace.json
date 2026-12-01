@@ -1,9 +1,9 @@
 {
-  "name": "hearth",
+  "name": "testzeus-hearth",
   "description": "Plugins for Hearth, the open-source browser and device farm for Kubernetes.",
   "owner": {
-    "name": "Hearth maintainers",
-    "url": "https://github.com/hearth-dev/hearth"
+    "name": "TestZeus",
+    "url": "https://github.com/test-zeus-ai/testzeus-hearth"
   },
   "plugins": [
     {
@@ -11,7 +11,7 @@
       "source": "./",
       "description": "Skills for setting up a Hearth farm, connecting test suites, debugging sessions and adding devices, plus the Hearth MCP server.",
       "category": "testing",
-      "homepage": "https://hearth.dev/guide/coding-agents/"
+      "homepage": "https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/"
     }
   ]
 }

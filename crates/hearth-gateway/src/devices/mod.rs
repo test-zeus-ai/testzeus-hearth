@@ -593,6 +593,7 @@ async fn reap_abandoned(state: &AppState) -> Result<(), ApiError> {
 
 async fn reap_once(state: &AppState) -> Result<(), ApiError> {
     reap_abandoned(state).await?;
+    crate::hosts::forget_unused_pools(state).await?;
     for p in state.store.device_pools().await? {
         let gone = state
             .store

@@ -119,12 +119,12 @@ fn heartbeat(host: &str, id: &str) -> hearth_core::devices::Heartbeat {
 #[tokio::test]
 async fn a_host_cannot_take_over_another_hosts_device_or_a_browser_pod() {
     let Some(s) = store().await else { return };
-    s.record_heartbeat(&heartbeat("mac-1", "mac-1-pix-1"))
+    s.record_heartbeat(&heartbeat("mac-1", "mac-1-pix-1"), false)
         .await
         .unwrap();
     // Same id from another host: refused, and the record is unchanged.
     assert!(
-        s.record_heartbeat(&heartbeat("mac", "mac-1-pix-1"))
+        s.record_heartbeat(&heartbeat("mac", "mac-1-pix-1"), false)
             .await
             .is_err()
     );
@@ -135,7 +135,7 @@ async fn a_host_cannot_take_over_another_hosts_device_or_a_browser_pod() {
     // A browser pod's record can never be overwritten by a heartbeat.
     s.register_pod(&pod("chromium-abcd")).await.unwrap();
     assert!(
-        s.record_heartbeat(&heartbeat("chromium", "chromium-abcd"))
+        s.record_heartbeat(&heartbeat("chromium", "chromium-abcd"), false)
             .await
             .is_err()
     );
@@ -148,7 +148,7 @@ async fn a_host_cannot_take_over_another_hosts_device_or_a_browser_pod() {
 #[tokio::test]
 async fn a_device_that_lost_its_session_is_given_back() {
     let Some(s) = store().await else { return };
-    s.record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"))
+    s.record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"), false)
         .await
         .unwrap();
     s.enqueue("pix", "w").await.unwrap();
@@ -158,7 +158,7 @@ async fn a_device_that_lost_its_session_is_given_back() {
     );
     // Right after the claim the agent has not heard of the session: not lost.
     let early = s
-        .record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"))
+        .record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"), false)
         .await
         .unwrap();
     assert!(early.is_empty());
@@ -177,7 +177,7 @@ async fn a_device_that_lost_its_session_is_given_back() {
         .await
         .unwrap();
     let lost = s
-        .record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"))
+        .record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"), false)
         .await
         .unwrap();
     assert_eq!(lost, vec!["sess".to_string()]);
@@ -236,5 +236,114 @@ async fn a_pod_that_missed_heartbeats_comes_back_when_they_resume() {
     assert_eq!(
         s.claim("q", "w", "x").await.unwrap(),
         Claim::Pod("slow".into())
+    );
+}
+
+#[tokio::test]
+async fn a_join_code_works_once_and_replaces_the_old_token() {
+    use hearth_core::hosts::HostRecord;
+    let Some(s) = store().await else { return };
+    let rec = HostRecord {
+        name: "mac-9".into(),
+        created_ms: 1,
+        ..Default::default()
+    };
+    assert!(s.create_host(&rec).await.unwrap());
+    assert!(!s.create_host(&rec).await.unwrap(), "names are unique");
+    let (code, _) = s.new_join_code("mac-9").await.unwrap();
+    let (host, t1) = s.join_host(&code).await.unwrap().unwrap();
+    assert_eq!(host, "mac-9");
+    assert!(s.join_host(&code).await.unwrap().is_none(), "used up");
+    let h1 = hearth_core::auth::hash_key(&t1);
+    assert_eq!(
+        s.host_for_host_token_hash(&h1).await.unwrap().as_deref(),
+        Some("mac-9")
+    );
+    // Reconnecting with a new code retires the old token, and only the newest code works.
+    let (stale, _) = s.new_join_code("mac-9").await.unwrap();
+    let (code2, _) = s.new_join_code("mac-9").await.unwrap();
+    assert!(
+        s.join_host(&stale).await.unwrap().is_none(),
+        "older code cancelled"
+    );
+    let (_, t2) = s.join_host(&code2).await.unwrap().unwrap();
+    assert!(s.host_for_host_token_hash(&h1).await.unwrap().is_none());
+    let h2 = hearth_core::auth::hash_key(&t2);
+    assert!(s.host_for_host_token_hash(&h2).await.unwrap().is_some());
+    assert!(s.host("mac-9").await.unwrap().unwrap().joined_ms.is_some());
+    s.remove_host("mac-9").await.unwrap();
+    assert!(s.host_for_host_token_hash(&h2).await.unwrap().is_none());
+    assert!(s.host("mac-9").await.unwrap().is_none());
+    assert!(s.join_host("hj_nope").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn draining_hosts_keep_devices_out_of_the_pool_and_dropped_devices_are_forgotten() {
+    let Some(s) = store().await else { return };
+    let mut hb = heartbeat("mac-7", "mac-7-pix-1");
+    let mut second = hb.devices[0].clone();
+    second.id = "mac-7-pix-2".into();
+    hb.devices.push(second);
+    s.record_heartbeat(&hb, true).await.unwrap();
+    assert_eq!(s.pool_counts("pix").await.unwrap().ready, 0);
+    assert_eq!(
+        s.device("mac-7-pix-1").await.unwrap().unwrap().state,
+        "draining"
+    );
+    s.record_heartbeat(&hb, false).await.unwrap();
+    assert!(
+        s.ready_pods("pix")
+            .await
+            .unwrap()
+            .contains(&"mac-7-pix-2".to_string())
+    );
+    hb.devices.pop();
+    s.record_heartbeat(&hb, false).await.unwrap();
+    assert!(s.device("mac-7-pix-2").await.unwrap().is_none());
+    assert!(
+        !s.ready_pods("pix")
+            .await
+            .unwrap()
+            .contains(&"mac-7-pix-2".to_string())
+    );
+    assert!(
+        s.live_host_names()
+            .await
+            .unwrap()
+            .contains(&"mac-7".to_string())
+    );
+    assert!(s.host_live("mac-7").await.unwrap().unwrap().heartbeat_ms > 0);
+}
+
+#[tokio::test]
+async fn a_removed_managed_pool_is_no_longer_listed() {
+    use hearth_core::hosts::PoolSpec;
+    let Some(s) = store().await else { return };
+    let spec = PoolSpec {
+        name: "gone-pool".into(),
+        platform: "android".into(),
+        avd: Some("pixel".into()),
+        ..Default::default()
+    };
+    s.save_managed_pool(&spec).await.unwrap();
+    let mut hb = heartbeat("mac-5", "mac-5-gone-1");
+    hb.devices[0].pool = "gone-pool".into();
+    s.record_heartbeat(&hb, false).await.unwrap();
+    assert!(
+        s.device_pools()
+            .await
+            .unwrap()
+            .iter()
+            .any(|p| p.name == "gone-pool")
+    );
+    hb.devices.clear();
+    s.record_heartbeat(&hb, false).await.unwrap();
+    s.delete_managed_pool("gone-pool").await.unwrap();
+    assert!(
+        !s.device_pools()
+            .await
+            .unwrap()
+            .iter()
+            .any(|p| p.name == "gone-pool")
     );
 }

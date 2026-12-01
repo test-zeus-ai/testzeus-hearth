@@ -1,5 +1,5 @@
 {{- range .Values.devicePools }}
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: DevicePool
 metadata:
   name: {{ .name }}
@@ -22,7 +22,7 @@ metadata:
   name: {{ $name }}
   labels:
     {{- include "hearth.labels" $ | nindent 4 }}
-    hearth.dev/agent: {{ . | quote }}
+    hearth.testzeus.com/agent: {{ . | quote }}
   annotations:
     helm.sh/resource-policy: keep
 type: Opaque

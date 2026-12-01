@@ -1,11 +1,11 @@
 # Contributing to Hearth
 
 Thank you for helping. Hearth is a browser and device farm for Kubernetes, licensed under
-Apache-2.0. Contributions of every size are welcome: bug reports, docs fixes, examples, features.
+AGPL-3.0. Contributions of every size are welcome: bug reports, docs fixes, examples, features.
 
 ## Before you start
 
-- **Questions and ideas**: [Discussions](https://github.com/hearth-dev/hearth/discussions).
+- **Questions and ideas**: [Discussions](https://github.com/test-zeus-ai/testzeus-hearth/discussions).
 - **Bugs**: open an issue with what you ran, what you expected, what happened, and the gateway's
   error message. Remove API keys, agent tokens and internal host names from logs you paste.
 - **Features**: open an issue first for anything bigger than a small fix, so we can agree on the
@@ -45,7 +45,7 @@ Coding agents working on this repository: read [AGENTS.md](AGENTS.md).
 | UI against a mock gateway | `cd ui && npm run dev` |
 
 The commands behind each target, and the device setup, are in
-[Development](https://hearth.dev/guide/development/).
+[Development](https://test-zeus-ai.github.io/testzeus-hearth/guide/development/).
 
 ## Make a change
 
@@ -104,4 +104,4 @@ plus the end-to-end suite on kind, CodeQL and the OpenSSF Scorecard.
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-[Apache License 2.0](LICENSE).
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).

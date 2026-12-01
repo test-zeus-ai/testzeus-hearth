@@ -3,10 +3,10 @@
   "apiVersion": "apiextensions.k8s.io/v1",
   "kind": "CustomResourceDefinition",
   "metadata": {
-    "name": "teams.hearth.dev"
+    "name": "teams.hearth.testzeus.com"
   },
   "spec": {
-    "group": "hearth.dev",
+    "group": "hearth.testzeus.com",
     "names": {
       "kind": "Team",
       "plural": "teams",
@@ -21,8 +21,13 @@
             "description": "Auto-generated derived type for TeamSpec via `CustomResource`",
             "properties": {
               "spec": {
-                "description": "A team: who may use the farm and how much. API keys are Secrets labelled\n`hearth.dev/team: <name>` with the key in `data.key`.",
+                "description": "A team: who may use the farm and how much. API keys are Secrets labelled\n`hearth.testzeus.com/team: <name>` with the key in `data.key`.",
                 "properties": {
+                  "admin": {
+                    "default": false,
+                    "description": "Admin teams manage the farm's hosts (the Macs and machines that run devices).",
+                    "type": "boolean"
+                  },
                   "maxSessions": {
                     "default": 0,
                     "description": "Most sessions the team runs at once; 0 means no limit.",

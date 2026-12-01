@@ -43,6 +43,10 @@ pub struct Config {
     pub ios: IosConfig,
     #[serde(default)]
     pub devices: Vec<DeviceGroup>,
+    /// The farm decides which devices run here (set by `hearth-agent join`); `devices` stays
+    /// empty.
+    #[serde(default)]
+    pub managed: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -220,6 +224,11 @@ impl Config {
         }
         if !self.gateway_url.starts_with("http") || !self.agent_url.starts_with("http") {
             bail!("gateway_url and agent_url must be http(s) URLs");
+        }
+        if self.managed && !self.devices.is_empty() {
+            bail!(
+                "this host's devices are chosen in the farm (managed = true); remove the [[devices]] entries"
+            );
         }
         for g in &self.devices {
             if g.pool.is_empty() || !g.pool.chars().all(id_char) {

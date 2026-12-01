@@ -7,6 +7,7 @@ mod cloud;
 mod connect;
 mod doctor;
 mod exec;
+mod hosts;
 mod install;
 mod kube;
 mod local;
@@ -108,7 +109,14 @@ enum Cmd {
     /// Manage teams and their keys.
     #[command(subcommand)]
     Keys(KeysCmd),
-    /// Print the token a device host's agent uses (hosts are listed under `agents:` in the values).
+    /// Macs and other device hosts: add one, choose its simulators, drain, remove (admin key).
+    Hosts {
+        #[command(subcommand)]
+        cmd: Option<hosts::HostsCmd>,
+        #[command(flatten)]
+        farm: FarmArgs,
+    },
+    /// Print the token of a host listed under `agents:` in the values (the older way; see `hosts`).
     AgentToken { host: String },
     /// Apps for device sessions.
     #[command(subcommand)]
@@ -159,10 +167,14 @@ enum KeysCmd {
         /// Most sessions the team runs at once; 0 means no limit.
         #[arg(long, default_value_t = 0)]
         max_sessions: u32,
+        /// Make it an admin team: its keys can add and manage hosts. Without it, an existing
+        /// team keeps what it has.
+        #[arg(long)]
+        admin: bool,
         #[arg(long)]
         dry_run: bool,
     },
-    /// List teams and their limits.
+    /// List teams, their limits and which are admins.
     List,
 }
 
@@ -214,13 +226,17 @@ fn main() -> Result<()> {
         Cmd::Keys(KeysCmd::Create {
             team,
             max_sessions,
+            admin,
             dry_run,
         }) => {
+            let p = saved()?;
+            let admin = admin || kube::team_is_admin(&p, &team);
             let key =
-                kube::create_team_key(&saved()?, &team, max_sessions, exec::Runner { dry_run })?;
+                kube::create_team_key(&p, &team, max_sessions, admin, exec::Runner { dry_run })?;
             if !dry_run {
                 println!(
-                    "Team {team} is ready (the farm picks up new keys within a few seconds).\nKey: {key}"
+                    "Team {team}{} is ready (the farm picks up new keys within a few seconds).\nKey: {key}",
+                    if admin { " (admin)" } else { "" }
                 );
             }
             Ok(())
@@ -229,6 +245,7 @@ fn main() -> Result<()> {
             print!("{}", kube::list_teams(&saved()?)?);
             Ok(())
         }
+        Cmd::Hosts { cmd, farm } => hosts::run(cmd, farm),
         Cmd::AgentToken { host } => {
             println!("{}", kube::agent_token(&saved()?, &host)?);
             Ok(())
@@ -248,7 +265,27 @@ fn main() -> Result<()> {
 }
 
 fn down(d: DownArgs) -> Result<()> {
-    let p = saved()?;
+    let p = match profile::load() {
+        Some(p) => p,
+        // No saved farm (made before profiles, or the file is gone): a kind cluster with the
+        // default name is the local farm.
+        None if exec::output("kind", &["get", "clusters"])
+            .is_ok_and(|out| out.lines().any(|l| l.trim() == local::DEFAULT_CLUSTER)) =>
+        {
+            println!(
+                "No saved farm; removing the local kind cluster {:?}.",
+                local::DEFAULT_CLUSTER
+            );
+            profile::Profile {
+                kind: "local".into(),
+                cluster: local::DEFAULT_CLUSTER.into(),
+                namespace: d.chart.namespace.clone(),
+                release: d.chart.release.clone(),
+                ..Default::default()
+            }
+        }
+        None => saved()?,
+    };
     let mut chart = d.chart;
     chart.namespace = p.namespace.clone();
     chart.release = p.release.clone();

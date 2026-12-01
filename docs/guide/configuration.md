@@ -4,14 +4,14 @@ Every value of the Helm chart (`charts/hearth/values.yaml`), with its default. S
 `-f values.yaml` or `--set key=value`; with `hearth up local`, pass `--set key=value`.
 
 ```bash
-helm show values oci://ghcr.io/hearth-dev/charts/hearth
+helm show values oci://ghcr.io/test-zeus-ai/charts/hearth
 ```
 
 ## Images
 
 | Value | Default | Meaning |
 | --- | --- | --- |
-| `image.registry` | `ghcr.io/hearth-dev` | Registry of the Hearth images |
+| `image.registry` | `ghcr.io/test-zeus-ai` | Registry of the Hearth images |
 | `image.tag` | `""` | Tag of `hearth-gateway` and `hearth-operator`; empty means the chart's `appVersion` |
 | `image.pullPolicy` | `IfNotPresent` | Pull policy of the gateway and operator |
 
@@ -105,7 +105,7 @@ Setting `pools` replaces the whole list, so copy the entries you want to keep.
 | Value | Default | Meaning |
 | --- | --- | --- |
 | `devicePools` | `[]` | Each entry becomes a `DevicePool` (`name` plus `spec`). See [Mobile devices](devices.md#declare-a-pool) |
-| `agents` | `[]` | Hosts that may run `hearth-agent`: `- host: mac-1`. Each gets a token in the Secret `<release>-agent-<host>`. See [Device agents on hosts](agents.md) |
+| `agents` | `[]` | Hosts configured in the values (the older way; [add Macs from the farm](hosts.md) instead): `- host: mac-1`. Each gets a token in the Secret `<release>-agent-<host>`. See [Device agents on hosts](agents.md) |
 | `android.image` | `""` | Image for in-cluster Android emulators; empty means `<registry>/hearth-android:35` (published for `linux/amd64`) |
 
 The chart always creates one more agent token, `<release>-agent-cluster`, for in-cluster emulator
@@ -118,9 +118,16 @@ pods.
 | `teams` | one team, `default` | Each entry makes a `Team` and a key Secret `<release>-key-<name>` |
 | `teams[].name` | | Team name |
 | `teams[].maxSessions` | `0` | Sessions at once; `0` means no limit |
+| `teams[].admin` | `false` (`true` for the chart's `default` team) | Its keys can add and manage hosts ([Add a Mac](hosts.md)) |
 | `teams[].key` | `""` | Empty generates a key on first install and keeps it; set it to use your own (at least 32 characters, or the chart refuses to render) |
 
 See [Teams and keys](teams-and-keys.md).
+
+!!! warning "`helm upgrade --reuse-values` and admin teams"
+    `--reuse-values` keeps the `teams` list of the earlier install, which had no `admin` field, so no
+    team is admin afterwards and `hearth hosts` answers `not_admin`. Add
+    `--set 'teams[0].name=default' --set 'teams[0].admin=true'` to the upgrade, or run
+    `hearth keys create <team> --admin`.
 
 ## Redis
 
@@ -188,11 +195,11 @@ And some fixed times, set in the code:
 ## Custom resources
 
 The chart ships three CRDs in `charts/hearth/crds/`: `BrowserPool` (`bpool`), `DevicePool`
-(`dpool`) and `Team`, all in the `hearth.dev/v1alpha1` group. Helm installs CRDs on first install
+(`dpool`) and `Team`, all in the `hearth.testzeus.com/v1alpha1` group. Helm installs CRDs on first install
 but never upgrades them; apply them yourself before upgrading the chart:
 
 ```bash
-helm show crds oci://ghcr.io/hearth-dev/charts/hearth | kubectl apply --server-side --force-conflicts -f -
+helm show crds oci://ghcr.io/test-zeus-ai/charts/hearth | kubectl apply --server-side --force-conflicts -f -
 ```
 
 `kubectl explain browserpool.spec` describes every field.

@@ -5,8 +5,10 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "Apache-2.0"
-repository = "https://github.com/hearth-dev/hearth"
+license = "AGPL-3.0-only"
+repository = "https://github.com/test-zeus-ai/testzeus-hearth"
+homepage = "https://testzeus.com/hearth"
+authors = ["TestZeus <https://testzeus.com>"]
 rust-version = "1.90"
 
 [workspace.dependencies]

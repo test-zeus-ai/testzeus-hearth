@@ -3,12 +3,14 @@ import { useAuth } from "../lib/auth";
 import { Link, type Route } from "../lib/router";
 import { useTheme } from "../lib/theme";
 import { Ember } from "./Ember";
+import { Wordmark } from "./Wordmark";
 
-const NAV: { to: string; label: string; match: Route["name"][] }[] = [
+const NAV: { to: string; label: string; match: Route["name"][]; admin?: boolean }[] = [
   { to: "/", label: "Sessions", match: ["sessions", "session"] },
   { to: "/pools", label: "Pools", match: ["pools"] },
   { to: "/apps", label: "Apps", match: ["apps"] },
   { to: "/connect", label: "Connect", match: ["connect"] },
+  { to: "/hosts", label: "Hosts", match: ["hosts", "host"], admin: true },
 ];
 
 export function ThemeToggle() {
@@ -40,6 +42,7 @@ export function ThemeToggle() {
 export function Layout({ route, children }: { route: Route; children: ReactNode }) {
   const { auth, logout } = useAuth();
   const team = auth.status === "signedIn" ? auth.team : "";
+  const admin = auth.status === "signedIn" && auth.admin;
   return (
     <>
       <a className="skip-link" href="#main">
@@ -47,12 +50,17 @@ export function Layout({ route, children }: { route: Route; children: ReactNode 
       </a>
       <header className="topbar">
         <div className="topbar__inner">
-          <Link to="/" className="brand" aria-label="Hearth home">
+          <Link to="/" className="brand" aria-label="Hearth by TestZeus, home">
             <Ember size={34} alive />
-            <span className="brand__name">Hearth</span>
+            <span className="brand__lockup" aria-hidden="true">
+              <span className="brand__name">Hearth</span>
+              <span className="brand__maker">
+                by <Wordmark className="brand__wordmark" aria-hidden="true" />
+              </span>
+            </span>
           </Link>
           <nav className="nav" aria-label="Main">
-            {NAV.map((n) => {
+            {NAV.filter((n) => !n.admin || admin).map((n) => {
               const current = n.match.includes(route.name);
               return (
                 <Link key={n.to} to={n.to} className="nav__link" aria-current={current ? "page" : undefined}>

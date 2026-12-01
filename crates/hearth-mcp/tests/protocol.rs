@@ -33,7 +33,7 @@ async fn tools_list_has_every_tool_with_a_schema() {
     let (mut c, _) = Client::ready(&url, KEY).await;
     let list = c.request("tools/list", json!({})).await;
     let tools = list["result"]["tools"].as_array().expect("tools");
-    assert_eq!(tools.len(), 21);
+    assert_eq!(tools.len(), 28);
     for t in tools {
         assert_eq!(t["inputSchema"]["type"], "object", "{}", t["name"]);
         assert!(

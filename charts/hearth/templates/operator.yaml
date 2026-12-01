@@ -10,10 +10,10 @@ metadata:
   name: {{ include "hearth.name" . }}-operator
   labels: {{- include "hearth.labels" . | nindent 4 }}
 rules:
-  - apiGroups: [hearth.dev]
+  - apiGroups: [hearth.testzeus.com]
     resources: [browserpools, devicepools, teams]
     verbs: [get, list, watch]
-  - apiGroups: [hearth.dev]
+  - apiGroups: [hearth.testzeus.com]
     resources: [browserpools/status, devicepools/status]
     verbs: [get, patch, update]
   - apiGroups: [""]

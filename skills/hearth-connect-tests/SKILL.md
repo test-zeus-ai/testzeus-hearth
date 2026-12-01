@@ -8,8 +8,8 @@ description: Point an existing Playwright, Selenium or Appium test suite at a He
 Goal: the user's existing tests run on the farm with the smallest possible change, reading the
 farm's URL and key from the environment.
 
-Docs: https://hearth.dev/guide/playwright/, https://hearth.dev/guide/selenium/,
-https://hearth.dev/guide/devices/
+Docs: https://test-zeus-ai.github.io/testzeus-hearth/guide/playwright/, https://test-zeus-ai.github.io/testzeus-hearth/guide/selenium/,
+https://test-zeus-ai.github.io/testzeus-hearth/guide/devices/
 
 ## Rules
 
@@ -48,7 +48,7 @@ and refuses a mismatch before connecting:
    `playwright` in Python, `com.microsoft.playwright` in Maven, `Microsoft.Playwright` in .NET).
 3. If they differ, either pin the client to the farm's `major.minor` (ask first: it changes the
    project's dependency) or ask the farm's operator to add a pool for the project's version
-   (https://hearth.dev/guide/pools-and-scaling/). Do not pass `?version=` to force a mismatched
+   (https://test-zeus-ai.github.io/testzeus-hearth/guide/pools-and-scaling/). Do not pass `?version=` to force a mismatched
    pool.
 
 ## 3. Wire the client
@@ -121,7 +121,7 @@ def browser(playwright, browser_name):
 
 `playwright.chromium().connect(ws + "/playwright/chromium", new BrowserType.ConnectOptions().setHeaders(Map.of("Authorization", "Bearer " + key)))`
 and `playwright.Chromium.ConnectAsync($"{ws}/playwright/chromium", new() { Headers = ... })`.
-Full examples: https://hearth.dev/guide/playwright/.
+Full examples: https://test-zeus-ai.github.io/testzeus-hearth/guide/playwright/.
 
 ### Selenium
 
@@ -199,7 +199,7 @@ e2e:
 ### A farm per CI run (kind)
 
 On a runner with Docker, the job can start its own farm: install the CLI with
-`curl -fsSL https://hearth.dev/install.sh | sh`, run `hearth up local`, then
+`curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh`, run `hearth up local`, then
 `export HEARTH_URL=http://localhost:8080 HEARTH_KEY="$(hearth key)"`. This costs several minutes
 of image pulls per run; a shared farm is faster.
 

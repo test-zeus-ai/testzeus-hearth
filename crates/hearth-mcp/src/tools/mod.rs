@@ -3,3 +3,4 @@
 mod browser;
 mod device;
 mod farm;
+mod hosts;

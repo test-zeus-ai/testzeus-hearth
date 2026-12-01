@@ -12,36 +12,53 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-size: var(--text-m);
-  line-height: 1.5;
-  font-feature-settings: "tnum" 1;
+  background-color: var(--bg);
+  /* The faint square grid behind the TestZeus docs hero. */
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
-}
-
-/* A faint paper grain and a warm glow from the hearth below the fold. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(120% 60% at 50% 115%, var(--ember-glow), transparent 60%),
-    repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--line) 18%, transparent) 3px 4px);
-  opacity: 0.55;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
 h2,
 h3 {
-  font-family: var(--font-display);
+  font-family: var(--font-sans);
   font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   margin: 0;
+}
+
+h1 {
+  font-size: var(--text-xl);
+}
+
+h2 {
+  font-size: var(--text-lg);
+}
+
+/* "///" section labels in mono, as in Hercules. */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+}
+
+.eyebrow::before {
+  content: "/// ";
+  content: "/// " / "";
+  color: var(--accent);
 }
 
 p {
@@ -49,7 +66,13 @@ p {
 }
 
 a {
-  color: inherit;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 code,
@@ -57,7 +80,12 @@ pre,
 kbd,
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.86em;
+  font-size: 0.88em;
+}
+
+:not(pre) > code {
+  background: var(--surface-2);
+  padding: 1px 4px;
 }
 
 button,
@@ -78,7 +106,6 @@ svg {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-radius: var(--radius-s);
 }
 
 .visually-hidden {
@@ -95,17 +122,16 @@ svg {
 
 .skip-link {
   position: absolute;
-  left: var(--space-4);
+  left: var(--space-2);
   top: -100px;
   z-index: 10;
   padding: var(--space-2) var(--space-3);
-  background: var(--ink);
-  color: var(--paper);
-  border-radius: var(--radius-s);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .skip-link:focus {
-  top: var(--space-3);
+  top: var(--space-2);
 }
 
 @media (prefers-reduced-motion: reduce) {

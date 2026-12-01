@@ -1,7 +1,7 @@
 # Appium with pytest (Python), Android and iOS
 
 Needs a farm with device pools (`DevicePool`s) that have devices, from `hearth-agent` on a host or
-in-cluster emulators, and your app uploaded. See [Mobile devices](https://hearth.dev/guide/devices/).
+in-cluster emulators, and your app uploaded. See [Mobile devices](https://test-zeus-ai.github.io/testzeus-hearth/guide/devices/).
 
 ```bash
 export HEARTH_URL=http://localhost:8080 HEARTH_KEY=hth_...

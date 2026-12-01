@@ -15,14 +15,14 @@ Neither needs your API key in the chat. The key stays in your environment or in 
 Paste this into your coding agent in your test project's folder:
 
 ```text
-Set up Hearth (open-source browser and device farm for Kubernetes, https://hearth.dev) for this
-project's end-to-end tests. Follow https://hearth.dev/guide/coding-agents/ and the hearth-setup
+Set up Hearth (open-source browser and device farm for Kubernetes, https://test-zeus-ai.github.io/testzeus-hearth) for this
+project's end-to-end tests. Follow https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/ and the hearth-setup
 and hearth-connect-tests skills (after `hearth skills install`).
 
 1. Look first: test frameworks and their versions, docker/kind/helm/kubectl, kube contexts.
 2. Ask me, one question at a time, with your best guess as the default: a local farm
    (`hearth up local`), AWS (`hearth up aws`), GCP (`hearth up gcp`), or an existing cluster.
-3. Install the CLI: curl -fsSL https://hearth.dev/install.sh | sh, then run `hearth doctor`.
+3. Install the CLI: curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh, then run `hearth doctor`.
 4. Never ask me for an API key or token, never print one, never write one to a committed file.
    Use `export HEARTH_KEY="$(hearth key)"` or ask me to export it in my own terminal.
 5. Bring the farm up (show me each command first; ask before anything that costs money) and
@@ -61,9 +61,12 @@ The tools follow the [HTTP API](api.md) and act with your key's team:
 | Live view | Take a screenshot of a running session's screen |
 | Apps | List uploaded apps and upload one for device sessions |
 | Connect | Get connection settings for Playwright, CDP, Selenium and Appium on this farm |
+| Hosts (admin keys) | List hosts and read one (`hosts_list`, `host_show`); add a Mac and get its join line (`host_add`); set its devices (`host_set_plan`); `host_drain`, `host_resume`, `host_remove` (needs `confirm: true`) |
 
-Your client lists the exact tools once the server is registered (`/mcp` in Claude Code). Stopping
-a session and uploading an app change the farm; agents should ask you first.
+The server has 28 tools; your client lists them once the server is registered (`/mcp` in Claude
+Code). Stopping a session, uploading an app and changing hosts change the farm; agents should ask
+you first. `host_add` returns the one-time join line for you to paste on the Mac; agents should
+show it to you and not store it.
 
 ### Claude Code
 
@@ -163,7 +166,7 @@ environment `HEARTH_URL` and, for remote farms, `HEARTH_KEY`.
 
 ## Skills
 
-The repository's [`skills/`](https://github.com/hearth-dev/hearth/tree/main/skills) folder holds
+The repository's [`skills/`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/skills) folder holds
 four skills in the [Agent Skills](https://agentskills.io) format, a folder each with a `SKILL.md`:
 
 | Skill | Use it to |
@@ -189,15 +192,15 @@ The repository is also a Claude Code plugin marketplace. The `hearth` plugin bri
 skills and registers the MCP server:
 
 ```text
-/plugin marketplace add hearth-dev/hearth
-/plugin install hearth@hearth
+/plugin marketplace add test-zeus-ai/testzeus-hearth
+/plugin install hearth@testzeus-hearth
 ```
 
 or from your shell:
 
 ```bash
-claude plugin marketplace add hearth-dev/hearth
-claude plugin install hearth@hearth
+claude plugin marketplace add test-zeus-ai/testzeus-hearth
+claude plugin install hearth@testzeus-hearth
 ```
 
 The plugin starts `hearth mcp` with `HEARTH_URL` and `HEARTH_KEY` from the environment Claude Code

@@ -1,10 +1,10 @@
-site_name: Hearth
-site_url: https://hearth.dev/
+site_name: TestZeus Hearth
+site_url: https://test-zeus-ai.github.io/testzeus-hearth/
 site_description: An open-source browser and device farm for Kubernetes. One URL for Playwright, Selenium and Appium.
-repo_url: https://github.com/hearth-dev/hearth
-repo_name: hearth-dev/hearth
+repo_url: https://github.com/test-zeus-ai/testzeus-hearth
+repo_name: test-zeus-ai/testzeus-hearth
 edit_uri: edit/main/docs/
-copyright: Hearth is licensed under Apache-2.0.
+copyright: <a href="https://testzeus.com/hearth">Hearth</a> by <a href="https://testzeus.com">TestZeus</a>, licensed under AGPL-3.0.
 
 docs_dir: ../docs
 site_dir: build
@@ -87,6 +87,7 @@ nav:
       - Playwright: guide/playwright.md
       - Selenium: guide/selenium.md
       - Mobile devices (Appium): guide/devices.md
+      - Add a Mac: guide/hosts.md
       - Device agents on hosts: guide/agents.md
       - The web UI: guide/ui.md
   - Run the farm:

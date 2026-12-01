@@ -8,14 +8,18 @@ sessions, recordings and apps, and can be limited in how many sessions it runs a
 A team is a `Team` resource:
 
 ```yaml
-apiVersion: hearth.dev/v1alpha1
+apiVersion: hearth.testzeus.com/v1alpha1
 kind: Team
 metadata:
   name: checkout
   namespace: hearth
 spec:
   maxSessions: 20      # 0 means no limit
+  admin: false         # true: its keys can add and manage hosts (Macs)
 ```
+
+Admin teams can manage the farm's device hosts ([Add a Mac in two minutes](hosts.md)); other teams
+get `403 not_admin` there. The chart's `default` team is an admin team.
 
 With the chart, list teams in values; each gets a `Team` and a key:
 
@@ -57,12 +61,12 @@ metadata:
   name: hearth-key-checkout
   namespace: hearth
   labels:
-    hearth.dev/team: checkout
+    hearth.testzeus.com/team: checkout
 stringData:
   key: hth_...
 ```
 
-- The operator reads every Secret with the `hearth.dev/team` label every 3 seconds and publishes
+- The operator reads every Secret with the `hearth.testzeus.com/team` label every 3 seconds and publishes
   the SHA-256 of each key to Redis. The gateway compares hashes; plain keys never reach Redis.
 - A team can have several keys: add more Secrets with the same label. That is how you rotate:
   add the new key, move your CI to it, delete the old Secret. A deleted key stops working within
@@ -85,7 +89,7 @@ For each team in values, the chart creates `<release>-key-<team>`:
 ```bash
 kubectl -n hearth create secret generic hearth-key-checkout-ci \
   --from-literal=key="hth_$(openssl rand -hex 32)"
-kubectl -n hearth label secret hearth-key-checkout-ci hearth.dev/team=checkout
+kubectl -n hearth label secret hearth-key-checkout-ci hearth.testzeus.com/team=checkout
 ```
 
 A Secret labelled for a team that has no `Team` resource still works; the team just has no limit.

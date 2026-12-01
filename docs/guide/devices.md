@@ -9,9 +9,11 @@ Appium session on it for you.
 A **device pool** is a set of identical devices, for example "Pixel 8, Android 15" or "iPad Air,
 iOS 27.2". Devices join a pool in one of two ways:
 
-- **Agents on hosts.** A machine outside the cluster runs `hearth-agent` next to its devices: a Mac
-  with iOS simulators, or a Linux or macOS machine with Android emulators. The agent reports its
-  devices to the gateway every few seconds. See [Device agents on hosts](agents.md).
+- **Hosts.** A machine outside the cluster runs `hearth-agent` next to its devices: a Mac with iOS
+  simulators, or a Linux or macOS machine with Android emulators. You add one with
+  `hearth hosts add` (or **Hosts** in the web UI) and one pasted line on the machine, then choose
+  its devices; the farm makes the device pools for you. See
+  [Add a Mac in two minutes](hosts.md).
 - **Emulator pods** (Android only). With `cluster:` set on a `DevicePool`, the operator runs
   Android emulators as pods, each with its own Appium and agent. The nodes need `/dev/kvm`.
 
@@ -21,8 +23,11 @@ again.
 
 ## Declare a pool
 
-Every device pool must exist as a `DevicePool`: the gateway refuses heartbeats for any other pool
-name (`403 unknown_pool`). In the chart values:
+Pools for hosts added from the farm are made from their plans
+([Choose its simulators](hosts.md#choose-its-simulators)); you do not declare them. Declare pools in
+the chart values for in-cluster emulators, and for hosts listed under `agents:` (the
+[older way](hosts.md#advanced-hosts-in-the-chart-values)). Such a host may only report devices of a
+declared `DevicePool` (`403 unknown_pool` otherwise). In the chart values:
 
 ```yaml
 devicePools:
@@ -30,7 +35,7 @@ devicePools:
     platform: android
     deviceName: Pixel 8
     osVersion: "15"
-    cluster: { warm: 1 }          # omit to use agents on hosts
+    cluster: { warm: 1 }          # omit for hosts listed under agents:
   - name: ipad-air
     platform: ios
     deviceName: iPad Air 11-inch (M4)
@@ -58,7 +63,7 @@ cluster:
   warm: 1                       # idle emulators kept booted
   image: ""                     # defaults to the chart's android.image
   resources: { cpu: "4", memory: 6Gi, shm: 512Mi }
-  nodeSelector: { hearth.dev/kvm: "true" }
+  nodeSelector: { hearth.testzeus.com/kvm: "true" }
   scaleDownDelaySeconds: 300    # idle emulators above warm go after this long
 ```
 
@@ -152,8 +157,8 @@ Put the reference in `appium:app`:
     });
     ```
 
-Runnable: [`examples/appium-python`](https://github.com/hearth-dev/hearth/tree/main/examples/appium-python)
-and [`examples/appium-node`](https://github.com/hearth-dev/hearth/tree/main/examples/appium-node).
+Runnable: [`examples/appium-python`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/appium-python)
+and [`examples/appium-node`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/appium-node).
 
 A session without `appium:app` starts on the device's home screen.
 

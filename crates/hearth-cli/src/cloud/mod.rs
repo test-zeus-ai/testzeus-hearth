@@ -52,7 +52,7 @@ pub fn finish(p: Profile) -> Result<()> {
     println!(
         "The gateway speaks plain HTTP. For anything beyond a trial, put it behind TLS (an Ingress\n\
          with cert-manager, or your cloud's certificate on the load balancer); see\n\
-         https://hearth.dev/guide/configuration/#exposing-the-gateway\n"
+         https://test-zeus-ai.github.io/testzeus-hearth/guide/configuration/#exposing-the-gateway\n"
     );
     Ok(())
 }

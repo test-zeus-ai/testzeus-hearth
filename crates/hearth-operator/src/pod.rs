@@ -14,7 +14,7 @@ use kube::api::ObjectMeta;
 
 use crate::crd::{BrowserPool, ProtocolName};
 
-pub const POOL_LABEL: &str = "hearth.dev/pool";
+pub const POOL_LABEL: &str = "hearth.testzeus.com/pool";
 pub const COMPONENT_LABEL: &str = "app.kubernetes.io/component";
 const NODE_PORT: i32 = 3000;
 
