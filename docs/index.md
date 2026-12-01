@@ -72,6 +72,6 @@ All guides are listed in the [guide index](guide/index.md).
 
 !!! note "Status"
     The first release is [v0.1.0](https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0),
-    a 0.x pre-release: APIs and CRDs may still change. Browsers (Playwright, CDP, Selenium), Android
+    0.x, so APIs and CRDs may still change before 1.0. Browsers (Playwright, CDP, Selenium), Android
     emulators and iOS simulators, the web UI, teams, limits, warm pools and recordings work today.
     Each guide says plainly what is not built yet.

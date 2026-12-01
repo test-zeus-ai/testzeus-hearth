@@ -6,7 +6,7 @@
 </h1>
 
 [![CI](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/ci.yml/badge.svg)](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/test-zeus-ai/testzeus-hearth?include_prereleases&sort=semver)](https://github.com/test-zeus-ai/testzeus-hearth/releases)
+[![Release](https://img.shields.io/github/v/release/test-zeus-ai/testzeus-hearth?sort=semver)](https://github.com/test-zeus-ai/testzeus-hearth/releases)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/test-zeus-ai/testzeus-hearth/badge)](https://scorecard.dev/viewer/?uri=github.com/test-zeus-ai/testzeus-hearth)
 [![Docs](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/docs.yml/badge.svg)](https://test-zeus-ai.github.io/testzeus-hearth)
@@ -27,7 +27,7 @@ per-minute bill, and the browsers run next to the apps they test. iOS capacity g
 Macs from the farm's UI with one pasted command.
 
 > Status: [v0.1.0](https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0), the first
-> release (a 0.x pre-release: APIs and CRDs may still change). Browsers (Playwright, CDP, Selenium),
+> release (0.x, so APIs and CRDs may still change before 1.0). Browsers (Playwright, CDP, Selenium),
 > Android emulators and iOS simulators, the web UI, teams, limits, warm pools and recordings all
 > work. See the [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
 
