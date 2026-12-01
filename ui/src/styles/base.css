@@ -45,7 +45,7 @@ h2 {
   font-size: var(--text-lg);
 }
 
-/* "///" section labels in mono, as in Hercules. */
+/* "///" section labels in mono. */
 .eyebrow {
   font-family: var(--font-mono);
   font-size: var(--text-xs);

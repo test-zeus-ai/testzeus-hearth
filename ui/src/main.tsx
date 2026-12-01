@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-// The TestZeus type set, the same as Hercules: Manrope for text, JetBrains Mono for code and
+// The TestZeus type set: Manrope for text, JetBrains Mono for code and
 // "///" labels, Silkscreen for the product name, dialog titles and status badges (all OFL).
 import "@fontsource/manrope/latin-400.css";
 import "@fontsource/manrope/latin-ext-400.css";

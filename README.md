@@ -23,9 +23,6 @@ It is for teams that run end-to-end tests in CI and want their own grid: no clie
 per-minute bill, and the browsers run next to the apps they test. iOS capacity grows by adding
 Macs from the farm's UI with one pasted command.
 
-Hearth is part of TestZeus open source, next to
-[Hercules](https://github.com/test-zeus-ai/testzeus-hercules), the open-source QA engine.
-
 > Status: early, no release yet. Browsers (Playwright, CDP, Selenium), Android emulators and iOS
 > simulators, the web UI, teams, limits, warm pools and recordings work today. See the
 > [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
@@ -195,4 +192,4 @@ issues privately: [SECURITY.md](SECURITY.md). This project follows the
 
 ## License
 
-[AGPL-3.0](LICENSE), like [Hercules](https://github.com/test-zeus-ai/testzeus-hercules). Ember, the fire spirit in the logo, keeps the browsers burning.
+[AGPL-3.0](LICENSE). Ember, the fire spirit in the logo, keeps the browsers burning.

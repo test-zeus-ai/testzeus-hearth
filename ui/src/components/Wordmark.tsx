@@ -1,7 +1,7 @@
 import type { SVGProps } from "react";
 
 /* The TestZeus wordmark ("TESTZEUS" with the bolt). The letter and bolt outlines are TestZeus's own
-   brand artwork, the same as in Hercules by TestZeus (docs/assets/brand/testzeus in that repo).
+   brand artwork.
    Inlined so the letters follow the theme through `currentColor`; the bolt keeps the TestZeus brand
    blue in both themes. Do not recolour the bolt, stretch or add effects. */
 

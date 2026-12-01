@@ -1,4 +1,4 @@
-/* Hearth docs: the TestZeus look, matching the Hearth web UI and Hercules by TestZeus.
+/* Hearth docs: the TestZeus look, matching the Hearth web UI.
    Manrope for text, JetBrains Mono for code, Silkscreen for the product name; slate ink,
    TestZeus blue as the one accent, square corners. Fonts are self-hosted (SIL OFL 1.1,
    licences in assets/fonts). */
@@ -152,7 +152,7 @@
   background: #f1f5f9;
 }
 
-/* Tight Manrope headings; h2 labels carry the "///" accent, as in Hercules. */
+/* Tight Manrope headings; h2 labels carry the "///" accent. */
 .md-typeset h1,
 .md-typeset h2,
 .md-typeset h3 {

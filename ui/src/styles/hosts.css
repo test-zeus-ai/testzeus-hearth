@@ -40,7 +40,7 @@
   padding: var(--space-4) var(--space-4) var(--space-2) var(--space-5);
 }
 
-/* Dialog titles in the TestZeus pixel face, as in Hercules. */
+/* Dialog titles in the TestZeus pixel face. */
 .dialog__title {
   font-family: var(--font-pixel);
   font-size: 14px;

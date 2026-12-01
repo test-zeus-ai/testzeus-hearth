@@ -8,9 +8,9 @@ All notable changes to Hearth are listed here. The format follows
 
 ### Changed
 - Hearth is now TestZeus Hearth (`github.com/test-zeus-ai/testzeus-hearth`, website
-  https://testzeus.com/hearth) and is licensed under **AGPL-3.0-only**, like Hercules. The CRD
+  https://testzeus.com/hearth) and is licensed under **AGPL-3.0-only**. The CRD
   group is `hearth.testzeus.com`, images and the chart live under `ghcr.io/test-zeus-ai`, and the
-  web UI uses the TestZeus look shared with the Hercules tester UI, with a blue-flame Ember.
+  web UI uses the TestZeus look, with a blue-flame Ember.
 
 ### Added (hosts: Macs and device machines managed from the farm)
 - Add a Mac in two steps: **Hosts → Add a Mac** in the UI (or `hearth hosts add`) gives a

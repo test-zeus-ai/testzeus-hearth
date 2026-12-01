@@ -31,7 +31,7 @@ reporting dashboards, codegen, AI features.
 
 1.0 ships a **small web UI** (mandatory): sessions list with filters, live view and take control,
 video and trace playback, queue and pool status, team keys. Docs live at **https://test-zeus-ai.github.io/testzeus-hearth**, served by
-GitHub Pages. License: **AGPL-3.0**, like Hercules.
+GitHub Pages. License: **AGPL-3.0**.
 
 ## 2. Feature set
 
@@ -282,5 +282,5 @@ ends a session on `DELETE`, or when no command arrives for `newCommandTimeout`.
 ## 6. Decisions
 
 - Name Hearth, CRD group `hearth.testzeus.com`, docs site on GitHub Pages.
-- License AGPL-3.0-only (was Apache-2.0 until 2026-12-01; changed to match Hercules).
+- License AGPL-3.0-only (was Apache-2.0 until 2026-12-01).
 - A small web UI ships in 1.0 (see Goals).
