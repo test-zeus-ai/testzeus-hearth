@@ -1,3 +1,7 @@
+---
+description: "Create a Hearth browser and device farm on AWS (EKS) or Google Cloud (GKE Autopilot) with one command."
+---
+
 # AWS and Google Cloud in one command
 
 `hearth up aws` and `hearth up gcp` create a cluster that grows and shrinks with your test load,

@@ -1,3 +1,7 @@
+---
+description: "Start a Hearth farm on your laptop with hearth up local, then install it on any Kubernetes cluster with Helm and connect your Playwright, Selenium and Appium tests."
+---
+
 # Getting started
 
 Video: [Hearth, in ninety seconds](videos.md#hearth-in-ninety-seconds) (1:09).

@@ -1,3 +1,7 @@
+---
+description: "How QA agents use a browser and device farm, and how Hercules, the open-source QA agent by TestZeus, runs its tests on Hearth."
+---
+
 # QA agents
 
 Video: [Hercules on Hearth](videos.md#7-hercules-on-hearth) (1:10).

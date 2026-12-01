@@ -1,3 +1,7 @@
+---
+description: "Run Playwright tests (Node, Python, Java, .NET) on a self-hosted Kubernetes browser farm: Chromium, Firefox and WebKit, one fresh browser per session."
+---
+
 # Playwright
 
 Video: [Run your Playwright tests on Hearth](videos.md#1-run-your-playwright-tests-on-hearth) (1:27).

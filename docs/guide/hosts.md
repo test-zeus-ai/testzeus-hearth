@@ -1,3 +1,7 @@
+---
+description: "Add Macs to your Hearth farm with one pasted command and choose the iOS simulators and Android emulators each one runs."
+---
+
 # Add a Mac in two minutes
 
 iOS simulators only run on macOS, so a farm's iOS capacity grows by adding Macs, not Kubernetes

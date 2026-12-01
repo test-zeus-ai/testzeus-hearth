@@ -1,3 +1,7 @@
+---
+description: "Narrated videos of Hearth: Playwright, Selenium and Appium on Kubernetes, live view and take control, pools and limits, coding agents and Hercules."
+---
+
 # Videos
 
 Short videos of Hearth, with a spoken walkthrough and subtitles. They were recorded on a real

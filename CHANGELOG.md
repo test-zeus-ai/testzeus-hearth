@@ -8,7 +8,7 @@ All notable changes to Hearth are listed here. The format follows
 
 ### Changed
 - Hearth is now TestZeus Hearth (`github.com/test-zeus-ai/testzeus-hearth`, website
-  https://testzeus.com/hearth) and is licensed under **AGPL-3.0-only**. The CRD
+  https://test-zeus-ai.github.io/testzeus-hearth/) and is licensed under **AGPL-3.0-only**. The CRD
   group is `hearth.testzeus.com`, images and the chart live under `ghcr.io/test-zeus-ai`, and the
   web UI uses the TestZeus look, with a blue-flame Ember.
 - The default browser pools run Playwright 1.65 (was 1.64). Use a 1.65.x client, or add a pool

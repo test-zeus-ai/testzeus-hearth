@@ -1,10 +1,10 @@
 site_name: TestZeus Hearth
 site_url: https://test-zeus-ai.github.io/testzeus-hearth/
-site_description: An open-source browser and device farm for Kubernetes. One URL for Playwright, Selenium and Appium.
+site_description: Hearth is an open-source, self-hosted browser and device farm for Kubernetes by TestZeus. One URL for Playwright, Selenium Grid and Appium, with iOS simulators, Android emulators, live view and a video of every session. Built in to the Hercules QA agent.
 repo_url: https://github.com/test-zeus-ai/testzeus-hearth
 repo_name: test-zeus-ai/testzeus-hearth
 edit_uri: edit/main/docs/
-copyright: <a href="https://testzeus.com/hearth">Hearth</a> by <a href="https://testzeus.com">TestZeus</a>, licensed under AGPL-3.0.
+copyright: <a href="https://github.com/test-zeus-ai/testzeus-hearth">Hearth</a> by <a href="https://testzeus.com">TestZeus</a>, licensed under AGPL-3.0. From the makers of <a href="https://testzeus.com/hercules">Hercules</a>, the open-source QA agent.
 
 docs_dir: ../docs
 site_dir: build
@@ -15,6 +15,7 @@ exclude_docs: |
 
 theme:
   name: material
+  custom_dir: overrides
   logo: assets/ember.svg
   favicon: assets/ember.svg
   font: false
@@ -43,6 +44,20 @@ theme:
     - content.code.copy
     - search.suggest
     - toc.follow
+
+extra:
+  keywords: self-hosted browser farm, device farm, Kubernetes Selenium Grid, Playwright grid, Appium iOS simulator, Android emulator farm, BrowserStack alternative, Sauce Labs alternative, open-source test grid, TestZeus, Hercules QA agent
+  generator: false
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/test-zeus-ai/testzeus-hearth
+      name: Hearth on GitHub
+    - icon: fontawesome/solid/bolt
+      link: https://testzeus.com
+      name: TestZeus
+    - icon: fontawesome/solid/robot
+      link: https://testzeus.com/hercules
+      name: Hercules, the open-source QA agent
 
 extra_css:
   - assets/hearth.css

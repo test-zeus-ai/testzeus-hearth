@@ -1,5 +1,6 @@
 ---
-title: Hearth
+description: "Hearth by TestZeus: an open-source, self-hosted browser and device farm for Kubernetes. Run Playwright, Selenium and Appium tests on one URL, with live view and video."
+title: "Hearth: open-source browser and device farm for Kubernetes"
 hide:
   - navigation
 ---
@@ -58,6 +59,14 @@ recordings, pools, app uploads and copy-paste connect snippets. See [The web UI]
 | Look up a Helm value | [Configuration](guide/configuration.md) |
 | Fix an error message | [Troubleshooting](guide/troubleshooting.md) |
 | Call the HTTP API | [HTTP API](guide/api.md) |
+
+## From the makers of Hercules
+
+Hearth is made by [TestZeus](https://testzeus.com). [Hercules](https://github.com/test-zeus-ai/testzeus-hercules)
+([website](https://testzeus.com/hercules)), the TestZeus open-source QA agent, tests web apps,
+APIs and mobile apps from plain-language cases, and Hearth is its first built-in cloud: run a
+passed Hercules test on your own farm with `hercules cloud run <run> --cloud hearth`. See
+[QA agents and Hercules](guide/qa-agents.md) and the [videos](guide/videos.md).
 
 All guides are listed in the [guide index](guide/index.md).
 

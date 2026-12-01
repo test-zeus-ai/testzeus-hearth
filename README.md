@@ -10,10 +10,13 @@
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/test-zeus-ai/testzeus-hearth/badge)](https://scorecard.dev/viewer/?uri=github.com/test-zeus-ai/testzeus-hearth)
 [![Docs](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/docs.yml/badge.svg)](https://test-zeus-ai.github.io/testzeus-hearth)
+[![TestZeus](https://img.shields.io/badge/by-TestZeus-1d4ed8.svg)](https://testzeus.com)
+[![Hercules](https://img.shields.io/badge/works%20with-Hercules-2563eb.svg)](https://github.com/test-zeus-ai/testzeus-hercules)
 [![Playwright 1.65](https://img.shields.io/badge/Playwright-1.65-2ead33.svg)](https://test-zeus-ai.github.io/testzeus-hearth/guide/playwright/)
 
 Hearth is an open-source browser and device farm for Kubernetes by [TestZeus](https://testzeus.com)
-([website](https://testzeus.com/hearth), [docs](https://test-zeus-ai.github.io/testzeus-hearth/)).
+([docs](https://test-zeus-ai.github.io/testzeus-hearth/), [videos](docs/guide/videos.md)), the makers of
+[Hercules](https://github.com/test-zeus-ai/testzeus-hercules), the open-source QA agent.
 You install one Helm chart; from
 then on your Playwright, Selenium and Appium tests point at one URL. Hearth starts a fresh browser
 for every session, queues requests when the farm is full, grows and shrinks its pools, and keeps a
@@ -231,7 +234,7 @@ recording is there, and running sessions show live.
 
 ## Documentation
 
-Everything is at **[hearth.testzeus.com](https://test-zeus-ai.github.io/testzeus-hearth)**, also readable in [`docs/guide`](docs/guide/index.md):
+Everything is at **[test-zeus-ai.github.io/testzeus-hearth](https://test-zeus-ai.github.io/testzeus-hearth/)**, also readable in [`docs/guide`](docs/guide/index.md):
 
 | Guide | |
 | --- | --- |
@@ -274,6 +277,13 @@ Bug reports, docs fixes and features are welcome. See [CONTRIBUTING.md](CONTRIBU
 lists the build, test and lint commands. Questions go to [Discussions](SUPPORT.md); report security
 issues privately: [SECURITY.md](SECURITY.md). This project follows the
 [Contributor Covenant](CODE_OF_CONDUCT.md) and is run as described in [GOVERNANCE.md](GOVERNANCE.md).
+
+## Part of TestZeus
+
+Hearth is made by [TestZeus](https://testzeus.com), the team behind
+[Hercules](https://github.com/test-zeus-ai/testzeus-hercules) ([website](https://testzeus.com/hercules)), the open-source QA agent that tests web apps,
+APIs and mobile apps from plain-language cases and runs them on Hearth, BrowserStack, Sauce Labs
+or TestMu AI. Hearth is Hercules's free, self-hosted farm.
 
 ## License
 

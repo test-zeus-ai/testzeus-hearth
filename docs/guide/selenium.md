@@ -1,3 +1,7 @@
+---
+description: "A self-hosted Selenium Grid on Kubernetes: point RemoteWebDriver at Hearth's /wd/hub for Chrome and Firefox, with queueing, team limits and video."
+---
+
 # Selenium
 
 Video: [Selenium on the same URL](videos.md#3-selenium-on-the-same-url) (0:45).

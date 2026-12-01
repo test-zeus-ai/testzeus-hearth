@@ -1,15 +1,23 @@
 apiVersion: v2
 name: hearth
-description: A browser and device farm for Kubernetes. One URL for Playwright, Selenium and Appium.
+description: Open-source browser and device farm for Kubernetes. One URL for Playwright, Selenium and Appium, with iOS simulators, Android emulators, live view and video. By TestZeus.
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
-home: https://testzeus.com/hearth
+home: https://test-zeus-ai.github.io/testzeus-hearth/
+icon: https://test-zeus-ai.github.io/testzeus-hearth/assets/ember.svg
 sources:
   - https://github.com/test-zeus-ai/testzeus-hearth
-keywords: [playwright, selenium, appium, browser, testing, grid]
+keywords: [playwright, selenium, selenium-grid, appium, browser-farm, device-farm, ios-simulator, android-emulator, e2e-testing, testing, kubernetes, testzeus, hercules]
 annotations:
   licenses: AGPL-3.0-only
+  artifacthub.io/links: |
+    - name: Documentation
+      url: https://test-zeus-ai.github.io/testzeus-hearth/
+    - name: TestZeus
+      url: https://testzeus.com
+    - name: Hercules, the open-source QA agent
+      url: https://github.com/test-zeus-ai/testzeus-hercules
 maintainers:
   - name: TestZeus
     url: https://testzeus.com

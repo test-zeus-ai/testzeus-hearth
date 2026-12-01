@@ -1,3 +1,7 @@
+---
+description: "Give Claude Code, Codex, Cursor, Copilot and Gemini CLI access to your test farm with the hearth mcp server and agent skills."
+---
+
 # Coding agents
 
 Video: [Let your coding agent use the farm](videos.md#6-let-your-coding-agent-use-the-farm) (0:56).

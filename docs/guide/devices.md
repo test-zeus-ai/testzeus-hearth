@@ -1,3 +1,7 @@
+---
+description: "Run Appium tests on iOS simulators and Android emulators with Hearth: upload apps once, pick devices by capability, watch and control them live."
+---
+
 # Mobile devices (Appium)
 
 Video: [iOS simulators and Android emulators](videos.md#4-ios-simulators-and-android-emulators) (1:06).
