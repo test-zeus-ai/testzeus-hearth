@@ -8,9 +8,6 @@ edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/test-zeus-ai/testzeus-hearth"
 homepage = "https://test-zeus-ai.github.io/testzeus-hearth/"
-documentation = "https://test-zeus-ai.github.io/testzeus-hearth/"
-keywords = ["kubernetes", "playwright", "selenium", "appium", "testing"]
-categories = ["development-tools::testing", "command-line-utilities"]
 authors = ["TestZeus <https://testzeus.com>"]
 rust-version = "1.90"
 

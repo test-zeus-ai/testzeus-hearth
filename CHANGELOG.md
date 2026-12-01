@@ -60,7 +60,7 @@ All notable changes to Hearth are listed here. The format follows
 
 ### Changed (dependencies)
 - Rust: prometheus-client 0.26, tower-http 0.7, rand 0.10, toml 1, sha2 0.11. UI: TypeScript 7.
-  Images: the UI build stage on Node 24 LTS, the Android emulator image on Ubuntu 26.04.
+  Images: the UI build stage on Node 24 LTS (the Android image stays on Ubuntu 24.04 LTS).
 - e2e and the Appium Node example: WebdriverIO 10, selenium-webdriver 4.54, ws 8.23, and a fixed
   minimatch under archiver; `npm audit` reports no vulnerabilities.
 - GitHub Actions pinned to their latest major versions.
