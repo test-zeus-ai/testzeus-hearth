@@ -26,9 +26,10 @@ It is for teams that run end-to-end tests in CI and want their own grid: no clie
 per-minute bill, and the browsers run next to the apps they test. iOS capacity grows by adding
 Macs from the farm's UI with one pasted command.
 
-> Status: early, no release yet. Browsers (Playwright, CDP, Selenium), Android emulators and iOS
-> simulators, the web UI, teams, limits, warm pools and recordings work today. See the
-> [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
+> Status: [v0.1.0](https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0), the first
+> release (a 0.x pre-release: APIs and CRDs may still change). Browsers (Playwright, CDP, Selenium),
+> Android emulators and iOS simulators, the web UI, teams, limits, warm pools and recordings all
+> work. See the [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
 
 ## Get started in one line
 
