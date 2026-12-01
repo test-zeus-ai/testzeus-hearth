@@ -30,7 +30,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 sha2 = "0.10"
 hex = "0.4"
-rand = "0.9"
+rand = "0.10"
 uuid = { version = "1", features = ["v4", "v7"] }
 object_store = { version = "0.14", features = ["aws"] }
 kube = { version = "5.2", features = ["runtime", "derive", "client"] }
