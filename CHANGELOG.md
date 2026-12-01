@@ -6,6 +6,8 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-02
+
 ### Changed
 - Hearth is now TestZeus Hearth (`github.com/test-zeus-ai/testzeus-hearth`, website
   https://test-zeus-ai.github.io/testzeus-hearth/) and is licensed under **AGPL-3.0-only**. The CRD
@@ -91,7 +93,7 @@ All notable changes to Hearth are listed here. The format follows
 - W3C commands on an existing session accept the session id alone (many clients send the key
   only on new session).
 
-The first release is being prepared. What is in the code today:
+What the first release includes:
 
 ### Playwright browsers on Kubernetes (M1)
 
@@ -199,3 +201,6 @@ The first release is being prepared. What is in the code today:
 
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
+
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0

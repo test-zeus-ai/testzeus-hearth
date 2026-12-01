@@ -161,7 +161,7 @@ jobs:
         with:
           generate_release_notes: true
           # 0.x releases are pre-releases until the API is stable.
-          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/hearth-*.tar.gz
             dist/install.sh

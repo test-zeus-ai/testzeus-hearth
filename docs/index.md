@@ -71,6 +71,7 @@ passed Hercules test on your own farm with `hercules cloud run <run> --cloud hea
 All guides are listed in the [guide index](guide/index.md).
 
 !!! note "Status"
-    Hearth is early: there is no release yet. Browsers (Playwright, CDP, Selenium), Android
+    The first release is [v0.1.0](https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0),
+    0.x, so APIs and CRDs may still change before 1.0. Browsers (Playwright, CDP, Selenium), Android
     emulators and iOS simulators, the web UI, teams, limits, warm pools and recordings work today.
     Each guide says plainly what is not built yet.
