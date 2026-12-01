@@ -110,7 +110,7 @@ export function ControlSurface({ kind, natural, send, onRelease }: Props) {
     if ((e.metaKey || e.ctrlKey) && (e.key === "v" || e.key === "V")) return; // the paste event sends it
     e.preventDefault();
     if (kind === "browser") {
-      const m = browserKeyMessage(action, e.key);
+      const m = browserKeyMessage(action, e.key, { ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey });
       if (m) send(m);
     } else if (action === "down") {
       const text = deviceKeyText(e.key);

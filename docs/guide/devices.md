@@ -1,5 +1,7 @@
 # Mobile devices (Appium)
 
+Video: [iOS simulators and Android emulators](videos.md#4-ios-simulators-and-android-emulators) (1:06).
+
 Appium clients use the same `/wd/hub` as Selenium. When the capabilities say `platformName:
 Android` or `iOS`, the gateway picks a device instead of a browser, gets it ready, and opens an
 Appium session on it for you.

@@ -115,7 +115,11 @@ describe("gestureToMessage (device)", () => {
 describe("keys", () => {
   it("passes DOM keys to browsers but keeps Escape local", () => {
     expect(browserKeyMessage("down", "Enter")).toEqual({ type: "key", action: "down", key: "Enter" });
-    expect(browserKeyMessage("up", "a")).toEqual({ type: "key", action: "up", key: "a" });
+    expect(browserKeyMessage("down", "_")).toEqual({ type: "text", text: "_" });
+    expect(browserKeyMessage("down", "A")).toEqual({ type: "text", text: "A" });
+    expect(browserKeyMessage("up", "a")).toBeNull();
+    expect(browserKeyMessage("down", "a", { ctrl: true })).toEqual({ type: "key", action: "down", key: "a" });
+    expect(browserKeyMessage("up", "a", { ctrl: true })).toEqual({ type: "key", action: "up", key: "a" });
     expect(browserKeyMessage("down", "Escape")).toBeNull();
     expect(browserKeyMessage("down", "Dead")).toBeNull();
   });

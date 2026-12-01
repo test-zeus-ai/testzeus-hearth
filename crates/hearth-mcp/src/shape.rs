@@ -40,16 +40,16 @@ fn pool(p: &Value) -> Value {
     Value::Object(out)
 }
 
-/// `list_sessions`: one compact line of facts per session.
-pub fn session_list(sessions: &Value) -> Value {
+/// `list_sessions`: one compact line of facts per session, with its page in the farm's UI.
+pub fn session_list(base: &str, sessions: &Value) -> Value {
     let rows: Vec<Value> = sessions
         .as_array()
-        .map(|ss| ss.iter().map(session_row).collect())
+        .map(|ss| ss.iter().map(|s| session_row(base, s)).collect())
         .unwrap_or_default();
     json!({ "count": rows.len(), "sessions": rows })
 }
 
-fn session_row(s: &Value) -> Value {
+fn session_row(base: &str, s: &Value) -> Value {
     let mut row = Map::new();
     for key in [
         "id",
@@ -68,6 +68,10 @@ fn session_row(s: &Value) -> Value {
     }
     if let Some(secs) = duration_secs(s) {
         row.insert("durationSecs".into(), json!(secs));
+    }
+    // Agents link people to the session; without the address they make one up.
+    if let Some(id) = s.get("id").and_then(Value::as_str) {
+        row.insert("webUi".into(), json!(format!("{base}/sessions/{id}")));
     }
     Value::Object(row)
 }
@@ -150,10 +154,11 @@ mod tests {
         let list = json!([{"id": "a", "team": "qa", "pool": "p", "protocol": "webdriver",
             "state": "done", "pod": "pod-1", "createdMs": 1, "startedMs": 1000, "endedMs": 13_460,
             "error": null, "artifacts": ["video.mp4"], "artifactPrefix": "qa/x"}]);
-        let out = session_list(&list);
+        let out = session_list("http://farm", &list);
         assert_eq!(out["count"], 1);
         let row = &out["sessions"][0];
         assert_eq!(row["durationSecs"], 12.5);
+        assert_eq!(row["webUi"], "http://farm/sessions/a");
         assert!(row.get("pod").is_none() && row.get("error").is_none());
     }
 

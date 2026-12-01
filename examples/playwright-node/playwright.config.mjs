@@ -12,16 +12,22 @@ const farm = (engine) => ({
   name: engine,
   use: {
     browserName: engine,
+    // Playwright Test asks for headless unless told otherwise; headless farm sessions have no video
+    // and no live view.
+    headless: false,
     connectOptions: {
       wsEndpoint: `${ws}/playwright/${engine}`,
-      // A header keeps the key out of URLs in logs and reports.
-      headers: { Authorization: `Bearer ${key}` },
+      // A header keeps the key out of URLs in logs and reports. x-hearth-name names the session,
+      // so it can be found in the farm's UI and with GET /api/sessions?name=.
+      headers: { Authorization: `Bearer ${key}`, "x-hearth-name": `example suite, ${engine}` },
     },
   },
 });
 
 export default defineConfig({
   testDir: "tests",
+  // Every test in its own worker, and so its own browser on the farm.
+  fullyParallel: true,
   workers: 4,
   // Longer than the pool's queue timeout, in case the farm is busy.
   timeout: 180_000,

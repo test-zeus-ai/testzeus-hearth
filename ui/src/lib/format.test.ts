@@ -8,6 +8,7 @@ import {
   maskKey,
   poolSubtitle,
   sessionDuration,
+  sessionSettled,
   shortHash,
 } from "./format";
 import type { Pool, Session } from "./types";
@@ -60,6 +61,8 @@ describe("formatBytes", () => {
 describe("sessionDuration", () => {
   const base: Session = { id: "s", team: "t", pool: "p", engine: "chromium", protocol: "playwright", state: "running", createdMs: 0, artifacts: [] };
   it("is undefined until the session starts", () => expect(sessionDuration(base, 50)).toBeUndefined());
+  it("is undefined for a session that failed before it started", () =>
+    expect(sessionDuration({ ...base, startedMs: null, endedMs: 30 }, 50)).toBeUndefined());
   it("runs to now while live", () => expect(sessionDuration({ ...base, startedMs: 10 }, 50)).toBe(40));
   it("stops at the end", () => expect(sessionDuration({ ...base, startedMs: 10, endedMs: 30 }, 50)).toBe(20));
 });
@@ -98,4 +101,13 @@ describe("capacity", () => {
   it("survives a zero maximum", () => {
     expect(capacity(pool({ maxSessions: 0, leased: 1 })).busyShare).toBe(1);
   });
+});
+
+describe("sessionSettled", () => {
+  const s = { id: "x", team: "t", pool: "p", protocol: "playwright", artifacts: [], createdMs: 0 } as unknown as Session;
+  it("keeps polling a running session", () => expect(sessionSettled({ ...s, state: "running" }, 100)).toBe(false));
+  it("keeps polling just after the end, for late artifacts", () =>
+    expect(sessionSettled({ ...s, state: "done", endedMs: 1_000 }, 5_000)).toBe(false));
+  it("stops once the grace period is over", () =>
+    expect(sessionSettled({ ...s, state: "done", endedMs: 1_000 }, 40_000)).toBe(true));
 });

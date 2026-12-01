@@ -1,0 +1,40 @@
+1
+00:00:00,900 --> 00:00:02,640
+Selenium on the same URL.
+
+2
+00:00:02,640 --> 00:00:06,190
+A Grid-compatible endpoint, for Chrome and Firefox.
+
+3
+00:00:06,540 --> 00:00:10,100
+If your tests use Selenium, you don't need a separate grid.
+
+4
+00:00:10,100 --> 00:00:13,790
+Point the remote WebDriver at the farm's slash W D slash hub.
+
+5
+00:00:14,390 --> 00:00:15,900
+Here's the Python example.
+
+6
+00:00:15,900 --> 00:00:22,830
+The key is the basic-auth password; the user name can be anything. hearth options can name the session, or pick a pool.
+
+7
+00:00:23,440 --> 00:00:23,860
+Run it.
+
+8
+00:00:23,860 --> 00:00:30,790
+Each test gets a fresh Chrome or Firefox in its own pod, with the same queue and the same team limits as Playwright.
+
+9
+00:00:32,790 --> 00:00:40,720
+In the UI, these sessions show the WebDriver protocol, their names, and a video, like every other session.
+
+10
+00:00:41,330 --> 00:00:43,920
+Next: iOS simulators and Android emulators.
+

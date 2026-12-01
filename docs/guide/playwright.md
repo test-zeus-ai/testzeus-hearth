@@ -1,5 +1,7 @@
 # Playwright
 
+Video: [Run your Playwright tests on Hearth](videos.md#1-run-your-playwright-tests-on-hearth) (1:27).
+
 Hearth speaks Playwright's own remote protocol. Your tests call `connect` instead of `launch`;
 everything after that is ordinary Playwright. No plugin, no wrapper.
 
@@ -67,13 +69,21 @@ const ws = process.env.HEARTH_URL!.replace(/^http/, "ws");
 
 export default defineConfig({
   use: {
+    // Playwright Test asks for a headless browser unless told otherwise, and a headless session
+    // has no video and no live view. Headed is what the farm is for.
+    headless: false,
     connectOptions: {
       wsEndpoint: `${ws}/playwright/chromium`,
-      headers: { Authorization: `Bearer ${process.env.HEARTH_KEY}` },
+      headers: { Authorization: `Bearer ${process.env.HEARTH_KEY}`, "x-hearth-name": "checkout suite" },
     },
   },
 });
 ```
+
+!!! warning "Set `headless: false`"
+    Playwright Test sends `headless: true` by default, and the farm honours it: the session runs, but
+    it has no recording and the live view stays empty. Set `headless: false` in `use` (it costs
+    nothing on the farm: the browser draws on the pod's virtual screen, not yours).
 
 Runnable: [`examples/playwright-node`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/examples/playwright-node).
 

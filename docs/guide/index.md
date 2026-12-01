@@ -11,6 +11,8 @@ Short guides, one task each. Start with [Getting started](getting-started.md).
 | [Architecture](architecture.md) | Gateway, operator, browser pods, device agents, Redis and storage, and how a session flows |
 | [AWS and Google Cloud](cloud.md) | `hearth up aws` (EKS) and `hearth up gcp` (GKE Autopilot): what each creates, options, tearing down |
 | [The hearth command](cli.md) | Every `hearth` command: setup, sessions, keys, apps, connect, doctor, MCP, skills |
+| [QA agents and Hercules](qa-agents.md) | What a QA agent gets from Hearth; Hercules, the open-source QA agent, running its tests on your farm |
+| [Videos](videos.md) | Short narrated videos of every part of Hearth, with the steps to do the same |
 | [Coding agents](coding-agents.md) | The `hearth mcp` server for Claude Code, Codex, Cursor, VS Code and Gemini CLI; agent skills and the plugin marketplace |
 
 ## Connect your tests

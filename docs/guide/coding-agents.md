@@ -1,5 +1,7 @@
 # Coding agents
 
+Video: [Let your coding agent use the farm](videos.md#6-let-your-coding-agent-use-the-farm) (0:56).
+
 Hearth gives coding agents two things:
 
 - **An MCP server**, `hearth mcp`, so an agent can look at the farm itself: which pools are ready,

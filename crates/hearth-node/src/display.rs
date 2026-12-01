@@ -120,6 +120,31 @@ impl Recorder {
             tracing::warn!("ffmpeg did not stop in time; killing it");
             let _ = self.child.kill().await;
         }
+        finalize(&self.path).await;
         self.path
     }
+}
+
+/// Rewrites the fragmented recording as a plain MP4 with its index first (a copy, no re-encode).
+/// The fragmented file survives a killed ffmpeg, but players cannot tell its length up front: a
+/// 26-second session showed as 0:03 and could not be seeked. Keeps the fragmented file if this
+/// fails.
+async fn finalize(path: &Path) {
+    let tmp = path.with_extension("final.mp4");
+    let ok = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(path)
+        .args(["-c", "copy", "-movflags", "+faststart"])
+        .arg(&tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .status()
+        .await
+        .is_ok_and(|s| s.success());
+    if ok && tokio::fs::rename(&tmp, path).await.is_ok() {
+        return;
+    }
+    tracing::warn!("could not finalize the recording; keeping the fragmented file");
+    let _ = tokio::fs::remove_file(&tmp).await;
 }

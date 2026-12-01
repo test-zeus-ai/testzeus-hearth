@@ -1,0 +1,72 @@
+1
+00:00:00,900 --> 00:00:02,190
+Hercules on Hearth.
+
+2
+00:00:02,190 --> 00:00:06,350
+The open-source QA agent, running its tests on your own farm.
+
+3
+00:00:06,700 --> 00:00:09,530
+Hercules tests your app the way a tester does.
+
+4
+00:00:09,530 --> 00:00:15,360
+You write the case in plain words, and it plans it, runs it, and checks every expected outcome.
+
+5
+00:00:15,360 --> 00:00:19,420
+Hearth is its first built-in cloud: free, and on your own cluster.
+
+6
+00:00:20,020 --> 00:00:25,710
+Connect once: pipe the key in, with the farm's address. hercules cloud check confirms the farm answers,
+
+7
+00:00:25,710 --> 00:00:28,530
+and that a pool runs Hercules's Playwright version.
+
+8
+00:00:29,130 --> 00:00:34,050
+Here's the case, in Gherkin: sign in to the Swag Labs demo shop, and see the products page.
+
+9
+00:00:34,640 --> 00:00:36,020
+Run it with Hercules.
+
+10
+00:00:36,020 --> 00:00:39,290
+It passed: every step, and every expected outcome.
+
+11
+00:00:41,300 --> 00:00:43,260
+Now run the passed run on the farm.
+
+12
+00:00:43,260 --> 00:00:49,470
+Hercules exports it as a pytest Playwright test, runs it in a browser on Hearth, and prints the session's link.
+
+13
+00:00:51,460 --> 00:00:54,330
+The session is on the farm, named after the case.
+
+14
+00:00:54,330 --> 00:00:57,090
+Watch it live, take control, or play the video.
+
+15
+00:00:57,690 --> 00:01:01,980
+For CI, hercules cloud bundle writes the same test as a project.
+
+16
+00:01:01,980 --> 00:01:05,130
+Run pytest, with HEARTH URL and HEARTH KEY set.
+
+17
+00:01:05,720 --> 00:01:07,940
+Hearth and Hercules are both open source.
+
+18
+00:01:07,940 --> 00:01:09,030
+The links are below.
+

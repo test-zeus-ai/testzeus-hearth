@@ -132,7 +132,8 @@ Raise the pool's `resources.memory` and `resources.shm`. Chromium needs a large 
 
 ### Sessions work but have no video
 
-- The session was headless; only headed sessions are recorded.
+- The session was headless; only headed sessions are recorded. Playwright Test asks for headless
+  unless `use: { headless: false }` is set in `playwright.config`.
 - No bucket is configured: the gateway's Secret has an empty `HEARTH_S3_BUCKET`.
 - The upload failed. The browser pod logs `artifact upload failed`; since the pod is deleted right
   after, look in your log store. Pods upload through the gateway, so check the gateway's storage

@@ -1,5 +1,7 @@
 # The web UI
 
+Video: [Watch a session live, and take control](videos.md#2-watch-a-session-live-and-take-control) (1:07).
+
 The gateway serves a small web UI on the same URL your tests use. Open the farm's address in a
 browser, for example <http://localhost:8080> after `hearth up local`.
 

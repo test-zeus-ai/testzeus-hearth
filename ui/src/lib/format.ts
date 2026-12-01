@@ -42,9 +42,12 @@ export function formatDuration(ms: number): string {
   return `${s}s`;
 }
 
-/** How long a session has run (or ran). Queued sessions have no duration yet. */
+/**
+ * How long a session has run (or ran). Sessions that never started (queued, or failed before a
+ * browser was found) have no duration; the API sends `null` for them.
+ */
 export function sessionDuration(s: Session, nowMs: number): number | undefined {
-  if (s.startedMs === undefined) return undefined;
+  if (s.startedMs == null) return undefined;
   return (s.endedMs ?? nowMs) - s.startedMs;
 }
 
@@ -134,4 +137,15 @@ export function capacity(p: Pool): Capacity {
 export function maskKey(key: string): string {
   if (key.length <= 4) return "•".repeat(key.length);
   return `${"•".repeat(Math.min(key.length - 4, 20))}${key.slice(-4)}`;
+}
+
+/** States in which a session can still change. */
+const ACTIVE_STATES = new Set(["queued", "running", "finishing"]);
+/** Artifacts can arrive a little after a session ends (a device log is fetched after the video). */
+export const ARTIFACT_GRACE_MS = 30_000;
+
+/** Whether a session is finished and its artifacts are all in, so its page can stop polling. */
+export function sessionSettled(s: Session, nowMs: number): boolean {
+  if (ACTIVE_STATES.has(s.state)) return false;
+  return s.endedMs == null || nowMs - s.endedMs > ARTIFACT_GRACE_MS;
 }

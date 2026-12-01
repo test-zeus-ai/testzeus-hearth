@@ -10,6 +10,7 @@ import {
   isDeviceEngine,
   protocolLabel,
   sessionDuration,
+  sessionSettled,
 } from "../../lib/format";
 import { useNow, usePoll } from "../../lib/hooks";
 import { Link } from "../../lib/router";
@@ -17,7 +18,6 @@ import type { Session } from "../../lib/types";
 import { LiveView } from "./LiveView";
 import { Artifacts, Replay } from "./Replay";
 
-const ACTIVE = new Set(["queued", "running", "finishing"]);
 
 function Meta({ session, now }: { session: Session; now: number }) {
   const dur = sessionDuration(session, now);
@@ -93,11 +93,12 @@ function StopButton({ id, onStopped }: { id: string; onStopped: () => void }) {
 export function SessionDetailPage({ id }: { id: string }) {
   const { expired } = useAuth();
   const [settled, setSettled] = useState(false);
-  // Poll while the session can still change; a finished session is loaded once more, then left.
+  // Poll while the session can still change, and for a short while after it ends (artifacts such
+  // as a device log arrive after the video); then leave it.
   const q = usePoll(
     async () => {
       const got = await api.session(id);
-      setSettled(!ACTIVE.has(got.state));
+      setSettled(sessionSettled(got, Date.now()));
       return got;
     },
     settled ? 0 : 2000,

@@ -1,0 +1,88 @@
+1
+00:00:00,900 --> 00:00:03,170
+Run your Playwright tests on Hearth.
+
+2
+00:00:03,170 --> 00:00:06,690
+Point them at one URL, and find every run again by name.
+
+3
+00:00:07,040 --> 00:00:12,220
+Use this when your suite already runs in Playwright, and you want the browsers off your laptop or
+
+4
+00:00:12,220 --> 00:00:15,420
+your CI runner: more of them, in parallel, close to the app.
+
+5
+00:00:16,010 --> 00:00:19,490
+The farm is up. hearth status shows each pool, its engine and
+
+6
+00:00:19,490 --> 00:00:23,020
+Playwright version, and how many browsers are ready right now.
+
+7
+00:00:23,620 --> 00:00:25,910
+Put your team's key in the environment.
+
+8
+00:00:25,910 --> 00:00:27,550
+Here it's the checkout team.
+
+9
+00:00:27,550 --> 00:00:30,360
+The key goes into a variable, never into a file.
+
+10
+00:00:30,960 --> 00:00:32,440
+This is the example project.
+
+11
+00:00:32,440 --> 00:00:36,550
+Each Playwright project connects to the farm, with the key as a bearer header,
+
+12
+00:00:36,550 --> 00:00:39,240
+and an x hearth name header that names the session.
+
+13
+00:00:39,830 --> 00:00:45,230
+One rule: the client's Playwright version must match the farm's major and minor version.
+
+14
+00:00:45,230 --> 00:00:46,270
+This one is 1.65.
+
+15
+00:00:46,270 --> 00:00:51,790
+If it doesn't match, the farm refuses with a clear message, and names the version it runs.
+
+16
+00:00:52,390 --> 00:00:52,850
+Run it.
+
+17
+00:00:52,850 --> 00:00:58,610
+Chromium, Firefox and WebKit, four workers, each with its own fresh browser on the farm.
+
+18
+00:01:00,610 --> 00:01:03,390
+Open the farm's address and sign in with the key.
+
+19
+00:01:03,390 --> 00:01:07,180
+Every worker is a session, with its engine, its pool, and its name.
+
+20
+00:01:09,920 --> 00:01:13,350
+Open one: its client, how long it ran, and its video.
+
+21
+00:01:15,520 --> 00:01:22,540
+In CI, the API finds a test's sessions by name: GET slash api slash sessions, with name equals.
+
+22
+00:01:23,130 --> 00:01:26,260
+Next: watch a session live, and take control.
+

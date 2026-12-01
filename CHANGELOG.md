@@ -14,6 +14,11 @@ All notable changes to Hearth are listed here. The format follows
 - The default browser pools run Playwright 1.65 (was 1.64). Use a 1.65.x client, or add a pool
   for your version.
 
+### Added (QA agents)
+- Guide: [QA agents and Hercules](docs/guide/qa-agents.md), what a QA agent gets from Hearth and how
+  [Hercules](https://github.com/test-zeus-ai/testzeus-hercules) runs its tests on your farm; the
+  `examples/hercules` example; feature and explainer videos ([Videos](docs/guide/videos.md)).
+
 ### Added (session names)
 - Name a session, e.g. after the test case: `x-hearth-name` header or `?name=` for Playwright and
   CDP, `hearth:options.name` for Selenium and Appium. Shown in the UI, the CLI and `hearth mcp`;
@@ -52,6 +57,23 @@ All notable changes to Hearth are listed here. The format follows
 - Project: `AGENTS.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `ROADMAP.md`, `SUPPORT.md`, issue
   forms, a pull request template, CODEOWNERS, Dependabot, CodeQL, OpenSSF Scorecard, cargo-deny,
   actions pinned to commit SHAs, a `Makefile`, a dev container and pre-commit hooks.
+
+### Fixed (found while recording the videos)
+- Take control dropped `_` and most other symbols (a password like `secret_sauce` arrived wrong).
+  The UI now sends typed characters as text, and the pod maps every printable ASCII character.
+- Recordings were fragmented MP4s whose length players could not read (a 26-second session showed
+  as 0:03 and could not be seeked). The pod now rewrites them as a plain MP4 when the session ends.
+- `GET /api/sessions` applied `limit` before `state` and `name`, so `?state=failed&limit=3` missed
+  older failed sessions. Filters now apply first (also `hearth sessions --state` and the MCP
+  `list_sessions` tool).
+- The session page stopped refreshing as soon as a session ended, so a device log that arrives a
+  few seconds after the video only showed after a reload.
+- The UI showed a duration like "498925h 23m" for a session that failed before it started.
+- `hearth status` columns no longer drift for long device names.
+- `hearth mcp` session lists include each session's page (`webUi`), so agents link to real pages.
+- Playwright Test sends `headless: true` unless told otherwise, so its farm sessions had no video
+  and an empty live view. The example, the guide and the `hearth-connect-tests` skill now set
+  `headless: false`.
 
 ### Fixed (correctness review)
 - One atomic end-of-session path; a team slot is freed exactly once.
@@ -163,7 +185,7 @@ The first release is being prepared. What is in the code today:
 
 - Server-side Playwright traces, HAR files, logs and screenshots for browser sessions.
 - Signed artifact URLs, a queue position endpoint, per-team pool restrictions and device
-  reservations, and `hearth keys create`.
+  reservations.
 - Operator metrics and OpenTelemetry traces.
 
 ### Docs and examples

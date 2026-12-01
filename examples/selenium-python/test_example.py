@@ -15,8 +15,9 @@ HUB = os.environ.get("HEARTH_URL", "http://localhost:8080").rstrip("/") + "/wd/h
 
 def _options(browser: str) -> ArgOptions:
     options = webdriver.ChromeOptions() if browser == "chrome" else webdriver.FirefoxOptions()
-    # Optional: pick a pool by name instead of letting the farm choose by engine.
-    # options.set_capability("hearth:options", {"pool": "selenium-chrome"})
+    # name: shown in the farm's UI and found with GET /api/sessions?name=.
+    # Add "pool": "selenium-chrome" to pick a pool by name instead of letting the farm choose.
+    options.set_capability("hearth:options", {"name": f"example suite, {browser}"})
     return options
 
 

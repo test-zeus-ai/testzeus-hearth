@@ -1,5 +1,7 @@
 # Architecture
 
+Video: [How a session flows](videos.md#how-a-session-flows) (1:19).
+
 Hearth is five programs written in Rust, a Redis (Valkey) for shared state and an S3-compatible
 store for artifacts. Only the gateway and the operator hold Redis and storage credentials.
 

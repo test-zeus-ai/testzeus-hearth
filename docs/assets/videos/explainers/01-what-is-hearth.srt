@@ -1,0 +1,76 @@
+1
+00:00:00,900 --> 00:00:02,470
+Hearth, in ninety seconds.
+
+2
+00:00:02,470 --> 00:00:06,830
+An open-source browser and device farm that runs on your own Kubernetes.
+
+3
+00:00:07,180 --> 00:00:09,620
+End-to-end tests need browsers and phones.
+
+4
+00:00:09,620 --> 00:00:11,590
+A shared grid gets slow and flaky.
+
+5
+00:00:11,590 --> 00:00:16,580
+A test cloud bills by the minute, and it can't reach the apps on your private network.
+
+6
+00:00:17,180 --> 00:00:18,790
+Hearth is one Helm chart.
+
+7
+00:00:18,790 --> 00:00:22,640
+Your Playwright, Selenium and Appium tests point at one URL.
+
+8
+00:00:22,640 --> 00:00:28,030
+Every session gets a fresh browser in its own pod, or a clean simulator or emulator.
+
+9
+00:00:28,630 --> 00:00:35,200
+When the farm is busy, Hearth queues requests fairly and grows its pools, then shrinks them again when the work is done.
+
+10
+00:00:35,200 --> 00:00:37,660
+Each team gets its own key and its own limit.
+
+11
+00:00:38,260 --> 00:00:39,800
+Every session keeps a video.
+
+12
+00:00:39,800 --> 00:00:45,700
+In the web UI you watch running sessions live, take control when you need to, and play the recordings back.
+
+13
+00:00:46,290 --> 00:00:47,410
+Agents use it too.
+
+14
+00:00:47,410 --> 00:00:51,320
+The hearth MCP server lets a coding agent read failed sessions.
+
+15
+00:00:51,320 --> 00:00:55,550
+And Hercules, the open-source QA agent, runs its tests on your farm.
+
+16
+00:00:56,150 --> 00:00:59,870
+To start, install the hearth command and run hearth up local.
+
+17
+00:00:59,870 --> 00:01:03,050
+You get a farm on your laptop, with a URL and a key.
+
+18
+00:01:03,650 --> 00:01:05,760
+Hearth is free and open source.
+
+19
+00:01:05,760 --> 00:01:08,270
+Next: how a session flows through it.
+

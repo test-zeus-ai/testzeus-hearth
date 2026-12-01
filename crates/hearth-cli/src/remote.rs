@@ -129,10 +129,27 @@ pub fn status(farm: &Farm) -> Result<()> {
             String::new()
         }
     );
-    println!(
-        "{:<22} {:<8} {:<11} {:<18} {:>5} {:>5} {:>6} {:>5}",
-        "POOL", "KIND", "PROTOCOL", "ENGINE/DEVICE", "READY", "BUSY", "QUEUED", "MAX"
-    );
+    print!("{}", pool_table(&pools));
+    for hint in crate::hosts::view::shortage_hints(&pools) {
+        println!("\n{hint}");
+    }
+    Ok(())
+}
+
+/// The `hearth status` pool table. Columns are as wide as their longest cell, so long device names
+/// ("iPad Air 11-inch (M4) 27.2") keep the numbers lined up.
+fn pool_table(pools: &Value) -> String {
+    let header = [
+        "POOL",
+        "KIND",
+        "PROTOCOL",
+        "ENGINE/DEVICE",
+        "READY",
+        "BUSY",
+        "QUEUED",
+        "MAX",
+    ];
+    let mut rows: Vec<[String; 8]> = vec![header.map(String::from)];
     for p in pools.as_array().into_iter().flatten() {
         let what = p["engine"]
             .as_str()
@@ -144,22 +161,38 @@ pub fn status(farm: &Farm) -> Result<()> {
                     p["osVersion"].as_str().unwrap_or("")
                 )
             });
-        println!(
-            "{:<22} {:<8} {:<11} {:<18} {:>5} {:>5} {:>6} {:>5}",
-            p["name"].as_str().unwrap_or(""),
-            p["kind"].as_str().unwrap_or(""),
-            p["protocol"].as_str().unwrap_or(""),
-            what.trim(),
+        let text = |k: &str| p[k].as_str().unwrap_or("").to_string();
+        rows.push([
+            text("name"),
+            text("kind"),
+            text("protocol"),
+            what.trim().to_string(),
             p["ready"].to_string(),
             p["leased"].to_string(),
             p["queued"].to_string(),
-            p["maxSessions"].to_string()
-        );
+            p["maxSessions"].to_string(),
+        ]);
     }
-    for hint in crate::hosts::view::shortage_hints(&pools) {
-        println!("\n{hint}");
+    let width = |c: usize| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..8).map(width).collect();
+    let mut out = String::new();
+    for r in &rows {
+        let cells: Vec<String> = r
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                // Text columns are left-aligned, the counts right-aligned.
+                if i < 4 {
+                    format!("{c:<w$}", w = widths[i])
+                } else {
+                    format!("{c:>w$}", w = widths[i])
+                }
+            })
+            .collect();
+        out.push_str(cells.join("  ").trim_end());
+        out.push('\n');
     }
-    Ok(())
+    out
 }
 
 /// `hearth app upload <file>`: uploads an app and prints its `hearth:app:` reference.
@@ -350,4 +383,30 @@ pub fn apps(farm: &Farm) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn pool_table_keeps_columns_lined_up_for_long_device_names() {
+        let pools = json!([
+            {"name": "chromium", "kind": "browser", "protocol": "playwright", "engine": "chromium",
+             "playwrightVersion": "1.65", "ready": 2, "leased": 0, "queued": 0, "maxSessions": 50},
+            {"name": "ipadair11-ios27", "kind": "device", "protocol": "appium",
+             "deviceName": "iPad Air 11-inch (M4)", "osVersion": "27.2",
+             "ready": 1, "leased": 0, "queued": 0, "maxSessions": 10}
+        ]);
+        let table = pool_table(&pools);
+        let lines: Vec<&str> = table.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[2].contains("iPad Air 11-inch (M4) 27.2"));
+        // Every row ends its READY column at the same place.
+        let ready_end = |l: &str, n: &str| l.find(&format!("{n}  ")).map(|i| i + n.len());
+        let header_end = lines[0].find("READY").unwrap() + "READY".len();
+        assert_eq!(ready_end(lines[1], "2"), Some(header_end));
+        assert_eq!(ready_end(lines[2], "1"), Some(header_end));
+    }
 }

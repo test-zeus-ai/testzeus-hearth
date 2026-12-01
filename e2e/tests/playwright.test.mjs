@@ -64,6 +64,12 @@ test("a named session can be found by its name", async () => {
   const b2 = await connect(chromium, `&name=${encodeURIComponent(viaQuery)}`);
   await b2.close();
   assert.equal((await api(`/api/sessions?name=${encodeURIComponent(viaQuery)}`)).length, 1);
+  // Filters apply before the limit: an older session is still found with limit=1.
+  const later = await connect(chromium, `&name=${encodeURIComponent(`${name} later`)}`);
+  await later.close();
+  const older = await api(`/api/sessions?name=${encodeURIComponent(name)}&limit=1`);
+  assert.equal(older.length, 1);
+  assert.equal(older[0].name, name);
 });
 
 test("a client on another Playwright version is refused before connecting", async () => {
@@ -85,5 +91,8 @@ test("the video downloads and is a real MP4", async () => {
   const buf = Buffer.from(await res.arrayBuffer());
   assert.ok(buf.length > 10_000, `only ${buf.length} bytes`);
   assert.equal(buf.subarray(4, 8).toString(), "ftyp");
+  // Finalized: the index comes first and there are no fragments, so players know the length.
+  assert.equal(buf.indexOf("moof"), -1, "the recording is still fragmented");
+  assert.ok(buf.indexOf("moov") < buf.indexOf("mdat"), "the index is not at the start");
   await api(`/api/sessions/${s.id}/artifacts/nope.mp4`, { expect: 404 });
 });

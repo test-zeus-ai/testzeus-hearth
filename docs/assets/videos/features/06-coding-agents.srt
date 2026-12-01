@@ -1,0 +1,52 @@
+1
+00:00:00,900 --> 00:00:03,280
+Let your coding agent use the farm.
+
+2
+00:00:03,280 --> 00:00:05,990
+The hearth MCP server, and agent skills.
+
+3
+00:00:06,340 --> 00:00:11,490
+When tests fail on the farm, your coding agent can look for itself: which sessions failed,
+
+4
+00:00:11,490 --> 00:00:15,500
+why, their videos, and a screenshot of a session that's still running.
+
+5
+00:00:16,100 --> 00:00:17,650
+Register the server once.
+
+6
+00:00:17,650 --> 00:00:21,500
+For Claude Code, it's claude mcp add, with the farm's address.
+
+7
+00:00:21,500 --> 00:00:25,650
+The key comes from the environment, so it never goes into the chat.
+
+8
+00:00:26,250 --> 00:00:30,470
+Now ask in plain words: which of our sessions failed today, and why?
+
+9
+00:00:32,130 --> 00:00:34,070
+The agent calls the farm's tools.
+
+10
+00:00:34,070 --> 00:00:39,190
+It lists the failed sessions, reads each error, and answers with links to the sessions.
+
+11
+00:00:39,790 --> 00:00:46,490
+hearth skills install adds four skills: set up a farm, connect your tests, debug a session, and add devices.
+
+12
+00:00:46,490 --> 00:00:51,140
+The repository is also a Claude Code plugin with the skills and the server.
+
+13
+00:00:51,740 --> 00:00:55,890
+Next: Hercules, the open-source QA agent, on your farm.
+

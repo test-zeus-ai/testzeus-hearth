@@ -83,6 +83,8 @@ nav:
       - The hearth command: guide/cli.md
       - Architecture: guide/architecture.md
       - Coding agents: guide/coding-agents.md
+      - QA agents and Hercules: guide/qa-agents.md
+      - Videos: guide/videos.md
   - Connect your tests:
       - Playwright: guide/playwright.md
       - Selenium: guide/selenium.md

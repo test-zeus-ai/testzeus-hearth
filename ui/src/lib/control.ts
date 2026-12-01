@@ -173,8 +173,20 @@ export function gestureToMessage(
 /** Keys that never go to the remote browser: they belong to this page. */
 const LOCAL_KEYS = new Set(["Escape"]);
 
-export function browserKeyMessage(action: "down" | "up", key: string): BrowserMessage | null {
+/**
+ * The message for one key event on a remote browser. A printable character typed without Ctrl, Alt
+ * or Meta goes as text (on key down only), so the browser gets exactly that character, `_`, `A` or
+ * `é` alike. Named keys (Enter, arrows, Shift, ...) and shortcuts go as key presses.
+ */
+export function browserKeyMessage(
+  action: "down" | "up",
+  key: string,
+  mods: { ctrl?: boolean; alt?: boolean; meta?: boolean } = {},
+): BrowserMessage | null {
   if (LOCAL_KEYS.has(key) || key === "Unidentified" || key === "Dead") return null;
+  if ([...key].length === 1 && !mods.ctrl && !mods.alt && !mods.meta) {
+    return action === "down" ? { type: "text", text: key } : null;
+  }
   return { type: "key", action, key };
 }
 

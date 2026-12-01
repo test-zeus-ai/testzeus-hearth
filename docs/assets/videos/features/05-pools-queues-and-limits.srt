@@ -1,0 +1,68 @@
+1
+00:00:00,900 --> 00:00:02,930
+Pools, queues and team limits.
+
+2
+00:00:02,930 --> 00:00:05,240
+How Hearth shares browsers fairly.
+
+3
+00:00:05,590 --> 00:00:09,930
+When many suites run at once, something has to decide who gets a browser.
+
+4
+00:00:09,930 --> 00:00:13,910
+Hearth does it with pools, a fair queue, and a limit for each team.
+
+5
+00:00:14,510 --> 00:00:19,280
+A pool keeps a few browsers warm, ready at once, and can grow to its maximum.
+
+6
+00:00:19,280 --> 00:00:22,500
+Here Chromium has two ready, and a maximum of fifty.
+
+7
+00:00:23,100 --> 00:00:26,320
+Start four sessions. Two take the warm browsers at once.
+
+8
+00:00:26,320 --> 00:00:31,440
+For the other two, the operator starts new pods, and they're running a few seconds later.
+
+9
+00:00:33,320 --> 00:00:36,280
+The checkout team may run four sessions at a time.
+
+10
+00:00:36,280 --> 00:00:42,540
+A fifth is refused at once, with a clear message: your team is already running its limit of four sessions.
+
+11
+00:00:42,540 --> 00:00:45,320
+It's a four twenty-nine, so a runner can retry.
+
+12
+00:00:45,920 --> 00:00:50,590
+When a pool itself is full, requests wait in a first-come, first-served queue.
+
+13
+00:00:50,590 --> 00:00:54,550
+One that waits too long gets pool busy, with a Retry After header.
+
+14
+00:00:55,150 --> 00:01:00,330
+When the work is done, idle browsers above the warm count are removed after a short delay.
+
+15
+00:01:00,330 --> 00:01:01,820
+An idle farm costs little.
+
+16
+00:01:02,420 --> 00:01:08,450
+Pools and teams are Kubernetes resources, BrowserPool and Team, and you set them in the chart's values.
+
+17
+00:01:09,050 --> 00:01:11,750
+Next: let your coding agent use the farm.
+

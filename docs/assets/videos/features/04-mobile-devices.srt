@@ -1,0 +1,56 @@
+1
+00:00:00,900 --> 00:00:03,590
+iOS simulators and Android emulators.
+
+2
+00:00:03,590 --> 00:00:05,400
+Appium, on the same farm.
+
+3
+00:00:05,750 --> 00:00:13,640
+For native apps, Hearth runs iOS simulators on Macs, and Android emulators on Macs, Linux hosts, or in the cluster.
+
+4
+00:00:13,640 --> 00:00:17,140
+Your Appium tests use the same slash W D slash hub.
+
+5
+00:00:17,740 --> 00:00:23,720
+On the Pools page, each device pool shows its device and OS version, and how many devices are ready.
+
+6
+00:00:24,440 --> 00:00:25,780
+Upload the app once.
+
+7
+00:00:25,780 --> 00:00:32,090
+Hearth keeps it by its hash, and a test refers to it as hearth colon app colon, then the hash.
+
+8
+00:00:32,090 --> 00:00:34,510
+Links to apps elsewhere are refused.
+
+9
+00:00:35,110 --> 00:00:36,300
+Start the test.
+
+10
+00:00:36,300 --> 00:00:41,280
+It asks for an iPhone 17 on iOS 27.2, with the app's reference.
+
+11
+00:00:41,890 --> 00:00:45,640
+Open the session. The live view is the simulator's screen.
+
+12
+00:00:45,640 --> 00:00:49,520
+With Take control, you can tap, swipe, type, and press Home.
+
+13
+00:00:53,840 --> 00:01:01,690
+When the session ends, the device is reset for the next one, and its video and device log are kept.
+
+14
+00:01:03,720 --> 00:01:05,900
+Next: pools, queues and team limits.
+

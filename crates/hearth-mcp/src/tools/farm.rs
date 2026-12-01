@@ -29,7 +29,8 @@ impl HearthServer {
 
     #[tool(
         description = "List your team's sessions, newest first: id, pool, protocol, state, \
-                       error and artifacts. Use it to find a past test run.",
+                       name, error, artifacts and webUi (the session's page, to link people to). \
+                       Use it to find a past test run.",
         annotations(read_only_hint = true)
     )]
     async fn list_sessions(
@@ -45,7 +46,7 @@ impl HearthServer {
             self.farm
                 .get_json(&path)
                 .await
-                .map(|v| vec![json_block(&shape::session_list(&v))]),
+                .map(|v| vec![json_block(&shape::session_list(self.farm.base(), &v))]),
         )
     }
 

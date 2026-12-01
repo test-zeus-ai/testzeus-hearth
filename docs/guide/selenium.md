@@ -1,5 +1,7 @@
 # Selenium
 
+Video: [Selenium on the same URL](videos.md#3-selenium-on-the-same-url) (0:45).
+
 Hearth serves the W3C WebDriver protocol the way Selenium Grid 4 does, so a `RemoteWebDriver`
 pointed at the farm works without changes. Sessions run Chrome (Debian's Chromium with a matching
 chromedriver) or Firefox (Firefox ESR with geckodriver), each in its own pod.

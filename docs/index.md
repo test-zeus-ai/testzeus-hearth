@@ -49,6 +49,8 @@ recordings, pools, app uploads and copy-paste connect snippets. See [The web UI]
 | --- | --- |
 | Try it on my laptop, then install it on a cluster | [Getting started](guide/getting-started.md) |
 | Install, upgrade or remove the CLI | [Install the CLI](guide/install.md) |
+| Run a QA agent such as [Hercules](https://github.com/test-zeus-ai/testzeus-hercules) on my own farm | [QA agents and Hercules](guide/qa-agents.md) |
+| Watch short videos of every feature | [Videos](guide/videos.md) |
 | Let my coding agent set it up and debug sessions | [Coding agents](guide/coding-agents.md) |
 | Understand the moving parts | [Architecture](guide/architecture.md) |
 | Size pools and control cost | [Pools and scaling](guide/pools-and-scaling.md) |

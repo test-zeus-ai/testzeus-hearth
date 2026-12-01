@@ -103,6 +103,89 @@ Agent skills and the MCP server are also a Claude Code plugin:
 And the **web UI**: running sessions with live view and take control, recordings, pools, app
 uploads and copy-paste connect snippets. See [The web UI](https://test-zeus-ai.github.io/testzeus-hearth/guide/ui/).
 
+## For QA agents, and Hercules
+
+A QA agent tests your app the way a tester would: it reads a case, drives a browser or a phone,
+and reports what passed and why. Hearth gives it a clean browser or device for every run, as many
+in parallel as your cluster holds, inside your network, with a video of every session, names to
+find them again, live view and take control for a person in the loop, and `hearth mcp` to read
+failures. See [QA agents and Hercules](https://test-zeus-ai.github.io/testzeus-hearth/guide/qa-agents/).
+
+[Hercules](https://github.com/test-zeus-ai/testzeus-hercules), the open-source QA agent by TestZeus,
+has Hearth built in as its first cloud. Run a case, then run the passed run on your farm in any
+engine:
+
+```bash
+echo "$HEARTH_KEY" | hercules cloud connect hearth --url http://localhost:8080
+hercules cloud run <run-id> --cloud hearth --browser firefox
+```
+
+Each run is a session named after the case, with live view and a video. A ready-made case is in
+[`examples/hercules`](examples/hercules/README.md).
+
+## Videos
+
+Short videos with a spoken walkthrough and subtitles, recorded on a real farm. Click a picture to
+play one; [Videos](docs/guide/videos.md) has the steps to do the same on your machine.
+
+<table>
+<tr>
+<td>
+
+<a href="docs/assets/videos/explainers/01-what-is-hearth.mp4"><img src="docs/assets/videos/explainers/01-what-is-hearth.jpg" width="400" alt="Hearth, in ninety seconds (1:09)"></a><br><b>Hearth, in ninety seconds</b> (1:09)
+
+</td>
+<td>
+
+<a href="docs/assets/videos/explainers/02-how-a-session-flows.mp4"><img src="docs/assets/videos/explainers/02-how-a-session-flows.jpg" width="400" alt="How a session flows (1:19)"></a><br><b>How a session flows</b> (1:19)
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a href="docs/assets/videos/features/01-playwright-tests.mp4"><img src="docs/assets/videos/features/01-playwright-tests.jpg" width="400" alt="Run your Playwright tests on Hearth (1:27)"></a><br><b>Run your Playwright tests on Hearth</b> (1:27)
+
+</td>
+<td>
+
+<a href="docs/assets/videos/features/02-live-view-and-take-control.mp4"><img src="docs/assets/videos/features/02-live-view-and-take-control.jpg" width="400" alt="Watch a session live, and take control (1:07)"></a><br><b>Watch a session live, and take control</b> (1:07)
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a href="docs/assets/videos/features/03-selenium.mp4"><img src="docs/assets/videos/features/03-selenium.jpg" width="400" alt="Selenium on the same URL (0:45)"></a><br><b>Selenium on the same URL</b> (0:45)
+
+</td>
+<td>
+
+<a href="docs/assets/videos/features/04-mobile-devices.mp4"><img src="docs/assets/videos/features/04-mobile-devices.jpg" width="400" alt="iOS simulators and Android emulators (1:06)"></a><br><b>iOS simulators and Android emulators</b> (1:06)
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a href="docs/assets/videos/features/05-pools-queues-and-limits.mp4"><img src="docs/assets/videos/features/05-pools-queues-and-limits.jpg" width="400" alt="Pools, queues and team limits (1:12)"></a><br><b>Pools, queues and team limits</b> (1:12)
+
+</td>
+<td>
+
+<a href="docs/assets/videos/features/06-coding-agents.mp4"><img src="docs/assets/videos/features/06-coding-agents.jpg" width="400" alt="Let your coding agent use the farm (0:56)"></a><br><b>Let your coding agent use the farm</b> (0:56)
+
+</td>
+</tr>
+<tr>
+<td>
+
+<a href="docs/assets/videos/features/07-hercules-qa-agent.mp4"><img src="docs/assets/videos/features/07-hercules-qa-agent.jpg" width="400" alt="Hercules on Hearth (1:10)"></a><br><b>Hercules on Hearth</b> (1:10)
+
+</td>
+</tr>
+</table>
+
 ## Quick start, step by step
 
 `hearth up local` does steps 1 to 3 for a laptop. On a real cluster:
@@ -153,6 +236,7 @@ Everything is at **[hearth.testzeus.com](https://test-zeus-ai.github.io/testzeus
 | Guide | |
 | --- | --- |
 | [Install the CLI](docs/guide/install.md), [Getting started](docs/guide/getting-started.md) | The installer, a laptop with `hearth up local`, then a real cluster with Helm |
+| [QA agents and Hercules](docs/guide/qa-agents.md), [Videos](docs/guide/videos.md) | What a QA agent gets from Hearth, Hercules on your farm, and narrated videos of every feature |
 | [Coding agents](docs/guide/coding-agents.md) | `hearth mcp` for Claude Code, Codex, Cursor, VS Code, Gemini CLI; skills and the plugin |
 | [Architecture](docs/guide/architecture.md) | Gateway, operator, browser pods, agents, and how a session flows |
 | [Playwright](docs/guide/playwright.md), [Selenium](docs/guide/selenium.md), [Mobile devices](docs/guide/devices.md) | Connecting your tests |
@@ -163,7 +247,8 @@ Everything is at **[hearth.testzeus.com](https://test-zeus-ai.github.io/testzeus
 | [HTTP API](docs/guide/api.md), [Development](docs/guide/development.md), [Testing](docs/guide/testing.md) | Reference |
 
 Runnable clients for Playwright (Node, Python, Java, .NET), Selenium (Python, Java, Node) and
-Appium (Python, WebdriverIO) are in [`examples/`](examples/README.md).
+Appium (Python, WebdriverIO) are in [`examples/`](examples/README.md), with a
+[Hercules](examples/hercules/README.md) example for QA agents.
 
 ## Repository layout
 

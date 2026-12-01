@@ -111,15 +111,39 @@ pub async fn sessions(
     Query(q): Query<ListQuery>,
 ) -> Result<Json<Vec<SessionRecord>>, ApiError> {
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
-    let mut sessions = state.store.team_sessions(&team.0, limit).await?;
-    if let Some(want) = q.state.as_deref() {
-        sessions.retain(|s| s.state == want);
+    let wanted = |s: &SessionRecord| {
+        q.state.as_deref().is_none_or(|w| s.state == w)
+            && q.name
+                .as_deref()
+                .is_none_or(|w| s.name.as_deref() == Some(w))
+    };
+    if q.state.is_none() && q.name.is_none() {
+        return Ok(Json(state.store.team_sessions(&team.0, limit).await?));
     }
-    if let Some(want) = q.name.as_deref() {
-        sessions.retain(|s| s.name.as_deref() == Some(want));
+    // Filter first, then limit: `?state=failed&limit=3` is the three newest failed sessions, not
+    // the failed ones among the three newest. Reads pages of the team's recent sessions until it
+    // has enough, up to a bound so a busy team's request stays cheap.
+    let mut out = Vec::new();
+    let mut offset = 0;
+    while offset < FILTER_SCAN_MAX && (out.len() as isize) < limit {
+        let page = state
+            .store
+            .team_sessions_page(&team.0, offset, FILTER_PAGE)
+            .await?;
+        let done = (page.len() as isize) < FILTER_PAGE;
+        out.extend(page.into_iter().filter(|s| wanted(s)));
+        offset += FILTER_PAGE;
+        if done {
+            break;
+        }
     }
-    Ok(Json(sessions))
+    out.truncate(limit as usize);
+    Ok(Json(out))
 }
+
+/// Sessions read per page, and at most, when a list is filtered by state or name.
+const FILTER_PAGE: isize = 500;
+const FILTER_SCAN_MAX: isize = 5000;
 
 async fn own_session(state: &AppState, team: &Team, id: &str) -> Result<SessionRecord, ApiError> {
     match state.store.session(id).await? {

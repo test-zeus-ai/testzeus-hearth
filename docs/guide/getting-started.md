@@ -1,5 +1,7 @@
 # Getting started
 
+Video: [Hearth, in ninety seconds](videos.md#hearth-in-ninety-seconds) (1:09).
+
 This guide takes you from nothing to a first Playwright session in two steps: a farm on your
 laptop, then a farm on a real cluster.
 

@@ -45,9 +45,9 @@ export interface Session {
   /** A name the client gave the session, e.g. the test case. */
   name?: string;
   createdMs: number;
-  startedMs?: number;
-  endedMs?: number;
-  error?: string;
+  startedMs?: number | null;
+  endedMs?: number | null;
+  error?: string | null;
   artifacts: string[];
   artifactPrefix?: string;
 }

@@ -1,0 +1,88 @@
+1
+00:00:00,900 --> 00:00:02,110
+How a session flows.
+
+2
+00:00:02,110 --> 00:00:06,450
+What happens between your test calling connect, and the video in the UI.
+
+3
+00:00:06,800 --> 00:00:09,670
+Every client talks to one service: the gateway.
+
+4
+00:00:09,670 --> 00:00:13,940
+It checks the key, finds the team, and reads what the client asks for:
+
+5
+00:00:13,940 --> 00:00:17,780
+the engine, the Playwright version, or the Appium capabilities.
+
+6
+00:00:18,390 --> 00:00:23,460
+Then it picks a pool: a set of identical browsers, like Chromium on Playwright 1.65.
+
+7
+00:00:23,460 --> 00:00:26,360
+If no pool runs the client's Playwright version,
+
+8
+00:00:26,360 --> 00:00:31,740
+the gateway refuses it before the connection opens, and says which version the farm runs.
+
+9
+00:00:32,350 --> 00:00:35,230
+If a browser is ready, the session gets it at once.
+
+10
+00:00:35,230 --> 00:00:38,730
+If not, the request waits in a first-come, first-served queue,
+
+11
+00:00:38,730 --> 00:00:42,690
+and the operator starts another browser pod, up to the pool's maximum.
+
+12
+00:00:43,290 --> 00:00:45,530
+A browser pod serves one session only.
+
+13
+00:00:45,530 --> 00:00:50,780
+Inside it, a small program starts a virtual screen, the browser and the screen recording.
+
+14
+00:00:50,780 --> 00:00:54,080
+The gateway passes your test's traffic straight through.
+
+15
+00:00:54,690 --> 00:00:56,220
+Devices work the same way.
+
+16
+00:00:56,220 --> 00:00:59,940
+A hearth agent on a Mac or a Linux host runs the simulators and
+
+17
+00:00:59,940 --> 00:01:04,130
+emulators, and the gateway reaches each device only through that agent.
+
+18
+00:01:04,730 --> 00:01:09,270
+When your test closes the browser, the recording is uploaded as video dot M P 4,
+
+19
+00:01:09,270 --> 00:01:12,050
+the team's slot is freed, and the pod is deleted.
+
+20
+00:01:12,050 --> 00:01:13,860
+The next session gets a new one.
+
+21
+00:01:14,480 --> 00:01:15,750
+That's the whole path.
+
+22
+00:01:15,750 --> 00:01:18,300
+The feature videos show each part in action.
+

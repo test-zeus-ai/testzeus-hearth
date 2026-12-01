@@ -73,9 +73,12 @@ const farm = process.env.HEARTH_URL?.replace(/^http/, "ws");
 const connect = (engine: "chromium" | "firefox" | "webkit") =>
   farm
     ? {
+        // Playwright Test asks for headless unless told otherwise; headless farm sessions have no
+        // video and no live view.
+        headless: false,
         connectOptions: {
           wsEndpoint: `${farm}/playwright/${engine}`,
-          headers: { Authorization: `Bearer ${process.env.HEARTH_KEY}` },
+          headers: { Authorization: `Bearer ${process.env.HEARTH_KEY}`, "x-hearth-name": `e2e ${engine}` },
           timeout: 180_000, // longer than the pool's queue timeout (120 s by default)
         },
       }
@@ -91,8 +94,9 @@ export default defineConfig({
 ```
 
 Each worker's browser is one farm session. Keep `workers` at or below the team's limit
-(`maxSessions` from `GET /api/me`; `0` means no limit), or extra workers queue and may hit
-`429 team_limit`.
+(`maxSessions` from `GET /api/me`; `0` means no limit), with some headroom: a session's slot is
+freed a few seconds after its browser closes (once its video is saved), and a worker over the limit
+is refused at once with `429 team_limit`; it does not wait. Always set `headless: false`, or the sessions have no video.
 
 ### Python (pytest-playwright)
 

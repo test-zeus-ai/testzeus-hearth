@@ -1,0 +1,76 @@
+1
+00:00:00,900 --> 00:00:03,430
+Watch a session live, and take control.
+
+2
+00:00:03,430 --> 00:00:06,800
+When a test is stuck, see what it sees, and step in.
+
+3
+00:00:07,150 --> 00:00:10,410
+A test that hangs on the farm is hard to debug from a log.
+
+4
+00:00:10,410 --> 00:00:15,360
+Hearth shows you the browser's screen while the test runs, and keeps a video afterwards.
+
+5
+00:00:15,960 --> 00:00:21,920
+This test opens the Swag Labs demo shop, fills in the user name, and then waits for someone to sign in.
+
+6
+00:00:21,920 --> 00:00:24,700
+Think of a one-time code that only a person has.
+
+7
+00:00:25,300 --> 00:00:29,070
+In the sessions list, the running session is at the top, with a live thumbnail.
+
+8
+00:00:29,660 --> 00:00:30,130
+Open it.
+
+9
+00:00:30,130 --> 00:00:33,630
+The live view is the real screen of the browser, in its pod.
+
+10
+00:00:34,770 --> 00:00:35,910
+Click Take control.
+
+11
+00:00:35,910 --> 00:00:38,620
+Now my mouse and keyboard go to that browser.
+
+12
+00:00:38,620 --> 00:00:41,030
+I'll type the password, and click Login.
+
+13
+00:00:43,070 --> 00:00:44,940
+Press Escape to give control back.
+
+14
+00:00:44,940 --> 00:00:48,670
+The test sees the products page, and carries on in the same browser.
+
+15
+00:00:49,270 --> 00:00:52,120
+When the session ends, its recording is right here.
+
+16
+00:00:52,120 --> 00:00:53,740
+Play it back, or download it.
+
+17
+00:00:54,330 --> 00:00:57,460
+And if a session is stuck for good, Stop session ends it.
+
+18
+00:00:57,460 --> 00:01:01,040
+The test gets an error at once, instead of waiting for a timeout.
+
+19
+00:01:03,090 --> 00:01:05,950
+Next: Selenium, on the same URL.
+

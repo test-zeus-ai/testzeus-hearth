@@ -649,10 +649,20 @@ impl Store {
 
     /// Newest first.
     pub async fn team_sessions(&self, team: &str, limit: isize) -> Result<Vec<SessionRecord>> {
+        self.team_sessions_page(team, 0, limit).await
+    }
+
+    /// `count` of the team's sessions, newest first, skipping the `offset` newest.
+    pub async fn team_sessions_page(
+        &self,
+        team: &str,
+        offset: isize,
+        count: isize,
+    ) -> Result<Vec<SessionRecord>> {
         let key = self.keys.team_sessions(team);
         let cutoff = now_ms().saturating_sub(SESSION_RETENTION_SECS * 1000);
         let _: () = self.c().zrembyscore(&key, 0, cutoff).await?;
-        let ids: Vec<String> = self.c().zrevrange(&key, 0, limit - 1).await?;
+        let ids: Vec<String> = self.c().zrevrange(&key, offset, offset + count - 1).await?;
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
             if let Some(s) = self.session(&id).await? {

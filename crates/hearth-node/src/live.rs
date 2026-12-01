@@ -295,15 +295,40 @@ pub fn keysym(key: &str) -> Option<String> {
         "Control" => "Control_L",
         "Alt" => "Alt_L",
         "Meta" => "Super_L",
+        // Printable ASCII symbols by their X keysym names; xdotool adds Shift where one needs it.
         " " => "space",
-        "." => "period",
-        "," => "comma",
-        "/" => "slash",
-        "-" => "minus",
-        "=" => "equal",
-        ";" => "semicolon",
+        "!" => "exclam",
+        "\"" => "quotedbl",
+        "#" => "numbersign",
+        "$" => "dollar",
+        "%" => "percent",
+        "&" => "ampersand",
         "'" => "apostrophe",
+        "(" => "parenleft",
+        ")" => "parenright",
+        "*" => "asterisk",
+        "+" => "plus",
+        "," => "comma",
+        "-" => "minus",
+        "." => "period",
+        "/" => "slash",
+        ":" => "colon",
+        ";" => "semicolon",
+        "<" => "less",
+        "=" => "equal",
+        ">" => "greater",
+        "?" => "question",
         "@" => "at",
+        "[" => "bracketleft",
+        "\\" => "backslash",
+        "]" => "bracketright",
+        "^" => "asciicircum",
+        "_" => "underscore",
+        "`" => "grave",
+        "{" => "braceleft",
+        "|" => "bar",
+        "}" => "braceright",
+        "~" => "asciitilde",
         _ => "",
     };
     if !named.is_empty() {
@@ -354,6 +379,11 @@ mod tests {
         assert_eq!(keysym("a").as_deref(), Some("a"));
         assert_eq!(keysym("F5").as_deref(), Some("F5"));
         assert_eq!(keysym("Dead"), None);
+        // Every printable ASCII character has a keysym, so nothing a person types is dropped.
+        for c in (0x20u8..0x7f).map(char::from) {
+            assert!(keysym(&c.to_string()).is_some(), "no keysym for {c:?}");
+        }
+        assert_eq!(keysym("_").as_deref(), Some("underscore"));
         let i = parse(r#"{"type":"key","action":"down","key":"ArrowLeft"}"#);
         assert_eq!(xdotool_args(&i, 1, 1), vec![vec!["keydown", "Left"]]);
     }

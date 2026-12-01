@@ -1,5 +1,7 @@
 # Pools and scaling
 
+Video: [Pools, queues and team limits](videos.md#5-pools-queues-and-team-limits) (1:12).
+
 A pool is a set of identical browsers (`BrowserPool`) or devices (`DevicePool`). The operator keeps
 each pool sized to demand: a few idle pods waiting, one more for each request in the queue, never
 more than the pool's cap.
