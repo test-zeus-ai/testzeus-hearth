@@ -58,6 +58,13 @@ All notable changes to Hearth are listed here. The format follows
   forms, a pull request template, CODEOWNERS, Dependabot, CodeQL, OpenSSF Scorecard, cargo-deny,
   actions pinned to commit SHAs, a `Makefile`, a dev container and pre-commit hooks.
 
+### Changed (dependencies)
+- Rust: prometheus-client 0.26, tower-http 0.7, rand 0.10, toml 1, sha2 0.11. UI: TypeScript 7.
+  Images: the UI build stage on Node 24 LTS, the Android emulator image on Ubuntu 26.04.
+- e2e and the Appium Node example: WebdriverIO 10, selenium-webdriver 4.54, ws 8.23, and a fixed
+  minimatch under archiver; `npm audit` reports no vulnerabilities.
+- GitHub Actions pinned to their latest major versions.
+
 ### Fixed (found while recording the videos)
 - Take control dropped `_` and most other symbols (a password like `secret_sauce` arrived wrong).
   The UI now sends typed characters as text, and the pod maps every printable ASCII character.
