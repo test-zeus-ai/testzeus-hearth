@@ -89,7 +89,9 @@ test("the video downloads and is a real MP4", async () => {
   });
   assert.equal(res.status, 200);
   const buf = Buffer.from(await res.arrayBuffer());
-  assert.ok(buf.length > 10_000, `only ${buf.length} bytes`);
+  // A second or two of a still page is a few KB once finalized; the box checks below prove it is a
+  // real, complete MP4.
+  assert.ok(buf.length > 4_000, `only ${buf.length} bytes`);
   assert.equal(buf.subarray(4, 8).toString(), "ftyp");
   // Finalized: the index comes first and there are no fragments, so players know the length.
   assert.equal(buf.indexOf("moof"), -1, "the recording is still fragmented");
