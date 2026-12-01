@@ -10,8 +10,8 @@
   },
   "dependencies": {
     "playwright": "1.65.1",
-    "selenium-webdriver": "4.38.0",
+    "selenium-webdriver": "4.54.0",
     "webdriverio": "9.20.0",
-    "ws": "8.18.3"
+    "ws": "8.23.1"
   }
 }
