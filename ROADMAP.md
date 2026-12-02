@@ -15,15 +15,7 @@ item, open or comment on an issue first.
 | M5: iOS | Simulators on Macs, prebuilt WebDriverAgent, golden clone reset, rotation, iPad landscape |
 | M6: Hardening | Prometheus metrics and a Grafana dashboard, chaos tests, security review, CI, multi-arch images, chart release |
 | M7: Docs and examples | docs site, guides per protocol and platform, examples in several languages, the scenario test matrix |
-
-## Now: first release
-
-- [ ] Tag the first release: images, chart, `hearth` and `hearth-agent` archives with
-      `SHA256SUMS`, and the one-line installer at `https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh`.
-- [ ] `hearth up local`, `hearth up aws`, `hearth up gcp` and `hearth down`.
-- [ ] `hearth doctor`, `hearth sessions`, `hearth stop`, `hearth open`, `hearth connect`.
-- [ ] Coding agents: `hearth mcp` (MCP server) and `hearth skills install`; the repository as a
-      Claude Code plugin marketplace.
+| v0.1.0: first release | Images, chart, `hearth` and `hearth-agent` archives with `SHA256SUMS`, the one-line installer; `hearth up local`, `hearth up aws`, `hearth up gcp`, `hearth down`; `hearth doctor`, `sessions`, `stop`, `open`, `connect`; `hearth mcp`, `hearth skills install` and the Claude Code plugin marketplace |
 
 ## Next
 
