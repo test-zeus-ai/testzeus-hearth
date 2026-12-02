@@ -1,4 +1,4 @@
-//! The farm snapshot sent as anonymous telemetry (see `hearth_core::telemetry`): what pools,
+//! The farm snapshot sent as usage telemetry (see `hearth_core::telemetry`): what pools,
 //! devices and hosts the farm has and how many sessions it served, without any names.
 
 use std::sync::Mutex;
@@ -19,6 +19,41 @@ fn with_stats(f: impl FnOnce(&mut SessionStats)) {
 
 pub fn started() {
     with_stats(|s| s.started += 1);
+}
+
+static TEAMS: Mutex<std::collections::BTreeSet<String>> =
+    Mutex::new(std::collections::BTreeSet::new());
+
+/// A team opened a session; counted as a hash.
+pub fn team_active(team: &str) {
+    if telemetry::enabled() {
+        TEAMS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(telemetry::team_hash(team));
+    }
+}
+
+fn take_teams() -> Vec<String> {
+    std::mem::take(&mut *TEAMS.lock().unwrap_or_else(|e| e.into_inner()))
+        .into_iter()
+        .collect()
+}
+
+/// Remembers the host name a request used, to say which farm this is.
+pub async fn record_host(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    if telemetry::enabled()
+        && let Some(h) = req
+            .headers()
+            .get(axum::http::header::HOST)
+            .and_then(|v| v.to_str().ok())
+    {
+        telemetry::saw_host(h);
+    }
+    next.run(req).await
 }
 
 pub fn waited(w: Duration) {
@@ -66,6 +101,7 @@ pub async fn snapshots(state: AppState) {
         } else {
             // Nothing is sent, so don't let counts pile up.
             let _ = take_stats();
+            let _ = take_teams();
         }
         tokio::time::sleep(Duration::from_secs(every)).await;
     }
@@ -119,8 +155,13 @@ pub async fn snapshot(state: &AppState) -> anyhow::Result<FarmSnapshot> {
             xcode: facts.xcode,
         });
     }
+    let settings = telemetry::settings();
     Ok(FarmSnapshot {
         version: env!("CARGO_PKG_VERSION").into(),
+        organization: settings.organization,
+        contact: settings.contact,
+        farm_hosts: telemetry::farm_hosts(),
+        active_teams: take_teams(),
         browser_pools,
         device_pools,
         hosts,

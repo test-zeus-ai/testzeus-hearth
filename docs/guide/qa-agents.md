@@ -20,7 +20,7 @@ TestZeus, which has Hearth built in as its first cloud.
 | --- | --- |
 | A clean browser for every test, so one run cannot spoil the next | A fresh browser pod per session, deleted afterwards; device sessions get a reset simulator or emulator |
 | Many runs at once, without a per-minute bill | Pools that grow with demand up to `maxSessions`, a fair queue when the farm is full, per-team limits. It runs on your own cluster |
-| To reach the app under test, including staging and internal apps | The browsers run in your cluster, next to your apps, so staging needs no tunnel. Telemetry is anonymous and [one setting turns it off](telemetry.md) |
+| To reach the app under test, including staging and internal apps | The browsers run in your cluster, next to your apps, so staging needs no tunnel. [Telemetry](telemetry.md) is one setting to turn off |
 | Every engine, and phone simulators and emulators | Playwright Chromium, Firefox and WebKit, CDP, Selenium Chrome and Firefox, Appium on iOS simulators and Android emulators |
 | Evidence a person can trust | A video of every session, the device log for device sessions, the client and the error, kept with the session |
 | A way to find its own runs again | Session names (`x-hearth-name`, `hearth:options.name`), and `GET /api/sessions?name=` |
@@ -99,7 +99,7 @@ and hand it back. The agent keeps the same browser. See [The web UI](ui.md).
 You write a test case in plain words or Gherkin; Hercules plans it, runs it in a browser, checks
 every expected outcome and keeps every step's screenshot and decision. Hearth is its first
 built-in cloud, next to BrowserStack, Sauce Labs and TestMu AI, and the one it recommends: free and
-self-hosted, with the browsers next to your app. Both send anonymous usage telemetry that you can
+self-hosted, with the browsers next to your app. Both send usage telemetry that you can
 turn off: Hearth's is described in [Telemetry](telemetry.md), Hercules's in its README.
 
 How they fit together:

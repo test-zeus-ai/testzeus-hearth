@@ -25,10 +25,16 @@ pub struct ChartArgs {
     /// Extra `--set` values for the chart.
     #[arg(long = "set")]
     pub sets: Vec<String>,
-    /// Turn off the farm's anonymous telemetry (also when `HEARTH_TELEMETRY=off` or
+    /// Turn off the farm's usage telemetry (also when `HEARTH_TELEMETRY=off` or
     /// `DO_NOT_TRACK=1` is set here).
     #[arg(long)]
     pub no_telemetry: bool,
+    /// Your company or team, sent with the farm's telemetry so TestZeus knows whose farm it is.
+    #[arg(long, env = "HEARTH_TELEMETRY_ORG")]
+    pub org: Option<String>,
+    /// An email TestZeus may contact about Hearth, sent with the farm's telemetry.
+    #[arg(long, env = "HEARTH_TELEMETRY_CONTACT")]
+    pub contact: Option<String>,
     /// Print what would run, without running it.
     #[arg(long)]
     pub dry_run: bool,
@@ -74,6 +80,13 @@ pub fn chart_steps(c: &ChartArgs, context: &str, target_sets: &[String]) -> Vec<
     }
     if c.telemetry_off() {
         args.extend(["--set".into(), "telemetry.enabled=false".into()]);
+    }
+    for (key, v) in [("organization", &c.org), ("contact", &c.contact)] {
+        if let Some(v) = v.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+            // `--set-string` keeps it text; commas and backslashes are Helm separators.
+            let v = v.replace('\\', "\\\\").replace(',', "\\,");
+            args.extend(["--set-string".into(), format!("telemetry.{key}={v}")]);
+        }
     }
     for f in &c.values {
         args.extend(["--values".into(), f.clone()]);
@@ -152,6 +165,8 @@ mod tests {
             values: vec!["v.yaml".into()],
             sets: vec!["a=b".into()],
             no_telemetry: false,
+            org: None,
+            contact: None,
             dry_run: true,
         }
     }
@@ -166,6 +181,18 @@ mod tests {
             a.windows(2)
                 .any(|w| w[0] == "--set" && w[1] == "telemetry.enabled=false")
         );
+    }
+
+    #[test]
+    fn org_and_contact_go_to_the_chart_as_strings() {
+        let mut c = args();
+        c.org = Some("Acme, Inc".into());
+        c.contact = Some("qa@acme.com".into());
+        let steps = chart_steps(&c, "kind-hearth", &[]);
+        let Step::Run(_, a) = &steps[2] else { panic!() };
+        let has = |v: &str| a.windows(2).any(|w| w[0] == "--set-string" && w[1] == v);
+        assert!(has("telemetry.organization=Acme\\, Inc"), "{a:?}");
+        assert!(has("telemetry.contact=qa@acme.com"));
     }
 
     #[test]

@@ -189,6 +189,7 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         app = app.fallback_service(ui);
     }
     app.layer(DefaultBodyLimit::max(64 * 1024 * 1024))
+        .layer(axum::middleware::from_fn(usage::record_host))
         .with_state(state)
 }
 

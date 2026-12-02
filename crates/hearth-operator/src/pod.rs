@@ -52,6 +52,12 @@ pub fn telemetry_env(s: &hearth_core::telemetry::Settings, farm_id: Option<&str>
             s.traces_sample_rate.to_string(),
         ));
         out.push(env("HEARTH_TELEMETRY_ENVIRONMENT", s.environment.clone()));
+        if let Some(org) = &s.organization {
+            out.push(env("HEARTH_TELEMETRY_ORG", org.clone()));
+        }
+        if let Some(c) = &s.contact {
+            out.push(env("HEARTH_TELEMETRY_CONTACT", c.clone()));
+        }
         if let Some(id) = farm_id {
             out.push(env("HEARTH_FARM_ID", id));
         }
