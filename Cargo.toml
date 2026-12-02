@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-license = "AGPL-3.0-only"
+license = "Apache-2.0"
 repository = "https://github.com/test-zeus-ai/testzeus-hearth"
 homepage = "https://test-zeus-ai.github.io/testzeus-hearth/"
 authors = ["TestZeus <https://testzeus.com>"]

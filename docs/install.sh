@@ -15,7 +15,7 @@
 # For testing and mirrors: HEARTH_DOWNLOAD_BASE replaces the release URL; assets are fetched from
 # "$HEARTH_DOWNLOAD_BASE/<asset>" (file:// works with curl). HEARTH_REPO defaults to test-zeus-ai/testzeus-hearth.
 #
-# Licensed under AGPL-3.0-only. Source: https://github.com/test-zeus-ai/testzeus-hearth/blob/main/install.sh
+# Licensed under Apache-2.0. Source: https://github.com/test-zeus-ai/testzeus-hearth/blob/main/install.sh
 
 set -eu
 

@@ -10,7 +10,7 @@ sources:
   - https://github.com/test-zeus-ai/testzeus-hearth
 keywords: [playwright, selenium, selenium-grid, appium, browser-farm, device-farm, ios-simulator, android-emulator, e2e-testing, testing, kubernetes, testzeus, hercules]
 annotations:
-  licenses: AGPL-3.0-only
+  licenses: Apache-2.0
   artifacthub.io/links: |
     - name: Documentation
       url: https://test-zeus-ai.github.io/testzeus-hearth/

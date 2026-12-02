@@ -1,7 +1,7 @@
 # Contributing to Hearth
 
 Thank you for helping. Hearth is a browser and device farm for Kubernetes, licensed under
-AGPL-3.0. Contributions of every size are welcome: bug reports, docs fixes, examples, features.
+Apache-2.0. Contributions of every size are welcome: bug reports, docs fixes, examples, features.
 
 ## Before you start
 
@@ -108,4 +108,4 @@ plus the end-to-end suite on kind, CodeQL and the OpenSSF Scorecard.
 ## License
 
 By contributing, you agree that your contributions are licensed under the
-[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
+[Apache License 2.0](LICENSE) (Apache-2.0).

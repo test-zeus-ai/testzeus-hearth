@@ -62,7 +62,7 @@ jobs:
             org.opencontainers.image.url=https://test-zeus-ai.github.io/testzeus-hearth/
             org.opencontainers.image.documentation=https://test-zeus-ai.github.io/testzeus-hearth/
             org.opencontainers.image.vendor=TestZeus
-            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.licenses=Apache-2.0
             org.opencontainers.image.title=${{ matrix.image }}
             org.opencontainers.image.version=${{ github.ref_name }}
             org.opencontainers.image.revision=${{ github.sha }}

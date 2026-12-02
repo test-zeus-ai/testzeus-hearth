@@ -7,7 +7,7 @@
 
 [![CI](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/ci.yml/badge.svg)](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/test-zeus-ai/testzeus-hearth?sort=semver)](https://github.com/test-zeus-ai/testzeus-hearth/releases)
-[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/test-zeus-ai/testzeus-hearth/badge)](https://scorecard.dev/viewer/?uri=github.com/test-zeus-ai/testzeus-hearth)
 [![Docs](https://github.com/test-zeus-ai/testzeus-hearth/actions/workflows/docs.yml/badge.svg)](https://test-zeus-ai.github.io/testzeus-hearth)
 [![TestZeus](https://img.shields.io/badge/by-TestZeus-1d4ed8.svg)](https://testzeus.com)
@@ -307,4 +307,4 @@ or TestMu AI. Hearth is Hercules's free, self-hosted farm.
 
 ## License
 
-[AGPL-3.0](LICENSE). Ember, the fire spirit in the logo, keeps the browsers burning.
+[Apache-2.0](LICENSE). Ember, the fire spirit in the logo, keeps the browsers burning.

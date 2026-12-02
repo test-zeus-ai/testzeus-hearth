@@ -1,6 +1,6 @@
 # Governance
 
-Hearth is an open-source project under the [GNU Affero General Public License v3.0](LICENSE). This document says who
+Hearth is an open-source project under the [Apache License 2.0](LICENSE). This document says who
 decides what, and how to become one of them. It is deliberately small and will grow with the
 project.
 

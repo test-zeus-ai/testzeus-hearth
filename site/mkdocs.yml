@@ -4,7 +4,7 @@ site_description: Hearth is an open-source, self-hosted browser and device farm 
 repo_url: https://github.com/test-zeus-ai/testzeus-hearth
 repo_name: test-zeus-ai/testzeus-hearth
 edit_uri: edit/main/docs/
-copyright: <a href="https://github.com/test-zeus-ai/testzeus-hearth">Hearth</a> by <a href="https://testzeus.com">TestZeus</a>, licensed under AGPL-3.0. From the makers of <a href="https://testzeus.com/hercules">Hercules</a>, the open-source QA agent.
+copyright: <a href="https://github.com/test-zeus-ai/testzeus-hearth">Hearth</a> by <a href="https://testzeus.com">TestZeus</a>, licensed under Apache-2.0. From the makers of <a href="https://testzeus.com/hercules">Hercules</a>, the open-source QA agent.
 
 docs_dir: ../docs
 site_dir: build

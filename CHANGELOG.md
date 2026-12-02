@@ -6,6 +6,11 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Hearth is licensed under **Apache-2.0** again (it was AGPL-3.0-only in 0.1.0 and 0.2.0). Use,
+  modify and redistribute it, including in closed-source and hosted products, under the Apache
+  License 2.0's terms; a `NOTICE` file names TestZeus.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
