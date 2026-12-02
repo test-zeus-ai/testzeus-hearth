@@ -6,6 +6,8 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 ### Added
 - Usage telemetry to TestZeus's Sentry: errors and panics, session allocation traces and an hourly
   farm snapshot (pool engines and versions, device models, host OS and size, team and session
@@ -212,5 +214,6 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0
