@@ -387,6 +387,7 @@ impl Agent {
                         failing = false;
                     }
                     revoked = 0;
+                    follow_farm_telemetry(&reply);
                     if reply.managed && self.factory.is_some() {
                         self.reconcile(&reply.plan).await;
                     }
@@ -659,6 +660,22 @@ pub fn check_session_id(s: &str) -> Result<(), ApiError> {
             "session id must be 1-128 of [A-Za-z0-9_-]",
         ))
     }
+}
+
+/// Sends telemetry only when the farm does, and never when this Mac says no
+/// (`HEARTH_TELEMETRY=off` or `DO_NOT_TRACK=1` in the agent's environment).
+fn follow_farm_telemetry(reply: &crate::model::HeartbeatReply) {
+    use hearth_core::telemetry;
+    if let Some(id) = &reply.farm_id {
+        telemetry::set_farm_id(id);
+    }
+    let local = telemetry::Settings::from_env();
+    let mut s = reply.telemetry.clone().unwrap_or(telemetry::Settings {
+        enabled: false,
+        ..local.clone()
+    });
+    s.enabled = s.enabled && local.enabled;
+    telemetry::start(s);
 }
 
 #[cfg(test)]

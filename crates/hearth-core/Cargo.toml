@@ -26,6 +26,7 @@ object_store.workspace = true
 clap.workspace = true
 rustls.workspace = true
 time.workspace = true
+sentry.workspace = true
 
 [dev-dependencies]
 redis.workspace = true

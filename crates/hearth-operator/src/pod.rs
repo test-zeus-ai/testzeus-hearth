@@ -35,6 +35,28 @@ pub struct PodDefaults {
     pub env_secret: String,
     pub redis_prefix: String,
     pub image_pull_policy: Option<String>,
+    /// Telemetry settings passed on to browser pods (`HEARTH_TELEMETRY`, DSN, farm id).
+    pub telemetry_env: Vec<EnvVar>,
+}
+
+/// The environment that gives browser pods the farm's telemetry setting.
+pub fn telemetry_env(s: &hearth_core::telemetry::Settings, farm_id: Option<&str>) -> Vec<EnvVar> {
+    let mut out = vec![env(
+        "HEARTH_TELEMETRY",
+        if s.enabled { "on" } else { "off" },
+    )];
+    if s.enabled {
+        out.push(env("HEARTH_SENTRY_DSN", s.dsn.clone()));
+        out.push(env(
+            "HEARTH_TELEMETRY_TRACES_SAMPLE_RATE",
+            s.traces_sample_rate.to_string(),
+        ));
+        out.push(env("HEARTH_TELEMETRY_ENVIRONMENT", s.environment.clone()));
+        if let Some(id) = farm_id {
+            out.push(env("HEARTH_FARM_ID", id));
+        }
+    }
+    out
 }
 
 pub fn env(name: &str, value: impl Into<String>) -> EnvVar {
@@ -106,28 +128,33 @@ pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
             name: Some("node".into()),
             ..Default::default()
         }]),
-        env: Some(vec![
-            field_env("HEARTH_POD_NAME", "metadata.name"),
-            field_env("HEARTH_POD_IP", "status.podIP"),
-            env("HEARTH_POOL", name.clone()),
-            env("HEARTH_ENGINE", crate::engine_str(spec.engine)),
-            env(
-                "HEARTH_PROTOCOL",
-                match spec.protocol {
-                    ProtocolName::Playwright => "playwright",
-                    ProtocolName::Webdriver => "webdriver",
-                },
-            ),
-            env("HEARTH_GATEWAY_URL", defaults.gateway_url.clone()),
-            // The root filesystem is read-only; everything writable lives in /tmp.
-            env("HOME", "/tmp"),
-            env("XDG_CACHE_HOME", "/tmp/.cache"),
-            env("XDG_CONFIG_HOME", "/tmp/.config"),
-            env(
-                "HEARTH_MAX_SESSION_SECS",
-                spec.max_session_seconds.to_string(),
-            ),
-        ]),
+        env: Some(
+            vec![
+                field_env("HEARTH_POD_NAME", "metadata.name"),
+                field_env("HEARTH_POD_IP", "status.podIP"),
+                env("HEARTH_POOL", name.clone()),
+                env("HEARTH_ENGINE", crate::engine_str(spec.engine)),
+                env(
+                    "HEARTH_PROTOCOL",
+                    match spec.protocol {
+                        ProtocolName::Playwright => "playwright",
+                        ProtocolName::Webdriver => "webdriver",
+                    },
+                ),
+                env("HEARTH_GATEWAY_URL", defaults.gateway_url.clone()),
+                // The root filesystem is read-only; everything writable lives in /tmp.
+                env("HOME", "/tmp"),
+                env("XDG_CACHE_HOME", "/tmp/.cache"),
+                env("XDG_CONFIG_HOME", "/tmp/.config"),
+                env(
+                    "HEARTH_MAX_SESSION_SECS",
+                    spec.max_session_seconds.to_string(),
+                ),
+            ]
+            .into_iter()
+            .chain(defaults.telemetry_env.iter().cloned())
+            .collect(),
+        ),
         resources: Some(ResourceRequirements {
             requests: Some(quantities.clone()),
             limits: Some(BTreeMap::from([(
@@ -235,7 +262,24 @@ mod tests {
             env_secret: "hearth-node".into(),
             redis_prefix: "hearth".into(),
             image_pull_policy: None,
+            telemetry_env: Vec::new(),
         }
+    }
+
+    #[test]
+    fn telemetry_env_says_off_and_nothing_else_when_off() {
+        let off = hearth_core::telemetry::Settings {
+            enabled: false,
+            ..Default::default()
+        };
+        let e = telemetry_env(&off, Some("abc"));
+        assert_eq!(e.len(), 1);
+        assert_eq!(e[0].value.as_deref(), Some("off"));
+        let on = telemetry_env(&hearth_core::telemetry::Settings::default(), Some("abc"));
+        assert!(
+            on.iter()
+                .any(|v| v.name == "HEARTH_FARM_ID" && v.value.as_deref() == Some("abc"))
+        );
     }
 
     #[test]

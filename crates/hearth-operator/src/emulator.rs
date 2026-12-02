@@ -183,6 +183,7 @@ mod tests {
             env_secret: String::new(),
             redis_prefix: String::new(),
             image_pull_policy: None,
+            telemetry_env: Vec::new(),
         };
         let cluster = pool.spec.cluster.clone().unwrap();
         let pod = emulator_pod(&pool, &cluster, &defaults);

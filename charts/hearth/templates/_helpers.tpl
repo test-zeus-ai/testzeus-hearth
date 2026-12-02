@@ -48,3 +48,14 @@ user: hearth
 password: {{ randAlphaNum 40 }}
 {{- end -}}
 {{- end -}}
+
+{{/* Telemetry settings for the gateway and the operator (which passes them to browser pods). */}}
+{{- define "hearth.telemetryEnv" -}}
+- { name: HEARTH_TELEMETRY, value: {{ ternary "on" "off" (.Values.telemetry.enabled | default false) | quote }} }
+{{- if .Values.telemetry.dsn }}
+- { name: HEARTH_SENTRY_DSN, value: {{ .Values.telemetry.dsn | quote }} }
+{{- end }}
+- { name: HEARTH_TELEMETRY_TRACES_SAMPLE_RATE, value: {{ .Values.telemetry.tracesSampleRate | quote }} }
+- { name: HEARTH_TELEMETRY_ENVIRONMENT, value: {{ .Values.telemetry.environment | quote }} }
+- { name: HEARTH_TELEMETRY_SNAPSHOT_SECS, value: {{ .Values.telemetry.snapshotSeconds | quote }} }
+{{- end }}
