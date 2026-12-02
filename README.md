@@ -33,7 +33,7 @@ we know who uses it and can fix what breaks; `--no-telemetry` or
 farm reaches outside your cluster only to pull its images, and a Mac or Linux host downloads
 `hearth-agent` from GitHub releases when it joins.
 
-> Status: [v0.2.0](https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.2.0), the latest
+> Status: [v0.2.1](https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.2.1), the latest
 > release (0.x, so APIs and CRDs may still change before 1.0). Browsers (Playwright, CDP, Selenium),
 > Android emulators and iOS simulators, the web UI, teams, limits, warm pools and recordings all
 > work. See the [changelog](CHANGELOG.md) and the [roadmap](ROADMAP.md).
