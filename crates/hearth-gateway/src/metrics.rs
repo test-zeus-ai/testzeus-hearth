@@ -52,10 +52,12 @@ impl Metrics {
     }
 
     pub fn started(&self, pool: &str) {
+        crate::usage::started();
         self.count(pool, "started");
     }
 
     pub fn rejected(&self, pool: &str, why: &str) {
+        crate::usage::rejected(why);
         self.count(pool, why);
     }
 
@@ -69,6 +71,7 @@ impl Metrics {
     }
 
     pub fn observe_wait(&self, pool: &str, waited: Duration) {
+        crate::usage::waited(waited);
         self.wait
             .get_or_create(&PoolLabels {
                 pool: pool.to_string(),

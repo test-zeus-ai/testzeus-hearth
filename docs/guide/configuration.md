@@ -169,6 +169,18 @@ See [Artifacts](artifacts.md).
 
 See [Operations](operations.md#metrics).
 
+## Telemetry
+
+| Value | Default | Meaning |
+| --- | --- | --- |
+| `telemetry.enabled` | `true` | Send anonymous usage telemetry (errors, session timing, an hourly farm snapshot). `false` sends nothing; agents follow it |
+| `telemetry.dsn` | `""` | Your own Sentry DSN instead of TestZeus's |
+| `telemetry.tracesSampleRate` | `1.0` | Share of session allocations traced, 0 to 1 |
+| `telemetry.environment` | `production` | Sentry environment |
+| `telemetry.snapshotSeconds` | `3600` | How often the farm snapshot is sent |
+
+See [Telemetry](telemetry.md) for exactly what is and is not sent.
+
 ## Settings that are not Helm values
 
 Some settings exist in the binaries but the chart does not expose them yet. They are listed here so

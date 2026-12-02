@@ -47,6 +47,7 @@ ureq = { version = "3", features = ["json"] }
 tower = "0.5"
 tower-http = { version = "0.7", features = ["fs", "set-header"] }
 time = { version = "0.3", features = ["formatting"] }
+sentry = { version = "0.49", default-features = false, features = ["backtrace", "contexts", "panic", "logs", "tracing", "reqwest", "rustls"] }
 
 [profile.release]
 lto = "thin"

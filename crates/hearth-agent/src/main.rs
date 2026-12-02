@@ -78,7 +78,7 @@ enum Command {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    telemetry::init("hearth-agent");
+    telemetry::init_logging("hearth-agent");
     let cli = Cli::parse();
     let config_path = match cli.config.clone() {
         Some(p) => p,

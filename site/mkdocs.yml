@@ -113,6 +113,7 @@ nav:
       - Artifacts: guide/artifacts.md
       - Configuration: guide/configuration.md
       - Security: guide/security.md
+      - Telemetry: guide/telemetry.md
       - Operations: guide/operations.md
       - Troubleshooting: guide/troubleshooting.md
   - Reference:

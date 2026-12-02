@@ -92,7 +92,7 @@ pub async fn heartbeat(
         }
     }
     // Hosts added from the farm get their plan back; configured hosts keep their own file.
-    let body = match rec {
+    let mut body = match rec {
         Some(r) => {
             let pools = state.store.managed_pools().await?;
             json!({
@@ -104,6 +104,11 @@ pub async fn heartbeat(
         }
         None => json!({"ok": true}),
     };
+    // Agents follow the farm's telemetry setting.
+    body["telemetry"] = json!(hearth_core::telemetry::settings());
+    if let Some(id) = hearth_core::telemetry::farm_id() {
+        body["farmId"] = json!(id);
+    }
     Ok(Json(body).into_response())
 }
 

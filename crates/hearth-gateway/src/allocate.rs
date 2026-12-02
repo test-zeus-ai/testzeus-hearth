@@ -72,6 +72,11 @@ pub struct Want<'a> {
     pub queue_timeout_secs: u64,
 }
 
+#[tracing::instrument(
+    name = "hearth.session.allocate",
+    skip_all,
+    fields(kind = pool.kind, protocol = protocol)
+)]
 pub async fn allocate(
     store: &Store,
     metrics: &Metrics,

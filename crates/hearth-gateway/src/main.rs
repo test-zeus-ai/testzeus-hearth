@@ -12,6 +12,7 @@ mod live;
 mod metrics;
 mod node_api;
 mod playwright;
+mod usage;
 mod webdriver;
 
 use std::path::PathBuf;
@@ -75,12 +76,14 @@ async fn main() -> Result<()> {
             .build()?,
     };
     tokio::spawn(devices::reaper(state.clone()));
+    tokio::spawn(usage::snapshots(state.clone()));
     let app = router(state, &cli.ui_dir);
     let listener = tokio::net::TcpListener::bind(&cli.listen).await?;
     tracing::info!(listen = %cli.listen, "gateway listening");
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(Duration::from_secs(cli.drain_secs)))
         .await?;
+    telemetry::shutdown();
     Ok(())
 }
 

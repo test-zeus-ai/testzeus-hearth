@@ -120,13 +120,20 @@ async fn main() -> Result<()> {
         .await
         .context("cannot reach the Kubernetes API")?;
     let ns = cli.namespace.clone();
+    let store = Store::connect(&cli.redis_url, &cli.redis_prefix).await?;
+    // Pods carry the farm id, so it must be settled before the first pod template.
+    match store.farm_id().await {
+        Ok(id) => telemetry::set_farm_id(&id),
+        Err(e) => tracing::warn!(error = %e, "no farm id for telemetry"),
+    }
+    let telemetry_env = pod::telemetry_env(&telemetry::settings(), telemetry::farm_id());
     let mut op = Operator {
         pools: Api::namespaced(client.clone(), &ns),
         device_pools: Api::namespaced(client.clone(), &ns),
         teams: Api::namespaced(client.clone(), &ns),
         pods: Api::namespaced(client.clone(), &ns),
         secrets: Api::namespaced(client, &ns),
-        store: Store::connect(&cli.redis_url, &cli.redis_prefix).await?,
+        store,
         defaults: PodDefaults {
             image: cli.browser_image,
             webdriver_image: cli.webdriver_image,
@@ -136,6 +143,7 @@ async fn main() -> Result<()> {
             env_secret: cli.node_env_secret,
             redis_prefix: cli.redis_prefix,
             image_pull_policy: cli.browser_pull_policy,
+            telemetry_env,
         },
         over_since: HashMap::new(),
         ns,
@@ -150,7 +158,10 @@ async fn main() -> Result<()> {
                     tracing::error!(error = %format!("{e:#}"), "reconcile failed");
                 }
             }
-            _ = term.recv() => return Ok(()),
+            _ = term.recv() => {
+                telemetry::shutdown();
+                return Ok(());
+            }
         }
     }
 }

@@ -293,6 +293,28 @@ impl Store {
         Ok(())
     }
 
+    // ---- telemetry ----
+
+    /// The farm's anonymous id, made the first time anything asks for it.
+    pub async fn farm_id(&self) -> Result<String> {
+        let key = self.keys.k("farm-id");
+        let mut bytes = [0u8; 16];
+        rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
+        let fresh = hex::encode(bytes);
+        let _: bool = self.c().set_nx(&key, &fresh).await?;
+        let id: Option<String> = self.c().get(&key).await?;
+        Ok(id.unwrap_or(fresh))
+    }
+
+    /// How many teams have keys.
+    pub async fn team_count(&self) -> Result<u64> {
+        let teams: Vec<String> = self.c().hvals(self.keys.api_keys()).await?;
+        Ok(teams
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len() as u64)
+    }
+
     // ---- pools (written by the operator) ----
 
     pub async fn publish_pools(&self, pools: &[PoolInfo]) -> Result<()> {

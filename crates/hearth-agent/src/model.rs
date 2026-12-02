@@ -101,6 +101,11 @@ pub struct HeartbeatReply {
     pub draining: bool,
     #[serde(default)]
     pub plan: Vec<hearth_core::hosts::PlanGroup>,
+    /// The farm's telemetry setting; older gateways send none, which means off.
+    #[serde(default)]
+    pub telemetry: Option<hearth_core::telemetry::Settings>,
+    #[serde(default, rename = "farmId")]
+    pub farm_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

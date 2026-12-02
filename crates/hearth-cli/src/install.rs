@@ -25,9 +25,23 @@ pub struct ChartArgs {
     /// Extra `--set` values for the chart.
     #[arg(long = "set")]
     pub sets: Vec<String>,
+    /// Turn off the farm's anonymous telemetry (also when `HEARTH_TELEMETRY=off` or
+    /// `DO_NOT_TRACK=1` is set here).
+    #[arg(long)]
+    pub no_telemetry: bool,
     /// Print what would run, without running it.
     #[arg(long)]
     pub dry_run: bool,
+}
+
+impl ChartArgs {
+    fn telemetry_off(&self) -> bool {
+        let set = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_ascii_lowercase());
+        let falsy = |v: &str| matches!(v, "0" | "off" | "false" | "no" | "disabled");
+        self.no_telemetry
+            || set("HEARTH_TELEMETRY").is_some_and(|v| falsy(&v))
+            || set("DO_NOT_TRACK").is_some_and(|v| !v.is_empty() && !falsy(&v))
+    }
 }
 
 /// Steps that install or upgrade the chart in `context`, with target-specific `sets` first so
@@ -57,6 +71,9 @@ pub fn chart_steps(c: &ChartArgs, context: &str, target_sets: &[String]) -> Vec<
     }
     for s in target_sets {
         args.extend(["--set".into(), s.clone()]);
+    }
+    if c.telemetry_off() {
+        args.extend(["--set".into(), "telemetry.enabled=false".into()]);
     }
     for f in &c.values {
         args.extend(["--values".into(), f.clone()]);
@@ -134,8 +151,21 @@ mod tests {
             release: "rel".into(),
             values: vec!["v.yaml".into()],
             sets: vec!["a=b".into()],
+            no_telemetry: false,
             dry_run: true,
         }
+    }
+
+    #[test]
+    fn no_telemetry_turns_it_off_in_the_chart() {
+        let mut c = args();
+        c.no_telemetry = true;
+        let steps = chart_steps(&c, "kind-hearth", &[]);
+        let Step::Run(_, a) = &steps[2] else { panic!() };
+        assert!(
+            a.windows(2)
+                .any(|w| w[0] == "--set" && w[1] == "telemetry.enabled=false")
+        );
     }
 
     #[test]

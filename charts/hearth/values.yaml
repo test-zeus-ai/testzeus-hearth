@@ -37,6 +37,18 @@ metrics:
   dashboard:
     enabled: false
 
+# Anonymous usage telemetry, sent to TestZeus's Sentry so we can see how Hearth is used and fix
+# what breaks: errors, session allocation timing, and an hourly farm snapshot (pool engines and
+# versions, device models, host OS and size, team count, session counts). Never keys, tokens,
+# names of teams, pools, hosts or apps, URLs, test names or artifacts. Set enabled: false to send
+# nothing; Mac agents follow this setting too.
+telemetry:
+  enabled: true
+  dsn: ""                  # your own Sentry DSN instead of TestZeus's
+  tracesSampleRate: 1.0    # share of session allocations traced, 0 to 1
+  environment: production
+  snapshotSeconds: 3600    # how often the farm snapshot is sent
+
 operator:
   resources:
     requests: { cpu: 50m, memory: 64Mi }

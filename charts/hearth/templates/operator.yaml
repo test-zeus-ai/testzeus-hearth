@@ -66,6 +66,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - { name: HEARTH_NAMESPACE, value: {{ .Release.Namespace | quote }} }
+            {{- include "hearth.telemetryEnv" . | nindent 12 }}
             - { name: HEARTH_REDIS_PREFIX, value: {{ .Values.redis.prefix | quote }} }
             - { name: HEARTH_NODE_ENV_SECRET, value: {{ include "hearth.name" . }}-node }
             - name: HEARTH_BROWSER_IMAGE
