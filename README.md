@@ -26,6 +26,9 @@ It is for teams that run end-to-end tests in CI and want their own grid: no clie
 per-minute bill, and the browsers run next to the apps they test. iOS capacity grows by adding
 Macs from the farm's UI with one pasted command.
 
+Hearth sends no telemetry. The farm reaches outside your cluster only to pull its images, and a Mac
+or Linux host downloads `hearth-agent` from GitHub releases when it joins.
+
 > Status: [v0.1.0](https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0), the first
 > release (0.x, so APIs and CRDs may still change before 1.0). Browsers (Playwright, CDP, Selenium),
 > Android emulators and iOS simulators, the web UI, teams, limits, warm pools and recordings all
@@ -37,6 +40,9 @@ Macs from the farm's UI with one pasted command.
 curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
 hearth up local
 ```
+
+<a href="https://github.com/user-attachments/assets/55674aaf-7c6b-4c4e-87a1-d5e9628ced14"><img src="docs/assets/videos/explainers/01-what-is-hearth.jpg" width="480" alt="Hearth, in ninety seconds (1:09)"></a><br>
+<b>Hearth, in ninety seconds</b> (1:09). More in [Videos](#videos).
 
 The first line installs `hearth` and `hearth-agent` into `~/.local/bin` after checking their
 SHA-256 ([other ways to install](https://test-zeus-ai.github.io/testzeus-hearth/guide/install/)). The second creates a local
@@ -106,6 +112,15 @@ Agent skills and the MCP server are also a Claude Code plugin:
 
 And the **web UI**: running sessions with live view and take control, recordings, pools, app
 uploads and copy-paste connect snippets. See [The web UI](https://test-zeus-ai.github.io/testzeus-hearth/guide/ui/).
+
+## Why not Selenium Grid, Selenoid, Moon or a hosted farm?
+
+| Tool | What it is | Where Hearth differs | Where it beats Hearth |
+| --- | --- | --- | --- |
+| [Selenium Grid 4](https://www.selenium.dev/documentation/grid/) | The standard open-source grid | Hearth serves the same `/wd/hub`, and adds Playwright and Appium on the same URL, with a fresh pod per session | Years in production and a large community |
+| [Selenoid](https://github.com/aerokube/selenoid) | Selenium browsers in Docker containers | Its README marks it unmaintained and points to Moon | Runs on plain Docker, no cluster |
+| [Moon](https://github.com/aerokube/moon) | Aerokube's farm for Kubernetes | Moon is commercial and closed-source, free up to four parallel pods. Hearth is open source with no cap | Mature, and also runs Cypress and Puppeteer |
+| BrowserStack, Sauce Labs | Hosted farms | No bill per minute, and the browsers run beside your app | Real phones, old browser versions, and nobody on your team runs the grid |
 
 ## For QA agents, and Hercules
 
