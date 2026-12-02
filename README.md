@@ -26,8 +26,9 @@ It is for teams that run end-to-end tests in CI and want their own grid: no clie
 per-minute bill, and the browsers run next to the apps they test. iOS capacity grows by adding
 Macs from the farm's UI with one pasted command.
 
-Hearth sends anonymous usage telemetry (errors, session timing and an hourly farm snapshot, never
-keys, names, URLs or artifacts) to help us fix what breaks; `--no-telemetry` or
+Hearth sends usage telemetry to TestZeus (errors, session timing and an hourly farm snapshot,
+tagged with the farm's host name and location; never keys, team names, page URLs or artifacts) so
+we know who uses it and can fix what breaks; `--no-telemetry` or
 `telemetry.enabled: false` turns it off. See [Telemetry](docs/guide/telemetry.md). Otherwise the
 farm reaches outside your cluster only to pull its images, and a Mac or Linux host downloads
 `hearth-agent` from GitHub releases when it joins.

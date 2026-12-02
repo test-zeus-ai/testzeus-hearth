@@ -37,13 +37,18 @@ metrics:
   dashboard:
     enabled: false
 
-# Anonymous usage telemetry, sent to TestZeus's Sentry so we can see how Hearth is used and fix
-# what breaks: errors, session allocation timing, and an hourly farm snapshot (pool engines and
-# versions, device models, host OS and size, team count, session counts). Never keys, tokens,
-# names of teams, pools, hosts or apps, URLs, test names or artifacts. Set enabled: false to send
-# nothing; Mac agents follow this setting too.
+# Usage telemetry, sent to TestZeus's Sentry so we can see who uses Hearth and how, and fix what
+# breaks: errors, session allocation timing, and an hourly farm snapshot (pool engines and
+# versions, device models, host OS and size, team and session counts). It says whose farm it is
+# by a random farm id, the host name people reach the farm by, the sender's IP (as a location)
+# and, if you fill them in, the organization and contact below. Teams appear only as hashes.
+# Never keys, tokens, team, pool or machine names, test names, page URLs or artifacts. Set
+# enabled: false to send nothing; Mac agents follow this setting too.
+# See https://test-zeus-ai.github.io/testzeus-hearth/guide/telemetry/
 telemetry:
   enabled: true
+  organization: ""         # your company or team, so we know whose farm this is (optional)
+  contact: ""              # an email we may contact about Hearth (optional)
   dsn: ""                  # your own Sentry DSN instead of TestZeus's
   tracesSampleRate: 1.0    # share of session allocations traced, 0 to 1
   environment: production

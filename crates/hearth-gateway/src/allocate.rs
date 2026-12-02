@@ -75,7 +75,7 @@ pub struct Want<'a> {
 #[tracing::instrument(
     name = "hearth.session.allocate",
     skip_all,
-    fields(kind = pool.kind, protocol = protocol)
+    fields(kind = pool.kind, protocol = protocol, team = %hearth_core::telemetry::team_hash(team))
 )]
 pub async fn allocate(
     store: &Store,
@@ -85,6 +85,7 @@ pub async fn allocate(
     protocol: &str,
     client: Client,
 ) -> Result<Allocated, ApiError> {
+    crate::usage::team_active(team);
     if !store.reserve_team_slot(team).await? {
         metrics.rejected(pool.pool, "team_limit");
         let max = store.team_limit(team).await?;

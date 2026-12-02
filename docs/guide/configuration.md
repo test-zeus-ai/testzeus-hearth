@@ -173,7 +173,9 @@ See [Operations](operations.md#metrics).
 
 | Value | Default | Meaning |
 | --- | --- | --- |
-| `telemetry.enabled` | `true` | Send anonymous usage telemetry (errors, session timing, an hourly farm snapshot). `false` sends nothing; agents follow it |
+| `telemetry.enabled` | `true` | Send usage telemetry (errors, session timing, an hourly farm snapshot). `false` sends nothing; agents follow it |
+| `telemetry.organization` | `""` | Your company or team, sent so TestZeus knows whose farm it is |
+| `telemetry.contact` | `""` | An email TestZeus may contact about Hearth |
 | `telemetry.dsn` | `""` | Your own Sentry DSN instead of TestZeus's |
 | `telemetry.tracesSampleRate` | `1.0` | Share of session allocations traced, 0 to 1 |
 | `telemetry.environment` | `production` | Sentry environment |

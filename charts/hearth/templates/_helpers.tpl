@@ -58,4 +58,13 @@ password: {{ randAlphaNum 40 }}
 - { name: HEARTH_TELEMETRY_TRACES_SAMPLE_RATE, value: {{ .Values.telemetry.tracesSampleRate | quote }} }
 - { name: HEARTH_TELEMETRY_ENVIRONMENT, value: {{ .Values.telemetry.environment | quote }} }
 - { name: HEARTH_TELEMETRY_SNAPSHOT_SECS, value: {{ .Values.telemetry.snapshotSeconds | quote }} }
+{{- with .Values.telemetry.organization }}
+- { name: HEARTH_TELEMETRY_ORG, value: {{ . | quote }} }
+{{- end }}
+{{- with .Values.telemetry.contact }}
+- { name: HEARTH_TELEMETRY_CONTACT, value: {{ . | quote }} }
+{{- end }}
+{{- if and .Values.gateway.ingress.enabled .Values.gateway.ingress.host }}
+- { name: HEARTH_TELEMETRY_FARM_HOST, value: {{ .Values.gateway.ingress.host | quote }} }
+{{- end }}
 {{- end }}

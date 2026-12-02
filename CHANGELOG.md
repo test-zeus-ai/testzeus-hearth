@@ -7,9 +7,11 @@ All notable changes to Hearth are listed here. The format follows
 ## [Unreleased]
 
 ### Added
-- Anonymous usage telemetry to TestZeus's Sentry: errors and panics, session allocation traces and
-  an hourly farm snapshot (pool engines and versions, device models, host OS and size, team and
-  session counts), with a random farm id and no keys, names, URLs or artifacts. Turn it off with
+- Usage telemetry to TestZeus's Sentry: errors and panics, session allocation traces and an hourly
+  farm snapshot (pool engines and versions, device models, host OS and size, team and session
+  counts). Records say whose farm it is: a random farm id, the farm's host name, the sender's
+  location, teams as hashes, and the organization and contact from `telemetry.organization` /
+  `telemetry.contact` (`hearth up --org --contact`). No keys, team names, page URLs or artifacts. Turn it off with
   `telemetry.enabled: false`, `hearth up --no-telemetry`, `HEARTH_TELEMETRY=off` or
   `DO_NOT_TRACK=1`; Mac agents follow the farm's setting. `telemetry.dsn` sends it to your own
   Sentry instead. See [Telemetry](docs/guide/telemetry.md).
