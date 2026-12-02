@@ -9,7 +9,7 @@
   },
   "homepage": "https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/",
   "repository": "https://github.com/test-zeus-ai/testzeus-hearth",
-  "license": "AGPL-3.0-only",
+  "license": "Apache-2.0",
   "keywords": ["testing", "playwright", "selenium", "appium", "kubernetes", "browser-farm", "mcp"],
   "mcpServers": {
     "hearth": {
