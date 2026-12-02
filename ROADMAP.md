@@ -16,6 +16,7 @@ item, open or comment on an issue first.
 | M6: Hardening | Prometheus metrics and a Grafana dashboard, chaos tests, security review, CI, multi-arch images, chart release |
 | M7: Docs and examples | docs site, guides per protocol and platform, examples in several languages, the scenario test matrix |
 | v0.1.0: first release | Images, chart, `hearth` and `hearth-agent` archives with `SHA256SUMS`, the one-line installer; `hearth up local`, `hearth up aws`, `hearth up gcp`, `hearth down`; `hearth doctor`, `sessions`, `stop`, `open`, `connect`; `hearth mcp`, `hearth skills install` and the Claude Code plugin marketplace |
+| v0.2.0: telemetry | Usage telemetry to Sentry (errors, session traces, an hourly farm snapshot, tagged with the farm's host, location and optional organization) with `telemetry.enabled`, `--no-telemetry`, `HEARTH_TELEMETRY=off` and `DO_NOT_TRACK` to turn it off, and `telemetry.dsn` for your own Sentry |
 
 ## Next
 
