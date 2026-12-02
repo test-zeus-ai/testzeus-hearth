@@ -1,7 +1,7 @@
 {
   "name": "hearth",
   "displayName": "TestZeus Hearth",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Set up and use a Hearth browser and device farm: install the CLI, bring up a farm, connect Playwright, Selenium and Appium suites, debug failed sessions, add devices. Includes the Hearth MCP server (hearth mcp).",
   "author": {
     "name": "TestZeus",

@@ -6,6 +6,8 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
 ### Changed
 - Hearth is licensed under **Apache-2.0** again (it was AGPL-3.0-only in 0.1.0 and 0.2.0). Use,
   modify and redistribute it, including in closed-source and hosted products, under the Apache
@@ -219,6 +221,7 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0
