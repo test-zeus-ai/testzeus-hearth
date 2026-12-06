@@ -6,6 +6,9 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The social preview image now shows the Apache-2.0 licence (it still said AGPL-3.0).
+
 ## [0.2.1] - 2026-12-02
 
 ### Changed
