@@ -15,6 +15,7 @@ All notable changes to Hearth are listed here. The format follows
   and the agent uploads the video and log and resets the device. A session a gateway stopped
   ending half way is finished after 10 minutes.
   ([#38](https://github.com/test-zeus-ai/testzeus-hearth/issues/38))
+- The docs site's social preview image shows the Apache-2.0 licence (it still said AGPL-3.0).
 
 ## [0.2.1] - 2026-12-02
 
