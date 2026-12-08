@@ -106,6 +106,16 @@ pub struct HeartbeatReply {
     pub telemetry: Option<hearth_core::telemetry::Settings>,
     #[serde(default, rename = "farmId")]
     pub farm_id: Option<String>,
+    /// Sessions the farm has ended that this agent still holds: its release call never arrived.
+    #[serde(default)]
+    pub release: Vec<ReleaseOrder>,
+}
+
+/// A session the farm ended, to give back like a `release` call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReleaseOrder {
+    pub device: String,
+    pub session: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

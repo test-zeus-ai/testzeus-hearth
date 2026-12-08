@@ -31,6 +31,8 @@ pub struct GatewayState {
     pub artifacts: Mutex<HashMap<String, Vec<u8>>>,
     pub downloads: AtomicU32,
     pub unauthorized: AtomicU32,
+    /// Sessions the fake gateway tells the agent to give back in its heartbeat reply.
+    pub release: Mutex<Vec<Value>>,
 }
 
 pub fn app_sha() -> String {
@@ -74,12 +76,14 @@ async fn heartbeat(
     State(s): State<Arc<GatewayState>>,
     headers: HeaderMap,
     Json(hb): Json<Heartbeat>,
-) -> StatusCode {
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
     if !authorized(&s, &headers) {
-        return StatusCode::UNAUTHORIZED;
+        return StatusCode::UNAUTHORIZED.into_response();
     }
     s.heartbeats.lock().expect("lock").push(hb);
-    StatusCode::NO_CONTENT
+    let release = s.release.lock().expect("lock").clone();
+    Json(json!({"ok": true, "release": release})).into_response()
 }
 
 async fn app_download(

@@ -2,8 +2,8 @@ apiVersion: v2
 name: hearth
 description: Open-source browser and device farm for Kubernetes. One URL for Playwright, Selenium and Appium, with iOS simulators, Android emulators, live view and video. By TestZeus.
 type: application
-version: 0.2.1
-appVersion: "0.2.1"
+version: 0.2.2
+appVersion: "0.2.2"
 home: https://test-zeus-ai.github.io/testzeus-hearth/
 icon: https://test-zeus-ai.github.io/testzeus-hearth/assets/ember.svg
 sources:

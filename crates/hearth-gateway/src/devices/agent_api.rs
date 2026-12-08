@@ -91,6 +91,7 @@ pub async fn heartbeat(
                 .await?;
         }
     }
+    let release = crate::devices::release_orders(&state, &hb).await?;
     // Hosts added from the farm get their plan back; configured hosts keep their own file.
     let mut body = match rec {
         Some(r) => {
@@ -104,6 +105,9 @@ pub async fn heartbeat(
         }
         None => json!({"ok": true}),
     };
+    if !release.is_empty() {
+        body["release"] = json!(release);
+    }
     // Agents follow the farm's telemetry setting.
     body["telemetry"] = json!(hearth_core::telemetry::settings());
     if let Some(id) = hearth_core::telemetry::farm_id() {
