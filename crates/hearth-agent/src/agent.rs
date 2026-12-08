@@ -388,6 +388,7 @@ impl Agent {
                     }
                     revoked = 0;
                     follow_farm_telemetry(&reply);
+                    self.follow_release_orders(&reply.release).await;
                     if reply.managed && self.factory.is_some() {
                         self.reconcile(&reply.plan).await;
                     }
@@ -410,6 +411,32 @@ impl Agent {
             tokio::select! {
                 _ = tokio::time::sleep(self.opts.heartbeat) => {}
                 _ = self.changed.notified() => {}
+            }
+        }
+    }
+
+    /// Gives back sessions the farm ended while its release call was lost, so the device uploads
+    /// its recording and resets instead of staying busy for good. Orders for a session the
+    /// device does not hold (already released, or never ours) are ignored.
+    async fn follow_release_orders(self: &Arc<Self>, orders: &[crate::model::ReleaseOrder]) {
+        for o in orders {
+            let holds = match self.slot(&o.device) {
+                Ok(slot) => {
+                    let st = slot.st.lock().await;
+                    st.state == DeviceState::Busy && st.session.as_deref() == Some(&o.session)
+                }
+                Err(_) => false,
+            };
+            if !holds {
+                continue;
+            }
+            tracing::warn!(
+                device = %o.device,
+                session = %o.session,
+                "the farm ended this session but its release never arrived; releasing"
+            );
+            if let Err(e) = self.release(&o.device, &o.session).await {
+                tracing::warn!(device = %o.device, session = %o.session, error = %e.message, "release order");
             }
         }
     }

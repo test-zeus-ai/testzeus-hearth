@@ -6,8 +6,16 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-08
+
 ### Fixed
-- The social preview image now shows the Apache-2.0 licence (it still said AGPL-3.0).
+- A device session whose `release` call never reached the device's agent (a network blip, a
+  gateway restart) no longer leaves the device busy for good, still recording, without its video
+  and never reset. The heartbeat reply now tells the agent which ended sessions it still holds,
+  and the agent uploads the video and log and resets the device. A session a gateway stopped
+  ending half way is finished after 10 minutes.
+  ([#38](https://github.com/test-zeus-ai/testzeus-hearth/issues/38))
+- The docs site's social preview image shows the Apache-2.0 licence (it still said AGPL-3.0).
 
 ## [0.2.1] - 2026-12-02
 
@@ -224,7 +232,8 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/test-zeus-ai/testzeus-hearth/releases/tag/v0.1.0

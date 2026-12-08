@@ -142,6 +142,14 @@ end
 return ''
 "#;
 
+const TAKE_DEVICE_SESSION: &str = r#"
+local n = redis.call('ZREM', KEYS[1], ARGV[1])
+if n == 1 and redis.call('EXISTS', KEYS[2]) == 1 then
+  redis.call('HSET', KEYS[2], 'endingMs', ARGV[2])
+end
+return n
+"#;
+
 impl Store {
     fn dev_pools_key(&self) -> String {
         self.keys().k("devicepools")
@@ -383,9 +391,25 @@ impl Store {
 
     /// Removes a session from idle tracking. True for exactly one caller, so only one gateway
     /// replica ends a given session.
+    /// Also stamps `endingMs` on the session, so a heartbeat can finish the job if this gateway
+    /// stops half way.
     pub async fn take_device_session(&self, session: &str) -> Result<bool> {
-        let n: i64 = self.c().zrem(self.device_sessions_key(), session).await?;
+        let n: i64 = Script::new(TAKE_DEVICE_SESSION)
+            .key(self.device_sessions_key())
+            .key(self.keys().session(session))
+            .arg(session)
+            .arg(now_ms())
+            .invoke_async(&mut self.c())
+            .await?;
         Ok(n == 1)
+    }
+
+    /// When a gateway started ending this device session, if one did.
+    pub async fn device_session_ending_since(&self, session: &str) -> Result<Option<u64>> {
+        Ok(self
+            .c()
+            .hget(self.keys().session(session), "endingMs")
+            .await?)
     }
 
     /// When the device session last saw a command.

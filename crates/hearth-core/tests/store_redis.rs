@@ -347,3 +347,33 @@ async fn a_removed_managed_pool_is_no_longer_listed() {
             .any(|p| p.name == "gone-pool")
     );
 }
+
+#[tokio::test]
+async fn taking_a_device_session_marks_when_its_ending_began() {
+    let Some(s) = store().await else { return };
+    let rec = hearth_core::store::SessionRecord {
+        id: "dev-end-1".into(),
+        team: "t9".into(),
+        state: "running".into(),
+        ..Default::default()
+    };
+    s.save_session(&rec).await.unwrap();
+    s.touch_device_session("dev-end-1").await.unwrap();
+    assert_eq!(
+        s.device_session_ending_since("dev-end-1").await.unwrap(),
+        None
+    );
+    assert!(s.take_device_session("dev-end-1").await.unwrap());
+    let since = s
+        .device_session_ending_since("dev-end-1")
+        .await
+        .unwrap()
+        .expect("stamped");
+    assert!(hearth_core::store::now_ms() - since < 5_000);
+    // Only one gateway gets to end it.
+    assert!(!s.take_device_session("dev-end-1").await.unwrap());
+    // Taking a session with no record leaves nothing behind.
+    s.touch_device_session("dev-end-gone").await.unwrap();
+    assert!(s.take_device_session("dev-end-gone").await.unwrap());
+    assert!(s.session("dev-end-gone").await.unwrap().is_none());
+}
