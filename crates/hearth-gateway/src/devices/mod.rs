@@ -11,7 +11,7 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::devices::{APP_REF_PREFIX, DeviceInfo, choose_device_pool};
+use hearth_core::devices::{APP_REF_PREFIX, DeviceInfo, Heartbeat, choose_device_pool};
 use hearth_core::model::SessionState;
 use hearth_core::store::{SessionRecord, now_ms};
 use hearth_core::w3c::{Target, new_session_body, strip_farm_capabilities};
@@ -511,6 +511,67 @@ async fn finish(
     Ok(())
 }
 
+/// How long a gateway may take to end a device session (Appium's delete is allowed 120 s) before
+/// a heartbeat decides that gateway stopped half way and finishes the job.
+const ENDING_STALE_MS: u64 = 10 * 60 * 1000;
+
+/// What to do about a session an agent reports its device busy with.
+#[derive(Debug, PartialEq, Eq)]
+enum Held {
+    /// The session is live (or being ended right now): leave it alone.
+    Keep,
+    /// The farm already ended it; the agent missed the release.
+    Release,
+    /// A gateway took it to end it and stopped half way: end it, then release.
+    EndThenRelease,
+}
+
+fn held(session_state: Option<&str>, ending_since: Option<u64>, now: u64) -> Held {
+    match session_state {
+        None | Some("done" | "failed") => Held::Release,
+        Some(_) => match ending_since {
+            Some(t) if now.saturating_sub(t) > ENDING_STALE_MS => Held::EndThenRelease,
+            _ => Held::Keep,
+        },
+    }
+}
+
+/// Sessions an agent still holds that the farm has ended, for its heartbeat reply. Without this a
+/// lost release call (a network blip, a gateway restart mid-way) leaves the device busy for good:
+/// still recording, never uploading, never reset, its slot (and KVM node) out of the pool.
+pub async fn release_orders(state: &AppState, hb: &Heartbeat) -> Result<Vec<Value>, ApiError> {
+    let mut orders = Vec::new();
+    for d in &hb.devices {
+        let Some(id) = d.session.as_deref().filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        if d.state != "busy" {
+            continue;
+        }
+        let rec = state.store.session(id).await?;
+        let ending = state.store.device_session_ending_since(id).await?;
+        match held(rec.as_ref().map(|r| r.state.as_str()), ending, now_ms()) {
+            Held::Keep => continue,
+            Held::Release => {}
+            Held::EndThenRelease => {
+                tracing::warn!(session = %id, device = %d.id, "a gateway stopped while ending this session; ending it");
+                state.store.release_device(&d.pool, &d.id).await?;
+                state
+                    .store
+                    .end_session(
+                        id,
+                        SessionState::Failed,
+                        Some("the farm restarted while ending the session"),
+                    )
+                    .await?;
+            }
+        }
+        tracing::warn!(session = %id, device = %d.id, "agent still holds an ended session; telling it to release");
+        orders.push(json!({"device": d.id, "session": id}));
+    }
+    Ok(orders)
+}
+
 /// The device's live view from its agent.
 pub async fn stream(
     state: &AppState,
@@ -634,6 +695,30 @@ async fn reap_once(state: &AppState) -> Result<(), ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ended_or_unknown_sessions_are_released() {
+        assert_eq!(held(None, None, 0), Held::Release);
+        assert_eq!(held(Some("done"), None, 0), Held::Release);
+        assert_eq!(held(Some("failed"), Some(1), 0), Held::Release);
+    }
+
+    #[test]
+    fn live_sessions_and_endings_in_progress_are_kept() {
+        let now = 100 * 60 * 1000;
+        assert_eq!(held(Some("running"), None, now), Held::Keep);
+        assert_eq!(held(Some("queued"), None, now), Held::Keep);
+        assert_eq!(held(Some("running"), Some(now - 60_000), now), Held::Keep);
+    }
+
+    #[test]
+    fn an_ending_abandoned_half_way_is_finished() {
+        let now = 100 * 60 * 1000;
+        assert_eq!(
+            held(Some("running"), Some(now - ENDING_STALE_MS - 1), now),
+            Held::EndThenRelease
+        );
+    }
 
     #[test]
     fn bare_and_prefixed_app_keys_are_both_dropped() {

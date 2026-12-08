@@ -155,6 +155,52 @@ async fn prepare_release_cycle_uploads_and_resets() {
     assert_eq!(h.gateway.downloads.load(Ordering::SeqCst), 1);
 }
 
+/// The gateway ended the session but its release call never reached the agent (a network blip,
+/// a gateway restart). The next heartbeat reply tells the agent, which uploads and resets.
+#[tokio::test]
+async fn a_session_the_farm_ended_is_released_from_the_heartbeat() {
+    let h = harness().await;
+    h.wait_state("ready").await;
+    let token = h.agent.token.clone();
+    let r = h
+        .post(
+            "/devices/host1-fake-pool-1/prepare",
+            &token,
+            json!({"session": "sess-lost"}),
+        )
+        .await;
+    assert_eq!(r.status(), 200);
+    h.wait_state("busy").await;
+    // An order for a session the device does not hold is ignored.
+    h.gateway
+        .release
+        .lock()
+        .expect("lock")
+        .push(json!({"device": "host1-fake-pool-1", "session": "someone-else"}));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let hb = serde_json::to_value(h.wait_state("busy").await).expect("json");
+    assert_eq!(hb["devices"][0]["session"], "sess-lost");
+
+    h.gateway
+        .release
+        .lock()
+        .expect("lock")
+        .push(json!({"device": "host1-fake-pool-1", "session": "sess-lost"}));
+    let hb = serde_json::to_value(h.wait_state("ready").await).expect("json");
+    assert!(hb["devices"][0]["session"].is_null());
+    assert_eq!(
+        h.gateway
+            .artifacts
+            .lock()
+            .expect("lock")
+            .get("sess-lost/video.mp4")
+            .map(Vec::as_slice),
+        Some(&b"fake video"[..]),
+        "the recording is uploaded, not lost"
+    );
+    assert!(h.device.calls().ends_with(&["stop".into(), "reset".into()]));
+}
+
 #[tokio::test]
 async fn bad_app_checksum_fails_prepare_and_frees_the_device() {
     let h = harness().await;
