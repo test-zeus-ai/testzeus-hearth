@@ -6,6 +6,13 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-12
+
+### Changed
+- Dependency updates: `http` 1.6.0, `kube` 5.3.0, `rustls` 0.23.48, `ureq` 3.6.0, `rmcp` 3.12.1,
+  and `serde` 1.0.230 (1.0.229 was yanked); `vite` 8.4.1 and `@vitejs/plugin-react` 6.3.1 for
+  the web UI. ([#43](https://github.com/test-zeus-ai/testzeus-hearth/pull/43))
+
 ## [0.2.2] - 2026-12-08
 
 ### Fixed
@@ -232,7 +239,8 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.1.0...v0.2.0
