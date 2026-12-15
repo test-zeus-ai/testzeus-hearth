@@ -7,7 +7,7 @@
   },
   "plugins": [
     {
-      "name": "hearth",
+      "name": "testzeus-hearth",
       "source": "./",
       "description": "Skills for setting up a Hearth farm, connecting test suites, debugging sessions and adding devices, plus the Hearth MCP server.",
       "category": "testing",

@@ -21,15 +21,31 @@ const ENTER: &str = "\u{E007}";
 #[tool_router(router = browser_tools, vis = "pub(crate)")]
 impl HearthServer {
     #[tool(
+        title = "Open browser",
         description = "Open a real browser (chrome or firefox) on the farm, optionally at a \
                           URL. Answers the session id and a screenshot. Waits while the farm \
-                          is full. Close it with browser_close when done."
+                          is full. Close it with browser_close when done.",
+        annotations(
+            title = "Open browser",
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = true
+        )
     )]
     async fn browser_open(&self, Parameters(args): Parameters<BrowserOpenArgs>) -> CallToolResult {
         finish(self.open_browser(args).await)
     }
 
-    #[tool(description = "Go to a URL in the browser session. Answers the page title and URL.")]
+    #[tool(
+        title = "Go to URL",
+        description = "Go to a URL in the browser session. Answers the page title and URL.",
+        annotations(
+            title = "Go to URL",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = true
+        )
+    )]
     async fn browser_navigate(&self, Parameters(args): Parameters<NavigateArgs>) -> CallToolResult {
         let outcome = async {
             let id = self
@@ -43,8 +59,15 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Click element",
         description = "Click the first element matching a CSS selector. Answers the page \
-                          title and URL afterwards."
+                          title and URL afterwards.",
+        annotations(
+            title = "Click element",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = true
+        )
     )]
     async fn browser_click(&self, Parameters(args): Parameters<ClickArgs>) -> CallToolResult {
         let outcome = async {
@@ -60,17 +83,29 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Type text",
         description = "Type text into the first element matching a CSS selector, \
-                          optionally clearing it first and pressing Enter after."
+                          optionally clearing it first and pressing Enter after.",
+        annotations(
+            title = "Type text",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = true
+        )
     )]
     async fn browser_type(&self, Parameters(args): Parameters<TypeArgs>) -> CallToolResult {
         finish(self.type_into(args).await)
     }
 
     #[tool(
+        title = "Read page text",
         description = "The visible text of the page, or of the element matching a CSS \
                        selector. Long text is truncated to 20 kB.",
-        annotations(read_only_hint = true)
+        annotations(
+            title = "Read page text",
+            read_only_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn browser_text(&self, Parameters(args): Parameters<ElementArgs>) -> CallToolResult {
         let outcome = async {
@@ -87,9 +122,14 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Browser screenshot",
         description = "A PNG screenshot of the browser's viewport, or of one element by CSS \
                        selector.",
-        annotations(read_only_hint = true)
+        annotations(
+            title = "Browser screenshot",
+            read_only_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn browser_screenshot(
         &self,
@@ -110,8 +150,16 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Run JavaScript",
         description = "Run JavaScript in the page (a function body: use `return` to send a \
-                          value back) and answer the result as JSON, truncated to 20 kB."
+                          value back) and answer the result as JSON, truncated to 20 kB. The \
+                          script can do anything the page can, such as submit forms.",
+        annotations(
+            title = "Run JavaScript",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = true
+        )
     )]
     async fn browser_eval(&self, Parameters(args): Parameters<EvalArgs>) -> CallToolResult {
         let outcome = async {
@@ -127,9 +175,15 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Close browser",
         description = "Close the browser session and free its slot. Its recording stays on \
                        the session (see get_session).",
-        annotations(destructive_hint = true)
+        annotations(
+            title = "Close browser",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn browser_close(
         &self,

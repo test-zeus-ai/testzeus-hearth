@@ -25,12 +25,21 @@ pub struct Client {
 impl Client {
     /// Starts the server for `url` and `key` on an in-memory pipe. No handshake yet.
     pub fn connect(url: &str, key: &str) -> Self {
-        let (ours, theirs) = tokio::io::duplex(8 << 20);
-        let (server_read, server_write) = tokio::io::split(theirs);
-        let config = hearth_mcp::Config {
+        Self::with_config(hearth_mcp::Config {
             url: url.into(),
             key: key.into(),
-        };
+            missing_key: None,
+        })
+    }
+
+    /// Starts the server with no key, as `hearth mcp` does when none is set. No handshake yet.
+    pub fn connect_without_key(url: &str, why: &str) -> Self {
+        Self::with_config(hearth_mcp::Config::without_key(url, why).expect("config"))
+    }
+
+    fn with_config(config: hearth_mcp::Config) -> Self {
+        let (ours, theirs) = tokio::io::duplex(8 << 20);
+        let (server_read, server_write) = tokio::io::split(theirs);
         let server = tokio::spawn(hearth_mcp::serve(config, server_read, server_write));
         let (read, writer) = tokio::io::split(ours);
         Self {

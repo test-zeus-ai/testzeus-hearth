@@ -55,6 +55,36 @@ async fn tools_list_has_every_tool_with_a_schema() {
 }
 
 #[tokio::test]
+async fn every_tool_has_a_title_and_a_hint() {
+    let url = farm::start(Farm::default()).await;
+    let (mut c, _) = Client::ready(&url, KEY).await;
+    let list = c.request("tools/list", json!({})).await;
+    for t in list["result"]["tools"].as_array().expect("tools") {
+        let name = &t["name"];
+        assert!(t["title"].as_str().is_some_and(|s| !s.is_empty()), "{name}");
+        let a = &t["annotations"];
+        assert_eq!(a["title"], t["title"], "{name}");
+        let read_only = a["readOnlyHint"].as_bool().expect("readOnlyHint");
+        assert!(read_only || a["destructiveHint"].is_boolean(), "{name}");
+        assert!(a["openWorldHint"].is_boolean(), "{name}");
+    }
+    c.shutdown().await.expect("clean exit");
+}
+
+#[tokio::test]
+async fn without_a_key_tools_list_and_calls_explain_the_setup() {
+    let url = farm::start(Farm::default()).await;
+    let mut c = Client::connect_without_key(&url, "no API key: set HEARTH_KEY");
+    c.initialize().await;
+    let list = c.request("tools/list", json!({})).await;
+    assert_eq!(list["result"]["tools"].as_array().expect("tools").len(), 28);
+    let result = c.call("farm_status", json!({})).await;
+    assert!(is_error(&result), "{result}");
+    assert!(text_of(&result).contains("set HEARTH_KEY"), "{result}");
+    c.shutdown().await.expect("clean exit");
+}
+
+#[tokio::test]
 async fn farm_status_shapes_team_and_pools() {
     let farm = Farm::default();
     let url = farm::start(farm.clone()).await;

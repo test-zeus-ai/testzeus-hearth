@@ -15,10 +15,11 @@ use crate::server::HearthServer;
 #[tool_router(router = host_tools, vis = "pub(crate)")]
 impl HearthServer {
     #[tool(
+        title = "List hosts",
         description = "List the farm's device hosts (Macs, Linux hosts): status (waiting, \
                        online, offline, draining, drained), device plan, busy devices, capacity, \
                        and whether the farm can reach each one. Needs an admin key.",
-        annotations(read_only_hint = true)
+        annotations(title = "List hosts", read_only_hint = true, open_world_hint = false)
     )]
     async fn hosts_list(&self) -> CallToolResult {
         finish(
@@ -30,10 +31,11 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Show host",
         description = "One host in full: machine facts (cores, memory, Xcode, installed iOS \
                        runtimes and device types, Android AVDs), plan, devices, reachability. \
                        Use the facts to choose devices for host_set_plan.",
-        annotations(read_only_hint = true)
+        annotations(title = "Show host", read_only_hint = true, open_world_hint = false)
     )]
     async fn host_show(&self, Parameters(args): Parameters<HostArgs>) -> CallToolResult {
         let outcome = async {
@@ -44,10 +46,17 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Add host",
         description = "Add a host (a Mac for iOS simulators) and get the one-line join command \
                        to run in Terminal on that machine. The code works once and expires in an \
                        hour. Show the command to the user; do not store it. `like` copies another \
-                       host's devices. Ask the user before adding hosts."
+                       host's devices. Ask the user before adding hosts.",
+        annotations(
+            title = "Add host",
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn host_add(&self, Parameters(args): Parameters<HostAddArgs>) -> CallToolResult {
         let outcome = async {
@@ -66,10 +75,17 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Set host devices",
         description = "Set the devices a host runs; replaces its whole plan. Each line is an \
                        existing pool with a count, or platform ios with device_type and runtime \
                        (as host_show reports them), or platform android with avd. The farm refuses \
-                       plans larger than the host's capacity. Ask the user first."
+                       plans larger than the host's capacity. Ask the user first.",
+        annotations(
+            title = "Set host devices",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn host_set_plan(&self, Parameters(args): Parameters<HostPlanArgs>) -> CallToolResult {
         let outcome = async {
@@ -83,24 +99,45 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Drain host",
         description = "Drain a host: no new sessions; running ones finish. Its status becomes \
                        `drained` when it is safe to switch off.",
-        annotations(destructive_hint = false)
+        annotations(
+            title = "Drain host",
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn host_drain(&self, Parameters(args): Parameters<HostArgs>) -> CallToolResult {
         finish(self.host_action(&args.name, "/drain").await)
     }
 
-    #[tool(description = "Resume a drained host: it takes sessions again.")]
+    #[tool(
+        title = "Resume host",
+        description = "Resume a drained host: it takes sessions again.",
+        annotations(
+            title = "Resume host",
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
+    )]
     async fn host_resume(&self, Parameters(args): Parameters<HostArgs>) -> CallToolResult {
         finish(self.host_action(&args.name, "/resume").await)
     }
 
     #[tool(
+        title = "Remove host",
         description = "Remove a host: revokes its token and stops sessions still running on it \
                        (drain first to let them finish). Needs confirm: true, after the user said \
                        yes.",
-        annotations(destructive_hint = true)
+        annotations(
+            title = "Remove host",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn host_remove(&self, Parameters(args): Parameters<HostRemoveArgs>) -> CallToolResult {
         let outcome = async {

@@ -87,12 +87,18 @@ pub struct FarmClient {
     base: String,
     auth: HeaderValue,
     http: reqwest::Client,
+    /// Why there is no key, when there is none: every call answers this instead of sending.
+    missing_key: Option<String>,
 }
 
 impl FarmClient {
     pub fn new(config: &Config) -> anyhow::Result<Self> {
-        let mut auth = HeaderValue::from_str(&format!("Bearer {}", config.key))
-            .map_err(|_| anyhow::anyhow!("the API key has characters a header cannot carry"))?;
+        let mut auth = match config.missing_key {
+            // Never sent: `ready` stops every call first.
+            Some(_) => HeaderValue::from_static("Bearer"),
+            None => HeaderValue::from_str(&format!("Bearer {}", config.key))
+                .map_err(|_| anyhow::anyhow!("the API key has characters a header cannot carry"))?,
+        };
         auth.set_sensitive(true);
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
@@ -102,7 +108,16 @@ impl FarmClient {
             base: config.url.clone(),
             auth,
             http,
+            missing_key: config.missing_key.clone(),
         })
+    }
+
+    /// Fails with the setup message when the server started without a key.
+    fn ready(&self) -> FarmResult<()> {
+        match &self.missing_key {
+            Some(why) => Err(FarmError::Invalid(why.clone())),
+            None => Ok(()),
+        }
     }
 
     /// The farm URL, without a trailing slash.
@@ -139,24 +154,28 @@ impl FarmClient {
 
     /// `GET` a JSON API route.
     pub async fn get_json(&self, path: &str) -> FarmResult<Value> {
+        self.ready()?;
         let resp = Self::send(self.request(Method::GET, path, DEFAULT_TIMEOUT)).await?;
         Self::json_body(resp).await
     }
 
     /// `POST` or `PUT` a JSON body to an API route; an empty answer is `null`.
     pub async fn send_json(&self, method: Method, path: &str, body: &Value) -> FarmResult<Value> {
+        self.ready()?;
         let req = self.request(method, path, DEFAULT_TIMEOUT).json(body);
         Self::json_body(Self::send(req).await?).await
     }
 
     /// `DELETE` a JSON API route; an empty answer is `null`.
     pub async fn delete(&self, path: &str) -> FarmResult<Value> {
+        self.ready()?;
         let resp = Self::send(self.request(Method::DELETE, path, DEFAULT_TIMEOUT)).await?;
         Self::json_body(resp).await
     }
 
     /// `GET` a binary route; answers the bytes and the content type.
     pub async fn get_bytes(&self, path: &str) -> FarmResult<(Vec<u8>, String)> {
+        self.ready()?;
         let resp = Self::send(self.request(Method::GET, path, DEFAULT_TIMEOUT)).await?;
         let kind = resp
             .headers()
@@ -169,6 +188,7 @@ impl FarmClient {
 
     /// Streams a local file to `POST /api/apps`.
     pub async fn upload_app(&self, path: &Path, name: &str) -> FarmResult<Value> {
+        self.ready()?;
         let file = tokio::fs::File::open(path)
             .await
             .map_err(|e| FarmError::Invalid(format!("cannot open {}: {e}", path.display())))?;
@@ -191,6 +211,7 @@ impl FarmClient {
         body: Option<Value>,
         timeout: Duration,
     ) -> FarmResult<Value> {
+        self.ready()?;
         let mut req = self.request(method.clone(), &format!("/wd/hub{path}"), timeout);
         if method == Method::POST {
             req = req.json(&body.unwrap_or_else(|| json!({})));

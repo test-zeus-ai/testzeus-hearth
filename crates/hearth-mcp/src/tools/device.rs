@@ -18,18 +18,32 @@ const APP_PREFIX: &str = "hearth:app:";
 #[tool_router(router = device_tools, vis = "pub(crate)")]
 impl HearthServer {
     #[tool(
+        title = "Open device",
         description = "Open an Android emulator or iOS simulator on the farm, optionally \
                           with an uploaded app (hearth:app: ref from upload_app). Answers the \
                           session id and a screenshot. Can take minutes while a device is \
-                          prepared. Close it with device_close when done."
+                          prepared. Close it with device_close when done.",
+        annotations(
+            title = "Open device",
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn device_open(&self, Parameters(args): Parameters<DeviceOpenArgs>) -> CallToolResult {
         finish(self.open_device(args).await)
     }
 
     #[tool(
+        title = "Tap screen",
         description = "Tap the device screen at (x, y) in points. Screenshots are in \
-                          pixels: divide by the screen scale (often 2 or 3) to get points."
+                          pixels: divide by the screen scale (often 2 or 3) to get points.",
+        annotations(
+            title = "Tap screen",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = true
+        )
     )]
     async fn device_tap(&self, Parameters(args): Parameters<TapArgs>) -> CallToolResult {
         let outcome = async {
@@ -48,7 +62,16 @@ impl HearthServer {
         finish(outcome.await)
     }
 
-    #[tool(description = "Type text into the focused field on the device (tap the field first).")]
+    #[tool(
+        title = "Type on device",
+        description = "Type text into the focused field on the device (tap the field first).",
+        annotations(
+            title = "Type on device",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = true
+        )
+    )]
     async fn device_type(&self, Parameters(args): Parameters<DeviceTypeArgs>) -> CallToolResult {
         let outcome = async {
             let id = self
@@ -65,8 +88,13 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Device screenshot",
         description = "A PNG screenshot of the device screen.",
-        annotations(read_only_hint = true)
+        annotations(
+            title = "Device screenshot",
+            read_only_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn device_screenshot(
         &self,
@@ -85,9 +113,14 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Device UI tree",
         description = "The device's UI hierarchy as XML (Appium page source), truncated to \
                        20 kB. Use it to find elements, labels and their bounds.",
-        annotations(read_only_hint = true)
+        annotations(
+            title = "Device UI tree",
+            read_only_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn device_source(
         &self,
@@ -104,9 +137,15 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Close device",
         description = "Close the device session; the farm resets the device for the next user. \
                        Its recording and device log stay on the session (see get_session).",
-        annotations(destructive_hint = true)
+        annotations(
+            title = "Close device",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn device_close(
         &self,

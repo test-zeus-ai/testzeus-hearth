@@ -30,29 +30,56 @@ pub use server::HearthServer;
 pub struct Config {
     /// The farm URL, for example `http://localhost:8080`, without a trailing slash.
     pub url: String,
-    /// The team's API key.
+    /// The team's API key. Empty when [`Config::missing_key`] is set.
     pub key: String,
+    /// Set when there is no key: the server still starts and lists its tools, and every tool
+    /// call answers with this message, which tells the user how to add one.
+    pub missing_key: Option<String>,
 }
 
 impl Config {
     /// Checks and normalises the URL (http or https, no trailing slash) and the key.
     pub fn new(url: &str, key: &str) -> anyhow::Result<Self> {
-        let parsed = url::Url::parse(url.trim()).context("HEARTH_URL is not a URL")?;
-        if !matches!(parsed.scheme(), "http" | "https") {
-            bail!("HEARTH_URL must start with http:// or https://");
-        }
-        if !parsed.username().is_empty() || parsed.password().is_some() {
-            bail!("put the key in HEARTH_KEY, not in HEARTH_URL");
-        }
         let key = key.trim();
         if key.is_empty() {
             bail!("HEARTH_KEY is empty");
         }
         Ok(Self {
-            url: parsed.as_str().trim_end_matches('/').to_owned(),
+            url: checked_url(url)?,
             key: key.to_owned(),
+            missing_key: None,
         })
     }
+
+    /// A config with a farm URL but no key, so MCP clients and directories can start the server
+    /// and list its tools. `why` is what every tool call answers: say how to add a key.
+    pub fn without_key(url: &str, why: &str) -> anyhow::Result<Self> {
+        Ok(Self {
+            url: checked_url(url)?,
+            key: String::new(),
+            missing_key: Some(why.trim().to_owned()),
+        })
+    }
+
+    /// Checks the config again, as [`Config::new`] or [`Config::without_key`] would.
+    fn checked(&self) -> anyhow::Result<Self> {
+        match &self.missing_key {
+            Some(why) => Self::without_key(&self.url, why),
+            None => Self::new(&self.url, &self.key),
+        }
+    }
+}
+
+/// Checks and normalises a farm URL: http or https, no credentials, no trailing slash.
+fn checked_url(url: &str) -> anyhow::Result<String> {
+    let parsed = url::Url::parse(url.trim()).context("HEARTH_URL is not a URL")?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        bail!("HEARTH_URL must start with http:// or https://");
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        bail!("put the key in HEARTH_KEY, not in HEARTH_URL");
+    }
+    Ok(parsed.as_str().trim_end_matches('/').to_owned())
 }
 
 impl fmt::Debug for Config {
@@ -76,7 +103,7 @@ where
     R: AsyncRead + Unpin + Send + 'static,
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let config = Config::new(&config.url, &config.key)?;
+    let config = config.checked()?;
     let server = HearthServer::new(&config)?;
     let running = server
         .clone()
@@ -108,6 +135,23 @@ mod tests {
         assert!(Config::new("ftp://farm.test", "k").is_err());
         assert!(Config::new("http://u:k@farm.test", "k").is_err());
         assert!(Config::new("http://farm.test", " ").is_err());
+    }
+
+    #[test]
+    fn config_without_a_key_keeps_the_reason() {
+        let c = Config::without_key("http://farm.test/", " set HEARTH_KEY ").expect("config");
+        assert_eq!(c.url, "http://farm.test");
+        assert!(c.key.is_empty());
+        assert_eq!(c.missing_key.as_deref(), Some("set HEARTH_KEY"));
+        assert!(c.checked().is_ok());
+        assert!(Config::without_key("farm.test", "x").is_err());
+    }
+
+    #[test]
+    fn every_tool_is_listed_without_a_key() {
+        let c = Config::without_key("http://farm.test", "no key").expect("config");
+        let names = HearthServer::new(&c).expect("server").tool_names();
+        assert_eq!(names.len(), 28, "{names:?}");
     }
 
     #[test]
