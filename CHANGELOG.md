@@ -7,11 +7,15 @@ All notable changes to Hearth are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
-- The Claude Code plugin is now named `testzeus-hearth`. Install it with
-  `/plugin install testzeus-hearth --marketplace test-zeus-ai/testzeus-hearth`; uninstall the old
-  `hearth@testzeus-hearth` first. It asks for the farm URL and API key in its settings (the key
-  goes to Claude Code's credential store) and no longer reads `HEARTH_KEY` from your shell. Leave
-  the key empty for a local farm.
+- The Claude Code plugin is now two plugins: `testzeus-hearth` (the skills only, for Anthropic's
+  directory) and `testzeus-hearth-mcp` (the MCP server, which installs the skills too). Install
+  `/plugin install testzeus-hearth-mcp --marketplace test-zeus-ai/testzeus-hearth`; uninstall the
+  old `hearth@testzeus-hearth` first. The MCP plugin asks for the farm URL and API key in its
+  settings (the key goes to Claude Code's credential store) and no longer reads `HEARTH_KEY` from
+  your shell. Leave the key empty for a local farm.
+- The skills moved to `plugins/testzeus-hearth/skills/`. They now use `hearth sessions`,
+  `hearth session`, `hearth artifacts` and `hearth doctor` instead of `curl` with the key, and
+  point to the install guide instead of piping the installer into a shell.
 - `hearth mcp` starts without an API key, so MCP clients and directories can list its tools; each
   tool call then says how to set `HEARTH_KEY`. A bad `HEARTH_URL` still stops it.
 - Every MCP tool has a title and read-only, destructive and open-world hints.

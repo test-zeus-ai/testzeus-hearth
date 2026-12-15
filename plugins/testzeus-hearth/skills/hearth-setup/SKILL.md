@@ -13,9 +13,8 @@ Docs: https://test-zeus-ai.github.io/testzeus-hearth/guide/getting-started/ and 
 ## Rules
 
 - **Never ask the user to paste an API key or agent token into the chat, never print one, and
-  never write one into a file that is committed.** Read keys into environment variables
-  (`export HEARTH_KEY="$(hearth key)"`), or tell the user the command to run in their own
-  terminal.
+  never write one into a file that is committed.** The `hearth` commands find the key on their
+  own (see step 4); you never need to read it.
 - Show each command that creates infrastructure before running it. `hearth up aws` and
   `hearth up gcp` create billable cloud resources: get an explicit yes first.
 - Do not use `sudo` unless the user asks for it.
@@ -34,15 +33,15 @@ uname -sm
 
 ## 2. Install the CLI (if missing)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh
-```
+Follow the install guide: https://test-zeus-ai.github.io/testzeus-hearth/guide/install/. Show the
+user the installer command from that page and run it only after they agree, or let them run it in
+their own terminal.
 
-- Installs `hearth` and `hearth-agent` into `~/.local/bin` after checking the archive's SHA-256
-  against the release's `SHA256SUMS`. Supports macOS (arm64, x86_64) and Linux (x86_64, arm64,
-  glibc).
-- Options: `sh -s -- --version 0.2.0`, `--install-dir DIR` (or `HEARTH_INSTALL_DIR`), `--dry-run`,
-  `--sudo` (only if the user asked).
+- The installer puts `hearth` and `hearth-agent` in `~/.local/bin` after checking each archive's
+  SHA-256 against the release's `SHA256SUMS`. It supports macOS (arm64, x86_64) and Linux (x86_64,
+  arm64, glibc).
+- Its options (a version, an install folder, a dry run) are listed in the guide. Use `--sudo` only
+  if the user asked.
 - If `~/.local/bin` is not on `PATH`, the installer prints the line to add. Use the full path
   (`~/.local/bin/hearth`) until the shell is reloaded.
 - From a source checkout instead: `cargo install --path crates/hearth-cli --locked`.
@@ -74,8 +73,7 @@ hearth up local
 It creates a kind cluster named `hearth` (port 8080 on this machine reaches the gateway), applies
 the CRDs, installs the chart into namespace `hearth`, and waits up to 10 minutes. The first run
 pulls browser images (over 1 GB): several minutes is normal. The farm is then at
-`http://localhost:8080`. `hearth up local` prints an API key; do not echo it back to the user,
-read it with `hearth key` as below.
+`http://localhost:8080`. `hearth up local` prints an API key; do not echo it back to the user.
 
 ### AWS or GCP
 
@@ -97,29 +95,28 @@ gateway for CI with `gateway.ingress.*` or a `LoadBalancer` (WebSockets must pas
 connections must not be cut short). For a quick test:
 `kubectl -n hearth port-forward svc/hearth-gateway 8080:80`.
 
-## 4. Get the key into the environment
+## 4. Point the CLI at the farm
 
-```bash
-export HEARTH_URL=http://localhost:8080        # or https://hearth.example.com
-export HEARTH_KEY="$(hearth key)"              # team "default"; `hearth key <team>` for others
-```
+- **A farm made with `hearth up` on this machine:** nothing to do. `hearth` remembers the farm's
+  URL and reads the `default` team's key from the cluster in the current kube context.
+- **A farm someone else runs, or a cluster you can't read:** the user gets a key from whoever runs
+  the farm and sets `HEARTH_URL` and `HEARTH_KEY` in their own terminal. `hearth` reads both from
+  there.
 
-`hearth key` reads the Secret from the cluster in the current kube context (namespace `hearth`,
-`-n` to change). Without cluster access, the user must get a key from whoever runs the farm and
-`export HEARTH_KEY=...` in their own terminal.
+Tests and CI need the key too; the `hearth-connect-tests` skill covers that.
 
 ## 5. Verify
 
 ```bash
 hearth status
-curl -fsS -H "Authorization: Bearer $HEARTH_KEY" "$HEARTH_URL/api/me"
+hearth doctor
 ```
 
 Expected:
 
 - `hearth status` prints `team default: 0 running` and one row per pool. Every browser pool
   should reach `READY` of 1 or more within a few minutes of install.
-- `/api/me` answers `{"team":"default","activeSessions":0,"maxSessions":0}`.
+- `hearth doctor` checks the tools, the cluster, the farm and the key, and says what to fix.
 
 If a pool stays at `READY 0`: `kubectl -n hearth get pods` (look for `Pending` or
 `ImagePullBackOff`) and `kubectl -n hearth describe pod <pod>`. `401 bad_key` right after install
@@ -130,14 +127,13 @@ means the operator has not published the key yet (it does every 3 seconds): retr
 - Tell the user the farm URL and that the web UI is at `$HEARTH_URL` (sign in with the key, from
   their own terminal: `hearth open` opens it).
 - Connect their tests next: use the `hearth-connect-tests` skill.
-- Register the MCP server so you can inspect sessions later:
-  `claude mcp add --env HEARTH_URL="$HEARTH_URL" --transport stdio hearth -- hearth mcp`
-  (the server reads `HEARTH_KEY` from the environment it starts in, or from the cluster like
-  `hearth key`). See https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/.
+- Offer the Hearth MCP server, so you can inspect sessions later. In Claude Code it is the
+  `testzeus-hearth-mcp` plugin from the `test-zeus-ai/testzeus-hearth` marketplace; other agents
+  are covered in https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/.
 
 ## Upgrade and tear down
 
-- Upgrade the CLI: run the installer again (it replaces both binaries).
+- Upgrade the CLI: run the installer from the install guide again (it replaces both binaries).
 - Upgrade the farm: `hearth up local` again, or `helm upgrade` with the same values after
   applying the new CRDs.
 - Remove a local farm: `hearth down` (deletes the kind cluster). For a cloud farm, read

@@ -94,8 +94,8 @@ project's end-to-end tests. Guide: https://test-zeus-ai.github.io/testzeus-heart
    do not add it yourself.
 ```
 
-Agent skills and the MCP server are also a Claude Code plugin:
-`/plugin install testzeus-hearth --marketplace test-zeus-ai/testzeus-hearth` (Claude Code 2.1.275 or later). See
+Agent skills and the MCP server are also Claude Code plugins:
+`/plugin install testzeus-hearth-mcp --marketplace test-zeus-ai/testzeus-hearth` (Claude Code 2.1.275 or later). See
 [Coding agents](https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/).
 
 ## Three ways to use it
@@ -287,7 +287,7 @@ Appium (Python, WebdriverIO) are in [`examples/`](examples/README.md), with a
 | `charts/hearth` | The Helm chart |
 | `e2e`, `examples` | End-to-end tests and client examples |
 | `docs`, `site` | The guides and the docs site |
-| `skills`, `.claude-plugin` | Agent skills and the Claude Code plugin marketplace |
+| `plugins`, `.claude-plugin` | Claude Code plugins (the agent skills, and the MCP server) and their marketplace |
 | `install.sh` | The one-line installer (served at `https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh`) |
 
 ## Contributing

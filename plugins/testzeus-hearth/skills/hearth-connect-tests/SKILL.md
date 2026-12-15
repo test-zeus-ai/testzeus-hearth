@@ -25,12 +25,12 @@ https://test-zeus-ai.github.io/testzeus-hearth/guide/devices/
 ls package.json pyproject.toml requirements*.txt pom.xml build.gradle* *.csproj 2>/dev/null
 ls playwright.config.* wdio.conf.* conftest.py 2>/dev/null
 npx playwright --version 2>/dev/null; pip show playwright 2>/dev/null | grep -i ^version
-echo "HEARTH_URL=${HEARTH_URL:-unset} HEARTH_KEY=${HEARTH_KEY:+set}"
 hearth status        # pools, their engines and Playwright versions
+hearth doctor        # is the farm reachable with a key?
 ```
 
-If `HEARTH_URL` or `HEARTH_KEY` is unset, set them up first (the `hearth-setup` skill), or ask the
-user to `export` them in their own terminal.
+If `hearth doctor` reports no farm or no key, set them up first (the `hearth-setup` skill), or
+ask the user to set `HEARTH_URL` and `HEARTH_KEY` in their own terminal.
 
 `hearth connect` prints the connection settings for this farm (URL per protocol and the pools'
 versions); use it to confirm the endpoints below.
@@ -42,8 +42,7 @@ and refuses a mismatch before connecting:
 `this farm runs Playwright 1.65 for chromium, not 1.60; use a matching client version`
 (`428 no_pool`).
 
-1. Read the farm's versions: the `ENGINE/DEVICE` column of `hearth status`, or
-   `curl -fsS -H "Authorization: Bearer $HEARTH_KEY" "$HEARTH_URL/api/pools"` (`playwrightVersion`).
+1. Read the farm's versions: the `ENGINE/DEVICE` column of `hearth status`.
 2. Compare with the project's client (`@playwright/test` / `playwright` in `package.json`,
    `playwright` in Python, `com.microsoft.playwright` in Maven, `Microsoft.Playwright` in .NET).
 3. If they differ, either pin the client to the farm's `major.minor` (ask first: it changes the
@@ -94,7 +93,7 @@ export default defineConfig({
 ```
 
 Each worker's browser is one farm session. Keep `workers` at or below the team's limit
-(`maxSessions` from `GET /api/me`; `0` means no limit), with some headroom: a session's slot is
+(`hearth status` prints `N running of LIMIT`; no limit shown means none), with some headroom: a session's slot is
 freed a few seconds after its browser closes (once its video is saved), and a worker over the limit
 is refused at once with `429 team_limit`; it does not wait. Always set `headless: false`, or the sessions have no video.
 
@@ -159,9 +158,7 @@ skill. Capabilities the farm owns (`udid`, ports, `app` URLs, ...) are dropped.
 npx playwright test --project chromium -g "<one fast test>"     # or: pytest -k <one test>
 ```
 
-Then check it reached the farm: `hearth sessions` (or
-`curl -fsS -H "Authorization: Bearer $HEARTH_KEY" "$HEARTH_URL/api/sessions?limit=5"`) lists the
-session with `state` `done`. Its video is in the web UI at `$HEARTH_URL/sessions/<id>`. If it
+Then check it reached the farm: `hearth sessions` lists the session with `state` `done`. Its video is in the web UI at `$HEARTH_URL/sessions/<id>`. If it
 failed, use the `hearth-debug-session` skill.
 
 ## 5. CI
@@ -202,10 +199,10 @@ e2e:
 
 ### A farm per CI run (kind)
 
-On a runner with Docker, the job can start its own farm: install the CLI with
-`curl -fsSL https://raw.githubusercontent.com/test-zeus-ai/testzeus-hearth/main/install.sh | sh`, run `hearth up local`, then
-`export HEARTH_URL=http://localhost:8080 HEARTH_KEY="$(hearth key)"`. This costs several minutes
-of image pulls per run; a shared farm is faster.
+On a runner with Docker, the job can start its own farm: install the CLI as the install guide
+shows (https://test-zeus-ai.github.io/testzeus-hearth/guide/install/), run `hearth up local`, and
+give the tests `HEARTH_URL=http://localhost:8080` and the key that `hearth key` prints. This costs
+several minutes of image pulls per run; a shared farm is faster.
 
 ## Checks before you finish
 
