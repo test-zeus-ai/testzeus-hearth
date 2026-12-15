@@ -323,9 +323,27 @@ fn open(id: Option<String>, f: FarmArgs) -> Result<()> {
 }
 
 /// Serves MCP on stdio. stdout carries the protocol, so nothing else may be printed there.
+///
+/// Without a key it still starts, so MCP clients and directories can list the tools; every tool
+/// call then says how to add one. A bad URL still stops it.
 fn mcp(f: FarmArgs) -> Result<()> {
-    let farm = f.farm()?;
-    let config = hearth_mcp::Config::new(&farm.url, &farm.key)?;
+    let config = match f.clone().farm() {
+        Ok(farm) => hearth_mcp::Config::new(&farm.url, &farm.key)?,
+        Err(e) => {
+            let url = f
+                .url
+                .filter(|u| !u.trim().is_empty())
+                .or_else(|| profile::load().map(|p| p.url))
+                .unwrap_or_else(|| "http://localhost:8080".into());
+            let why = format!(
+                "This server has no farm key yet ({e:#}). In your MCP client's settings for \
+                 `hearth mcp`, set HEARTH_KEY to your team's key (`hearth key` prints it), then \
+                 restart the server."
+            );
+            eprintln!("{why}");
+            hearth_mcp::Config::without_key(&url, &why)?
+        }
+    };
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?

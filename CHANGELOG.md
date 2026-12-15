@@ -6,6 +6,19 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The Claude Code plugin is now named `testzeus-hearth`. Install it with
+  `/plugin install testzeus-hearth --marketplace test-zeus-ai/testzeus-hearth`; uninstall the old
+  `hearth@testzeus-hearth` first. It asks for the farm URL and API key in its settings (the key
+  goes to Claude Code's credential store) and no longer reads `HEARTH_KEY` from your shell. Leave
+  the key empty for a local farm.
+- `hearth mcp` starts without an API key, so MCP clients and directories can list its tools; each
+  tool call then says how to set `HEARTH_KEY`. A bad `HEARTH_URL` still stops it.
+- Every MCP tool has a title and read-only, destructive and open-world hints.
+
+### Added
+- A Privacy section in the README, and a plugin icon and directory listing links.
+
 ## [0.2.3] - 2026-12-12
 
 ### Changed
