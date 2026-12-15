@@ -82,6 +82,21 @@ you and not store it.
 tool call then says how to set `HEARTH_KEY`. The server talks only to the farm and sends nothing
 to anyone else.
 
+### Claude Desktop (macOS, beta)
+
+Each release has `hearth-mcp-darwin.mcpb`, an MCP Bundle with the server inside, so you don't
+need the CLI:
+
+1. Download `hearth-mcp-darwin.mcpb` from the
+   [latest release](https://github.com/test-zeus-ai/testzeus-hearth/releases/latest).
+2. Open it. Claude Desktop shows an install dialog.
+3. Enter the farm URL and your team's API key (`hearth key` prints it), then install.
+
+The bundle runs on Apple Silicon and Intel Macs. It is not signed with an Apple Developer ID yet,
+so macOS may ask you to confirm it the first time. There is no Windows bundle yet. The server is
+also listed in the [MCP Registry](https://registry.modelcontextprotocol.io/) as
+`io.github.test-zeus-ai/hearth`.
+
 ### Claude Code
 
 ```bash

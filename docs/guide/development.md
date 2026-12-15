@@ -192,7 +192,13 @@ mkdocs build --strict -f site/mkdocs.yml
   `ghcr.io/<owner>/...`, the chart to `oci://ghcr.io/<owner>/charts`, and on the GitHub release
   `hearth-<target>.tar.gz` (holding `hearth` and `hearth-agent`) for `x86_64-unknown-linux-gnu`,
   `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin` and `x86_64-apple-darwin`, plus
-  `install.sh` and `SHA256SUMS`. The installer depends on these names.
+  `install.sh` and `SHA256SUMS`. The installer depends on these names. It also builds
+  `hearth-mcp-darwin.mcpb`, the MCP server as an MCP Bundle for Claude Desktop on macOS (one
+  universal `hearth`), with `scripts/build-mcpb.sh` and the manifest in `mcpb/`. Then, for tags
+  without a hyphen, it publishes `server.json` (filled in by `scripts/mcp-server-json.sh`) to the
+  official MCP Registry as `io.github.test-zeus-ai/hearth`, with GitHub OIDC. That job runs in
+  the `mcp-registry` environment, which needs a maintainer's approval. A published registry
+  version can't be changed, so a mistake waits for the next release.
 - `.github/workflows/docs.yml` builds this site with `mkdocs build --strict` on pull requests
   that touch `docs/` or `site/`, and publishes it to GitHub Pages from `main`.
 - `.github/workflows/codeql.yml` (Rust, TypeScript, workflows) and
