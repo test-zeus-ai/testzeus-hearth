@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.test-zeus-ai/hearth",
+  "title": "Hearth",
+  "description": "Drive browsers, emulators and simulators on a self-hosted Hearth test farm.",
+  "repository": {
+    "url": "https://github.com/test-zeus-ai/testzeus-hearth",
+    "source": "github"
+  },
+  "websiteUrl": "https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/",
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/test-zeus-ai/testzeus-hearth/releases/download/v0.0.0/hearth-mcp-darwin.mcpb",
+      "version": "0.0.0",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "HEARTH_URL",
+          "description": "Your Hearth farm, for example http://localhost:8080",
+          "default": "http://localhost:8080",
+          "isRequired": true,
+          "format": "string"
+        },
+        {
+          "name": "HEARTH_KEY",
+          "description": "Your team's API key (`hearth key` prints it)",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

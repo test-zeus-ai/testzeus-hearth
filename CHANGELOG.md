@@ -18,6 +18,9 @@ All notable changes to Hearth are listed here. The format follows
 
 ### Added
 - A Privacy section in the README, and a plugin icon and directory listing links.
+- Releases include `hearth-mcp-darwin.mcpb`, the MCP server as an MCP Bundle for Claude Desktop
+  on macOS (beta), and publish the server to the official MCP Registry as
+  `io.github.test-zeus-ai/hearth`.
 
 ## [0.2.3] - 2026-12-12
 

@@ -1,0 +1,54 @@
+{
+  "manifest_version": "0.3",
+  "name": "hearth",
+  "display_name": "Hearth",
+  "version": "0.0.0",
+  "description": "Use a Hearth browser and device farm from Claude: open browsers, emulators and simulators, drive them, and find recorded sessions.",
+  "long_description": "Hearth is an open-source browser and device farm for Kubernetes. This bundle runs the Hearth MCP server (`hearth mcp`) so Claude can check the farm, open Chrome and Firefox sessions, Android emulators and iOS simulators, drive them, take screenshots, and find past sessions and their videos. You need a running Hearth farm and your team's API key. The server talks only to that farm.",
+  "author": {
+    "name": "Hearth maintainers",
+    "url": "https://github.com/test-zeus-ai/testzeus-hearth"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/test-zeus-ai/testzeus-hearth"
+  },
+  "homepage": "https://test-zeus-ai.github.io/testzeus-hearth/",
+  "documentation": "https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/",
+  "support": "https://github.com/test-zeus-ai/testzeus-hearth/issues",
+  "icon": "icon.png",
+  "license": "Apache-2.0",
+  "keywords": ["testing", "playwright", "selenium", "appium", "browser", "kubernetes"],
+  "privacy_policies": ["https://testzeus.com/privacy"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/hearth",
+    "mcp_config": {
+      "command": "${__dirname}/server/hearth",
+      "args": ["mcp"],
+      "env": {
+        "HEARTH_URL": "${user_config.hearth_url}",
+        "HEARTH_KEY": "${user_config.hearth_key}"
+      }
+    }
+  },
+  "user_config": {
+    "hearth_url": {
+      "type": "string",
+      "title": "Farm URL",
+      "description": "Your Hearth farm, for example http://localhost:8080 or https://hearth.example.com.",
+      "default": "http://localhost:8080",
+      "required": true
+    },
+    "hearth_key": {
+      "type": "string",
+      "title": "API key",
+      "description": "Your team's API key. Run `hearth key` to print it.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin"]
+  }
+}
