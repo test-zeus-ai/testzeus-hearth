@@ -11,22 +11,22 @@ const SKILLS: &[(&str, &str, &str)] = &[
     (
         "hearth-setup",
         "SKILL.md",
-        include_str!("../../../skills/hearth-setup/SKILL.md"),
+        include_str!("../../../plugins/testzeus-hearth/skills/hearth-setup/SKILL.md"),
     ),
     (
         "hearth-connect-tests",
         "SKILL.md",
-        include_str!("../../../skills/hearth-connect-tests/SKILL.md"),
+        include_str!("../../../plugins/testzeus-hearth/skills/hearth-connect-tests/SKILL.md"),
     ),
     (
         "hearth-debug-session",
         "SKILL.md",
-        include_str!("../../../skills/hearth-debug-session/SKILL.md"),
+        include_str!("../../../plugins/testzeus-hearth/skills/hearth-debug-session/SKILL.md"),
     ),
     (
         "hearth-devices",
         "SKILL.md",
-        include_str!("../../../skills/hearth-devices/SKILL.md"),
+        include_str!("../../../plugins/testzeus-hearth/skills/hearth-devices/SKILL.md"),
     ),
 ];
 

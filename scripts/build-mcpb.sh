@@ -19,7 +19,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/server"
 cp "$binary" "$work/server/hearth"
 chmod 755 "$work/server/hearth"
-cp .claude-plugin/icon.png "$work/icon.png"
+cp plugins/testzeus-hearth/.claude-plugin/icon.png "$work/icon.png"
 jq --arg v "$version" '.version = $v' mcpb/manifest.json >"$work/manifest.json"
 
 npx --yes "$cli" validate "$work/manifest.json"

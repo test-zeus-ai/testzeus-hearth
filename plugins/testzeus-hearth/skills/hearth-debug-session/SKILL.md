@@ -12,13 +12,9 @@ Docs: https://test-zeus-ai.github.io/testzeus-hearth/guide/troubleshooting/ and 
 
 ## Setup
 
-```bash
-echo "HEARTH_URL=${HEARTH_URL:-unset} HEARTH_KEY=${HEARTH_KEY:+set}"
-H="Authorization: Bearer $HEARTH_KEY"
-```
-
-Never print the key. If the Hearth MCP server is registered (`hearth mcp`), its tools do the same
-reads as the calls below; use whichever is available.
+The `hearth` commands below find the farm and the key on their own (the `hearth-setup` skill
+explains how). Never print the key. If the Hearth MCP server is registered (`hearth mcp`), its
+tools do the same reads; use whichever is available.
 
 ## 1. Was the session created at all?
 
@@ -34,8 +30,8 @@ If the test output has one of those, go to the table in step 5. Otherwise find t
 
 ```bash
 hearth sessions                                   # the team's recent sessions
-curl -fsS -H "$H" "$HEARTH_URL/api/sessions?state=failed&limit=20"
-curl -fsS -H "$H" "$HEARTH_URL/api/sessions?state=running"
+hearth sessions --state failed --limit 20
+hearth sessions --state running                   # add --json for every field
 ```
 
 States: `queued`, `running`, `finishing`, `done`, `failed`. Match by time (`createdMs`,
@@ -45,7 +41,7 @@ Session records are kept 7 days. Another team's sessions answer `404`; use the r
 One session:
 
 ```bash
-curl -fsS -H "$H" "$HEARTH_URL/api/sessions/<id>"
+hearth session <id>            # --json for every field
 ```
 
 Read `state`, `error`, `pool`, `pod` (the device id for device sessions), `startedMs`, `endedMs`
@@ -54,9 +50,7 @@ and `artifacts`.
 ## 3. Look at what happened
 
 ```bash
-mkdir -p hearth-artifacts/<id>
-curl -fsS -H "$H" -o hearth-artifacts/<id>/video.mp4  "$HEARTH_URL/api/sessions/<id>/artifacts/video.mp4"
-curl -fsS -H "$H" -o hearth-artifacts/<id>/device.log "$HEARTH_URL/api/sessions/<id>/artifacts/device.log"   # devices only
+hearth artifacts <id> -o hearth-artifacts/<id>     # video.mp4, and device.log for devices
 ```
 
 - Only names listed in `artifacts` exist. Headless browser sessions have no video. Device
@@ -71,24 +65,21 @@ curl -fsS -H "$H" -o hearth-artifacts/<id>/device.log "$HEARTH_URL/api/sessions/
 
 ### A running or stuck session
 
-```bash
-curl -fsS -H "$H" -o now.jpg "$HEARTH_URL/api/sessions/<id>/live?frame=1"    # one JPEG of the screen
-```
-
-Read the image to see the screen. `409 not_running` means it already ended; `502 no_stream`
-means the pod or agent serves no stream (headless browsers show nothing).
+To see the screen now, use the MCP server's `session_screenshot` tool if it is registered, and
+read the image. Otherwise ask the user to open the live view: `hearth open <id>`. `409
+not_running` means it already ended; `502 no_stream` means the pod or agent serves no stream
+(headless browsers show nothing).
 
 Stop a session only if the user agrees (it ends as `failed` with `stopped by a user`):
 
 ```bash
-hearth stop <id>          # or: curl -fsS -X DELETE -H "$H" "$HEARTH_URL/api/sessions/<id>"
+hearth stop <id>
 ```
 
 ## 4. Check the farm
 
 ```bash
-hearth status                      # READY, BUSY, QUEUED, MAX per pool; your team's running count
-curl -fsS -H "$H" "$HEARTH_URL/api/me"
+hearth status                      # READY, BUSY, QUEUED, MAX per pool; your team's running count and limit
 hearth doctor                      # checks setup and connectivity end to end
 ```
 
@@ -113,7 +104,7 @@ kubectl -n hearth get events --sort-by=.lastTimestamp | tail -30
 | `404 no_cdp` | CDP on Firefox or WebKit | CDP is `/cdp/chromium` only |
 | `400 not_websocket` | Plain HTTP to a WebSocket URL, or a proxy strips `Upgrade` | Let the ingress pass WebSockets |
 | `400` `this farm has no "safari" browser` | Selenium `browserName` other than chrome/firefox | Use `chrome` or `firefox` |
-| `401 bad_key` | Wrong, deleted, or very new key (published every 3 s) | Check with `GET /api/me`; Secret needs label `hearth.testzeus.com/team` |
+| `401 bad_key` | Wrong, deleted, or very new key (published every 3 s) | Check with `hearth doctor`; Secret needs label `hearth.testzeus.com/team` |
 | `401 missing_key` | No key reached the gateway | Send `Authorization: Bearer`, basic auth, or `?token=`; check proxies |
 | `429 team_limit` (`Retry-After: 10`) | Team at its `maxSessions` (queued count too) | Fewer workers, raise the limit, `quit()` forgotten Selenium sessions |
 | `429 pool_busy` `no chromium became free within 120s` | Pool full for the whole queue timeout | Raise pool `maxSessions`; check `Pending` pods (no nodes); raise `warm`; raise `queueTimeoutSeconds` |
@@ -137,7 +128,7 @@ Session `error` values (the session started, then ended early):
 | --- | --- |
 | `max duration reached` | Raise the pool's `maxSessionSeconds`, or split the run |
 | `ended after no command for too long` | Selenium/Appium idle 5 minutes (devices: `idleTimeoutSeconds`); `quit()` when done |
-| `stopped by a user` | Someone pressed Stop or called `DELETE /api/sessions/{id}` |
+| `stopped by a user` | Someone pressed Stop or ran `hearth stop` |
 | `the client never connected` | Client went away after a pod was claimed, usually a client timeout while queued |
 | `never got a browser` | Queue timed out or the client gave up; make the client's connect timeout longer than the queue timeout |
 | `the device restarted during the session` | The agent restarted; check the device host |
