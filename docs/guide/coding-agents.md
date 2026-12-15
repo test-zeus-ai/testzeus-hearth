@@ -195,14 +195,14 @@ environment `HEARTH_URL` and, for remote farms, `HEARTH_KEY`.
 
 ## Skills
 
-The repository's [`skills/`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/skills) folder holds
+The repository's [`plugins/testzeus-hearth/skills/`](https://github.com/test-zeus-ai/testzeus-hearth/tree/main/plugins/testzeus-hearth/skills) folder holds
 four skills in the [Agent Skills](https://agentskills.io) format, a folder each with a `SKILL.md`:
 
 | Skill | Use it to |
 | --- | --- |
-| `hearth-setup` | Install the CLI, bring up a farm (`hearth up local`, `aws`, `gcp`, or Helm), get the key into the environment, verify with `hearth status` |
+| `hearth-setup` | Install the CLI, bring up a farm (`hearth up local`, `aws`, `gcp`, or Helm), point the CLI at it, verify with `hearth status` and `hearth doctor` |
 | `hearth-connect-tests` | Wire an existing Playwright, Selenium or Appium suite to the farm: environment variables, version matching, GitHub Actions and GitLab CI |
-| `hearth-debug-session` | Find a failed session, read its error, fetch its video and logs, take a live screenshot, map the error to a fix |
+| `hearth-debug-session` | Find a failed session, read its error, fetch its video and logs with `hearth artifacts`, look at a running session, map the error to a fix |
 | `hearth-devices` | Device pools, `hearth-agent` on Macs and Linux hosts, app upload, Appium capabilities |
 
 ### `hearth skills install`
@@ -213,35 +213,42 @@ hearth skills install --project  # into ./.claude/skills/, for this project only
 ```
 
 It copies the `hearth-*` skill folders; run it again after upgrading the CLI to refresh them. Agents
-that read skills from another folder can use the same files: copy `skills/hearth-*` there.
+that read skills from another folder can use the same files: copy
+`plugins/testzeus-hearth/skills/hearth-*` there.
 
 ### As a Claude Code plugin
 
-The repository is also a Claude Code plugin marketplace. The `testzeus-hearth` plugin brings the
-four skills and registers the MCP server:
+The repository is also a Claude Code plugin marketplace with two plugins:
+
+| Plugin | What it holds |
+| --- | --- |
+| `testzeus-hearth` | The four skills, nothing else |
+| `testzeus-hearth-mcp` | The MCP server (`hearth mcp`); it installs `testzeus-hearth` too |
+
+For both, install `testzeus-hearth-mcp`:
 
 ```text
-/plugin install testzeus-hearth --marketplace test-zeus-ai/testzeus-hearth
+/plugin install testzeus-hearth-mcp --marketplace test-zeus-ai/testzeus-hearth
 ```
 
 On Claude Code before 2.1.275, add the marketplace first:
 
 ```bash
 claude plugin marketplace add test-zeus-ai/testzeus-hearth
-claude plugin install testzeus-hearth@testzeus-hearth
+claude plugin install testzeus-hearth-mcp@testzeus-hearth
 ```
 
-The plugin starts `hearth mcp`, so install the CLI first. It asks for two settings, which you can
-change later with `/plugin configure testzeus-hearth@testzeus-hearth`:
+The MCP plugin starts `hearth mcp`, so install the CLI first. It asks for two settings, which you
+can change later with `/plugin configure testzeus-hearth-mcp@testzeus-hearth`:
 
 | Setting | Default | What |
 | --- | --- | --- |
 | Farm URL | `http://localhost:8080` | Passed to the server as `HEARTH_URL` |
 | API key | empty | Passed as `HEARTH_KEY` and kept in Claude Code's credential store. Leave it empty for a local farm from `hearth up`: the server reads the key from the cluster |
 
-The plugin no longer reads `HEARTH_KEY` from the shell Claude Code runs in; set the key in the
-plugin's settings instead. Skills from the plugin are namespaced: `testzeus-hearth:hearth-setup`,
+The MCP plugin doesn't read `HEARTH_KEY` from the shell Claude Code runs in; set the key in the
+plugin's settings instead. Skills are namespaced: `testzeus-hearth:hearth-setup`,
 `testzeus-hearth:hearth-debug-session`, and so on.
 
 Upgrading from the plugin's old name, `hearth`: run `/plugin uninstall hearth@testzeus-hearth`,
-then install `testzeus-hearth` as above.
+then install `testzeus-hearth-mcp` as above.

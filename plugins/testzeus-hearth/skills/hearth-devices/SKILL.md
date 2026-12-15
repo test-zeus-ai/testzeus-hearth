@@ -60,13 +60,8 @@ From a machine with the CLI (or the web UI's **Hosts** page):
 hearth hosts add mac-1            # --like mac-0 copies another Mac's devices; --wait waits for it
 ```
 
-It prints one line to run in Terminal on the Mac:
-
-```bash
-curl -fsSL <farm>/join.sh | sh -s -- <farm> <join-code>
-```
-
-That installs `hearth-agent` if missing, trades the code for the host's own token, saves
+It prints one line for the user to paste into Terminal on the Mac. Show it to them; don't run it
+yourself or store it. That line installs `hearth-agent` if missing, trades the code for the host's own token, saves
 `~/.config/hearth-agent/agent.toml`, and starts the agent as a login service (macOS LaunchAgent,
 Linux systemd user unit). Log: `~/Library/Logs/hearth-agent/agent.log`.
 
@@ -157,8 +152,8 @@ fields, prebuilt WDA paths, ...) and adds the device's own. It blocks `install_a
 `pull_file` and `mobile: shell`, `mobile: installApp` and similar host commands
 (`403 unsupported operation`). Other `mobile:` commands work.
 
-Authenticate like Selenium: basic auth with user `hearth` and the key as password, or
-`Authorization: Bearer $HEARTH_KEY` (WebdriverIO `headers`). Examples:
+Authenticate like Selenium: basic auth with user `hearth` and the key as password, or the key
+as a bearer token (WebdriverIO `headers`). Examples:
 https://test-zeus-ai.github.io/testzeus-hearth/guide/devices/#connect
 
 ## 7. After the session
