@@ -19,19 +19,25 @@ use crate::{shape, snippets};
 #[tool_router(router = farm_tools, vis = "pub(crate)")]
 impl HearthServer {
     #[tool(
+        title = "Farm status",
         description = "The farm at a glance: your team, running sessions and limit, and every \
                        pool (browser or device) with ready/busy/queued counts. Call this first.",
-        annotations(read_only_hint = true)
+        annotations(title = "Farm status", read_only_hint = true, open_world_hint = false)
     )]
     async fn farm_status(&self) -> CallToolResult {
         finish(self.status().await)
     }
 
     #[tool(
+        title = "List sessions",
         description = "List your team's sessions, newest first: id, pool, protocol, state, \
                        name, error, artifacts and webUi (the session's page, to link people to). \
                        Use it to find a past test run.",
-        annotations(read_only_hint = true)
+        annotations(
+            title = "List sessions",
+            read_only_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_sessions(
         &self,
@@ -51,17 +57,24 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Get session",
         description = "One session's details: state, timing, error, the web UI link and \
                        download URLs of its artifacts (video.mp4, device.log, ...).",
-        annotations(read_only_hint = true)
+        annotations(title = "Get session", read_only_hint = true, open_world_hint = false)
     )]
     async fn get_session(&self, Parameters(args): Parameters<SessionArgs>) -> CallToolResult {
         finish(self.session_detail(&args.session_id).await)
     }
 
     #[tool(
+        title = "Stop session",
         description = "Stop a running session (any protocol). Its recording is kept.",
-        annotations(destructive_hint = true)
+        annotations(
+            title = "Stop session",
+            read_only_hint = false,
+            destructive_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn stop_session(&self, Parameters(args): Parameters<SessionArgs>) -> CallToolResult {
         let outcome = async {
@@ -74,9 +87,14 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Session screenshot",
         description = "The current screen of any running session (Playwright, Selenium or \
                        Appium) as a JPEG image.",
-        annotations(read_only_hint = true)
+        annotations(
+            title = "Session screenshot",
+            read_only_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn session_screenshot(
         &self,
@@ -94,10 +112,15 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Connection info",
         description = "How to point a test suite at this farm: endpoint URLs and a short \
                        snippet for Playwright (js, python, java, dotnet), Selenium (js, python, \
                        java) or Appium (python, js). The key is read from HEARTH_KEY, never shown.",
-        annotations(read_only_hint = true)
+        annotations(
+            title = "Connection info",
+            read_only_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn connection_info(
         &self,
@@ -108,9 +131,18 @@ impl HearthServer {
     }
 
     #[tool(
+        title = "Upload app",
         description = "Upload a local app for device sessions: an Android .apk or an iOS \
                        simulator .app packed as .zip/.app.zip. Answers its hearth:app: ref for \
-                       device_open or appium:app. Uploading the same file again is harmless."
+                       device_open or appium:app. Uploading the same file again is harmless. \
+                       The server reads the file from this machine and sends it to the farm; \
+                       it refuses anything but .apk and .zip files.",
+        annotations(
+            title = "Upload app",
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn upload_app(&self, Parameters(args): Parameters<UploadArgs>) -> CallToolResult {
         finish(self.upload(Path::new(args.path.trim())).await)

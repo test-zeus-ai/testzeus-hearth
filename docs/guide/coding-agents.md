@@ -61,18 +61,26 @@ The tools follow the [HTTP API](api.md) and act with your key's team:
 
 | Area | What the agent can do |
 | --- | --- |
-| Farm | Read status: pools, engines and Playwright versions, ready, busy and queued counts, the team's running sessions and limit |
-| Sessions | List and filter sessions (running, failed, recent), read one session with its `error`, stop a running session |
-| Artifacts | List and fetch a session's artifacts (`video.mp4`, `device.log`) |
-| Live view | Take a screenshot of a running session's screen |
-| Apps | List uploaded apps and upload one for device sessions |
+| Farm | Read status: pools, engines and Playwright versions, ready, busy and queued counts, the team's running sessions and limit (`farm_status`) |
+| Sessions | List and filter sessions (running, failed, recent), read one session with its `error` and the download URLs of its `video.mp4` and `device.log`, stop a running session |
+| Live view | Take a screenshot of a running session's screen (`session_screenshot`) |
+| Browsers | Open Chrome or Firefox, go to a URL, click, type, read text, take screenshots, run JavaScript in the page (`browser_eval`), close it |
+| Devices | Open an Android emulator or iOS simulator, tap, type, take screenshots, read the UI tree, close it |
+| Apps | Upload a local `.apk` or `.zip` for device sessions (`upload_app`) |
 | Connect | Get connection settings for Playwright, CDP, Selenium and Appium on this farm |
 | Hosts (admin keys) | List hosts and read one (`hosts_list`, `host_show`); add a Mac and get its join line (`host_add`); set its devices (`host_set_plan`); `host_drain`, `host_resume`, `host_remove` (needs `confirm: true`) |
 
 The server has 28 tools; your client lists them once the server is registered (`/mcp` in Claude
-Code). Stopping a session, uploading an app and changing hosts change the farm; agents should ask
-you first. `host_add` returns the one-time join line for you to paste on the Mac; agents should
-show it to you and not store it.
+Code). Each has a title and MCP hints that say whether it only reads or can change or destroy
+something. Stopping a session, driving a page or app, uploading an app and changing hosts change
+the farm or the system under test; agents should ask you first. `browser_eval` runs any script the
+page could run. `upload_app` reads the file from your machine and sends it to the farm.
+`host_add` returns the one-time join line for you to paste on the Mac; agents should show it to
+you and not store it.
+
+`hearth mcp` starts even without a key, so clients and MCP directories can list its tools; each
+tool call then says how to set `HEARTH_KEY`. The server talks only to the farm and sends nothing
+to anyone else.
 
 ### Claude Code
 
@@ -194,21 +202,31 @@ that read skills from another folder can use the same files: copy `skills/hearth
 
 ### As a Claude Code plugin
 
-The repository is also a Claude Code plugin marketplace. The `hearth` plugin brings the four
-skills and registers the MCP server:
+The repository is also a Claude Code plugin marketplace. The `testzeus-hearth` plugin brings the
+four skills and registers the MCP server:
 
 ```text
-/plugin marketplace add test-zeus-ai/testzeus-hearth
-/plugin install hearth@testzeus-hearth
+/plugin install testzeus-hearth --marketplace test-zeus-ai/testzeus-hearth
 ```
 
-or from your shell:
+On Claude Code before 2.1.275, add the marketplace first:
 
 ```bash
 claude plugin marketplace add test-zeus-ai/testzeus-hearth
-claude plugin install hearth@testzeus-hearth
+claude plugin install testzeus-hearth@testzeus-hearth
 ```
 
-The plugin starts `hearth mcp` with `HEARTH_URL` and `HEARTH_KEY` from the environment Claude Code
-runs in (`HEARTH_URL` defaults to `http://localhost:8080`), so install the CLI first. Skills from
-the plugin are namespaced: `hearth:hearth-setup`, `hearth:hearth-debug-session`, and so on.
+The plugin starts `hearth mcp`, so install the CLI first. It asks for two settings, which you can
+change later with `/plugin configure testzeus-hearth@testzeus-hearth`:
+
+| Setting | Default | What |
+| --- | --- | --- |
+| Farm URL | `http://localhost:8080` | Passed to the server as `HEARTH_URL` |
+| API key | empty | Passed as `HEARTH_KEY` and kept in Claude Code's credential store. Leave it empty for a local farm from `hearth up`: the server reads the key from the cluster |
+
+The plugin no longer reads `HEARTH_KEY` from the shell Claude Code runs in; set the key in the
+plugin's settings instead. Skills from the plugin are namespaced: `testzeus-hearth:hearth-setup`,
+`testzeus-hearth:hearth-debug-session`, and so on.
+
+Upgrading from the plugin's old name, `hearth`: run `/plugin uninstall hearth@testzeus-hearth`,
+then install `testzeus-hearth` as above.

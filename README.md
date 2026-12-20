@@ -95,7 +95,7 @@ project's end-to-end tests. Guide: https://test-zeus-ai.github.io/testzeus-heart
 ```
 
 Agent skills and the MCP server are also a Claude Code plugin:
-`/plugin marketplace add test-zeus-ai/testzeus-hearth`, then `/plugin install hearth@testzeus-hearth`. See
+`/plugin install testzeus-hearth --marketplace test-zeus-ai/testzeus-hearth` (Claude Code 2.1.275 or later). See
 [Coding agents](https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/).
 
 ## Three ways to use it
@@ -304,6 +304,19 @@ Hearth is made by [TestZeus](https://testzeus.com), the team behind
 [Hercules](https://github.com/test-zeus-ai/testzeus-hercules) ([website](https://testzeus.com/hercules)), the open-source QA agent that tests web apps,
 APIs and mobile apps from plain-language cases and runs them on Hearth, BrowserStack, Sauce Labs
 or TestMu AI. Hearth is Hercules's free, self-hosted farm.
+
+## Privacy
+
+- **The farm** sends usage telemetry to TestZeus by default: errors, session timing and an hourly
+  farm snapshot. It never sends keys, team names, page URLs or artifacts. [Telemetry](docs/guide/telemetry.md)
+  lists every field and how to turn it off.
+- **The `hearth` CLI and its MCP server** send nothing to TestZeus. The MCP server talks only to
+  the farm at `HEARTH_URL`, with the key in `HEARTH_KEY`.
+- **What an agent can do through the MCP server**: run JavaScript in a farm browser
+  (`browser_eval`), upload an `.apk` or `.zip` from your machine to the farm (`upload_app`), and,
+  with an admin key, add or remove Mac hosts (`host_add` returns a one-time join command). The
+  full list is in [Coding agents](docs/guide/coding-agents.md).
+- TestZeus's privacy policy: [testzeus.com/privacy](https://testzeus.com/privacy).
 
 ## License
 

@@ -126,8 +126,30 @@ errors with the farm's own message, for example
 | `device_source` | `session_id?` | The UI hierarchy as XML |
 | `device_close` | `session_id?` | Ends the session; the device is reset for the next user |
 
+### Hosts (admin keys)
+
+| Tool | Arguments | Answers |
+| --- | --- | --- |
+| `hosts_list` | | Every device host: status, device plan, busy devices, capacity, reachability |
+| `host_show` | `name` | One host in full: machine facts, installed runtimes and AVDs, plan, devices |
+| `host_add` | `name`, `like?` | The one-time join command to run on the new Mac (works once, expires in an hour) |
+| `host_set_plan` | `name`, `devices` | Replaces the host's device plan |
+| `host_drain` | `name` | No new sessions; running ones finish |
+| `host_resume` | `name` | The host takes sessions again |
+| `host_remove` | `name`, `confirm` | Revokes the host's token and stops its sessions; needs `confirm: true` |
+
+Every tool has a title and MCP hints: read-only tools say so, and tools that act on a page, an
+app or the farm say whether they can destroy something. `browser_eval` runs any script in the
+page, `upload_app` reads a local `.apk` or `.zip` and sends it to the farm, and `host_add` returns
+a join secret: agents should show it to you and not store it.
+
 When the agent disconnects, the server ends any browser or device session it opened and did
 not close, so forgotten sessions do not hold a slot until the farm's idle timeout.
+
+## Without a key
+
+`hearth mcp` starts even with no key, so a client or a directory can list its tools. Every tool
+call then answers with what to set. The server sends nothing anywhere but the farm.
 
 ## Using the crate
 
