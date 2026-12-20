@@ -6,6 +6,11 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+This release changes how the Claude Code plugin is installed and configured. Uninstall the old
+`hearth@testzeus-hearth` plugin and install `testzeus-hearth-mcp` (see below).
+
 ### Changed
 - The Claude Code plugin is now two plugins: `testzeus-hearth` (the skills only, for Anthropic's
   directory) and `testzeus-hearth-mcp` (the MCP server, which installs the skills too). Install
@@ -25,6 +30,14 @@ All notable changes to Hearth are listed here. The format follows
 - Releases include `hearth-mcp-darwin.mcpb`, the MCP server as an MCP Bundle for Claude Desktop
   on macOS (beta), and publish the server to the official MCP Registry as
   `io.github.test-zeus-ai/hearth`.
+
+### Dependencies
+- `tokio` 1.54.2, `hyper` 1.13.1, `hyper-util` 0.1.22, `redis` 1.8.5, `rand` 0.10.5, `rustls`
+  0.23.49 and `rmcp` 3.13.0 ([#49](https://github.com/test-zeus-ai/testzeus-hearth/pull/49));
+  `vite` 8.4.2, `ws` 8.23.2 and other web UI updates
+  ([#50](https://github.com/test-zeus-ai/testzeus-hearth/pull/50)); `selenium-webdriver` 4.55.0
+  for the e2e suite ([#48](https://github.com/test-zeus-ai/testzeus-hearth/pull/48)); CodeQL
+  actions 4.39.6 ([#51](https://github.com/test-zeus-ai/testzeus-hearth/pull/51)).
 
 ## [0.2.3] - 2026-12-12
 
@@ -259,7 +272,8 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.0...v0.2.1
