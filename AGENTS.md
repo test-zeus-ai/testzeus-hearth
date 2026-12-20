@@ -1,7 +1,8 @@
 # AGENTS.md
 
 Guidance for coding agents (and people) working **on** this repository. To *use* Hearth from an
-agent, see [`skills/`](skills/) and [docs/guide/coding-agents.md](docs/guide/coding-agents.md).
+agent, see [`plugins/testzeus-hearth/skills/`](plugins/testzeus-hearth/skills/) and
+[docs/guide/coding-agents.md](docs/guide/coding-agents.md).
 
 Hearth is a browser and device farm for Kubernetes: one gateway URL serves Playwright, CDP,
 Selenium and Appium; an operator sizes single-use browser pods; agents on hosts serve Android
@@ -23,7 +24,8 @@ changing how components talk to each other.
 | `e2e` | End-to-end tests against a running farm | Node test runner |
 | `examples` | Client examples per language | various |
 | `docs/guide`, `site` | User docs and the MkDocs config | Markdown |
-| `skills`, `.claude-plugin` | Agent skills and the Claude Code plugin marketplace | Markdown, JSON |
+| `plugins/testzeus-hearth` | Agent skills, as the Claude Code plugin submitted to Anthropic's directory: keep it to skills, icon, README and LICENSE | Markdown, JSON |
+| `plugins/testzeus-hearth-mcp`, `.claude-plugin` | The MCP server plugin, and the repository's plugin marketplace | Markdown, JSON |
 | `install.sh` | One-line installer (POSIX sh); `docs/install.sh` is an exact copy | sh |
 | `docs/DESIGN.md` | Design record and milestones (not published on the site) | Markdown |
 

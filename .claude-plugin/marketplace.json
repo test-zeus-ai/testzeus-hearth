@@ -8,8 +8,15 @@
   "plugins": [
     {
       "name": "testzeus-hearth",
-      "source": "./",
-      "description": "Skills for setting up a Hearth farm, connecting test suites, debugging sessions and adding devices, plus the Hearth MCP server.",
+      "source": "./plugins/testzeus-hearth",
+      "description": "Skills for setting up a Hearth farm, connecting test suites, debugging sessions and adding devices.",
+      "category": "testing",
+      "homepage": "https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/"
+    },
+    {
+      "name": "testzeus-hearth-mcp",
+      "source": "./plugins/testzeus-hearth-mcp",
+      "description": "The Hearth MCP server (hearth mcp), with the testzeus-hearth skills.",
       "category": "testing",
       "homepage": "https://test-zeus-ai.github.io/testzeus-hearth/guide/coding-agents/"
     }
