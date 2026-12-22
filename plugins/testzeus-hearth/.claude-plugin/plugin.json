@@ -1,7 +1,7 @@
 {
   "name": "testzeus-hearth",
   "displayName": "TestZeus Hearth",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Skills for Hearth, the open-source browser and device farm for Kubernetes: install the CLI, bring up a farm, connect Playwright, Selenium and Appium suites, debug failed sessions, and add Android emulators and iOS simulators.",
   "author": {
     "name": "TestZeus",

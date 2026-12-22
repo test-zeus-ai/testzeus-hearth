@@ -6,6 +6,10 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+This release makes busy farms faster. There is nothing to change when you upgrade from 0.3.0.
+
 ### Added
 - Artifacts answer HTTP `Range` requests, so a recording can be played and searched in the web UI
   without downloading it first, and an interrupted download can resume.
@@ -292,7 +296,8 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.1...v0.2.2
