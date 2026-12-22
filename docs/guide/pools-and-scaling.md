@@ -111,8 +111,10 @@ if idle > wanted:   once that has lasted scaleDownDelaySeconds, remove the extra
 ### The queue
 
 When no pod is ready, the request waits in the pool's queue, oldest first, and the queued count
-makes the operator add pods. A queued request whose gateway died (and so stopped waiting for it) is
-failed after 20 minutes and its team slot freed. The client's connection stays open while it waits. After
+makes the operator add pods. When several pods are free, the first 50 requests in line can
+be served at once; when pods are short, the oldest request goes first. A queued request whose
+gateway died (and so stopped waiting for it) is failed after 20 minutes and its team slot freed. The
+client's connection stays open while it waits. After
 `queueTimeoutSeconds` the gateway gives up with HTTP 429, `pool_busy`, `Retry-After: 15`, and a
 message with the client's place in line.
 

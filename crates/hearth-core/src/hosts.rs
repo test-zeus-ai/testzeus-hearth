@@ -546,15 +546,6 @@ impl Store {
         Ok(out)
     }
 
-    /// When the longest-waiting client of a pool joined its queue.
-    pub async fn oldest_waiter_ms(&self, pool: &str) -> Result<Option<u64>> {
-        let v: Vec<(String, f64)> = self
-            .c()
-            .zrange_withscores(self.keys().queue(pool), 0, 0)
-            .await?;
-        Ok(v.first().map(|(_, score)| *score as u64))
-    }
-
     // ---- managed pools ----
 
     pub async fn managed_pools(&self) -> Result<HashMap<String, PoolSpec>> {

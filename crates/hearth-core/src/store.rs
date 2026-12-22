@@ -181,6 +181,14 @@ impl SessionRecord {
     }
 }
 
+/// A pool's counts and how long its queue has been waiting.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PoolDemand {
+    pub counts: PoolCounts,
+    /// When the longest-waiting client joined the queue.
+    pub oldest_waiter_ms: Option<u64>,
+}
+
 /// Counts the operator sizes a pool from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -205,32 +213,53 @@ if n > 0 then redis.call('DECR', KEYS[1]) end
 return 1
 "#;
 
-// KEYS: queue, ready, leased. ARGV: waiter, session, now, waiter key prefix, pod key prefix, stale ms.
-// Oldest live waiter first; a stale ready pod is dropped, never handed out.
+// KEYS: queue, ready, leased. ARGV: waiter, session, now, waiter key prefix, pod key prefix, stale
+// ms, waiter ttl ms.
+// Oldest live waiter first; a stale ready pod is dropped, never handed out. A waiter further back
+// may claim too, but only when there is a live pod for everyone ahead of it as well: nobody is
+// overtaken, and a burst of clients does not drain the ready set one poll at a time. Only the first
+// 50 may, so that one claim never checks more than 50 live pods while Redis waits for it.
+// Waiting refreshes the waiter's liveness key, so a poll is one round trip.
 const CLAIM: &str = r#"
 local queue, ready, leased = KEYS[1], KEYS[2], KEYS[3]
 local waiter, session, now = ARGV[1], ARGV[2], tonumber(ARGV[3])
 local wprefix, pprefix, stale = ARGV[4], ARGV[5], tonumber(ARGV[6])
+local function wait(rank)
+  redis.call('SET', wprefix .. waiter, 1, 'PX', ARGV[7])
+  return {0, rank}
+end
+local function live(pod)
+  local key = pprefix .. pod
+  local r = redis.call('HMGET', key, 'state', 'heartbeatMs')
+  if r[1] == 'ready' and now - tonumber(r[2] or '0') <= stale then return true end
+  -- Missed heartbeats: out of the ready set until a heartbeat brings it back.
+  if r[1] == 'ready' then redis.call('HSET', key, 'state', 'stale') end
+  return false
+end
 for _, w in ipairs(redis.call('ZRANGE', queue, 0, 49)) do
   if w == waiter or redis.call('EXISTS', wprefix .. w) == 1 then break end
   redis.call('ZREM', queue, w)
 end
 local rank = redis.call('ZRANK', queue, waiter)
 if rank == false then return {-1, 0} end
-if rank > 0 then return {0, rank} end
+if rank > 0 then
+  if rank >= 50 or redis.call('SCARD', ready) <= rank then return wait(rank) end
+  local enough = 0
+  for _, pod in ipairs(redis.call('SMEMBERS', ready)) do
+    if live(pod) then enough = enough + 1 else redis.call('SREM', ready, pod) end
+    if enough > rank then break end
+  end
+  if enough <= rank then return wait(rank) end
+end
 while true do
   local pod = redis.call('SPOP', ready)
-  if not pod then return {0, 0} end
-  local key = pprefix .. pod
-  local hb = tonumber(redis.call('HGET', key, 'heartbeatMs') or '0')
-  if redis.call('HGET', key, 'state') == 'ready' and now - hb <= stale then
-    redis.call('HSET', key, 'state', 'leased', 'session', session, 'leasedMs', now)
+  if not pod then return wait(rank) end
+  if live(pod) then
+    redis.call('HSET', pprefix .. pod, 'state', 'leased', 'session', session, 'leasedMs', now)
     redis.call('SADD', leased, pod)
     redis.call('ZREM', queue, waiter)
     return {1, pod}
   end
-  -- Missed heartbeats: out of the ready set until a heartbeat brings it back.
-  if redis.call('HGET', key, 'state') == 'ready' then redis.call('HSET', key, 'state', 'stale') end
 end
 "#;
 
@@ -343,6 +372,41 @@ impl Store {
             leased,
             queued,
         })
+    }
+
+    /// Counts and longest wait of many pools, in the order given, in one round trip.
+    pub async fn pool_demands(&self, pools: &[&str]) -> Result<Vec<PoolDemand>> {
+        if pools.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut pipe = redis::pipe();
+        for pool in pools {
+            pipe.scard(self.keys.ready(pool))
+                .scard(self.keys.leased(pool))
+                .zcard(self.keys.queue(pool))
+                .zrange_withscores(self.keys.queue(pool), 0, 0);
+        }
+        // One flat reply per command; read them back four at a time.
+        let replies: Vec<redis::Value> = pipe.query_async(&mut self.c()).await?;
+        let mut replies = replies.into_iter();
+        let mut out = Vec::with_capacity(pools.len());
+        while let (Some(ready), Some(leased), Some(queued), Some(oldest)) = (
+            replies.next(),
+            replies.next(),
+            replies.next(),
+            replies.next(),
+        ) {
+            let oldest: Vec<(String, f64)> = redis::from_redis_value(oldest)?;
+            out.push(PoolDemand {
+                counts: PoolCounts {
+                    ready: redis::from_redis_value(ready)?,
+                    leased: redis::from_redis_value(leased)?,
+                    queued: redis::from_redis_value(queued)?,
+                },
+                oldest_waiter_ms: oldest.first().map(|(_, score)| *score as u64),
+            });
+        }
+        Ok(out)
     }
 
     pub async fn ready_pods(&self, pool: &str) -> Result<Vec<String>> {
@@ -465,17 +529,6 @@ impl Store {
         Ok(())
     }
 
-    pub async fn touch_waiter(&self, waiter: &str) -> Result<()> {
-        let _: () = redis::cmd("SET")
-            .arg(self.keys.waiter(waiter))
-            .arg(1)
-            .arg("PX")
-            .arg(WAITER_TTL_MS)
-            .query_async(&mut self.c())
-            .await?;
-        Ok(())
-    }
-
     pub async fn leave_queue(&self, pool: &str, waiter: &str) -> Result<()> {
         let _: () = redis::pipe()
             .zrem(self.keys.queue(pool), waiter)
@@ -485,7 +538,8 @@ impl Store {
         Ok(())
     }
 
-    /// Tries to hand the waiter a ready pod. The waiter must be enqueued first.
+    /// Tries to hand the waiter a ready pod. The waiter must be enqueued first. While it waits,
+    /// each call keeps its place in the queue for another [`WAITER_TTL_MS`].
     pub async fn claim(&self, pool: &str, waiter: &str, session: &str) -> Result<Claim> {
         let (code, value): (i64, redis::Value) = Script::new(CLAIM)
             .key(self.keys.queue(pool))
@@ -497,6 +551,7 @@ impl Store {
             .arg(self.keys.waiter(""))
             .arg(self.keys.pod(""))
             .arg(POD_STALE_MS)
+            .arg(WAITER_TTL_MS)
             .invoke_async(&mut self.c())
             .await?;
         match code {
@@ -683,15 +738,30 @@ impl Store {
     ) -> Result<Vec<SessionRecord>> {
         let key = self.keys.team_sessions(team);
         let cutoff = now_ms().saturating_sub(SESSION_RETENTION_SECS * 1000);
-        let _: () = self.c().zrembyscore(&key, 0, cutoff).await?;
-        let ids: Vec<String> = self.c().zrevrange(&key, offset, offset + count - 1).await?;
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(s) = self.session(&id).await? {
-                out.push(s);
-            }
+        let (ids,): (Vec<String>,) = redis::pipe()
+            .zrembyscore(&key, 0, cutoff)
+            .ignore()
+            .zrevrange(&key, offset, offset + count - 1)
+            .query_async(&mut self.c())
+            .await?;
+        let keys: Vec<String> = ids.iter().map(|id| self.keys.session(id)).collect();
+        let hashes = self.hashes(&keys).await?;
+        Ok(hashes
+            .into_iter()
+            .filter_map(SessionRecord::from_fields)
+            .collect())
+    }
+
+    /// Many hashes in one round trip, in the order given; a missing key is an empty map.
+    pub(crate) async fn hashes(&self, keys: &[String]) -> Result<Vec<HashMap<String, String>>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
         }
-        Ok(out)
+        let mut pipe = redis::pipe();
+        for key in keys {
+            pipe.hgetall(key);
+        }
+        Ok(pipe.query_async(&mut self.c()).await?)
     }
 }
 

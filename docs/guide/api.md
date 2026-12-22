@@ -192,6 +192,10 @@ Streams one artifact, for example `video.mp4` or `device.log`, with its content 
 `X-Content-Type-Options: nosniff`, and `Content-Disposition: inline` for videos and images or
 `attachment` for everything else. `404 not_found` if the session has no such artifact.
 
+With a `Range` header for one byte range (`bytes=0-1023`, `bytes=1024-`, `bytes=-1024`) the answer
+is `206` with that part, or `416` if the artifact is shorter. Several ranges at once get the whole
+artifact.
+
 ### `GET /api/apps` (key)
 
 The team's uploaded apps:

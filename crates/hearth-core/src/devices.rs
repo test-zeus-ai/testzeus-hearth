@@ -61,6 +61,31 @@ pub struct DeviceInfo {
     pub heartbeat_ms: u64,
 }
 
+impl DeviceInfo {
+    /// A device from its record; None for a browser pod or a missing record.
+    fn from_fields(m: &HashMap<String, String>) -> Option<Self> {
+        if m.get("kind").map(String::as_str) != Some("device") {
+            return None;
+        }
+        let get = |k: &str| m.get(k).cloned().unwrap_or_default();
+        Some(Self {
+            id: get("name"),
+            host: get("host"),
+            pool: get("pool"),
+            platform: get("platform"),
+            device_name: get("deviceName"),
+            os_version: get("osVersion"),
+            state: get("state"),
+            appium_url: get("appiumUrl"),
+            agent_url: get("addr"),
+            agent_token: get("token"),
+            caps: serde_json::from_str(&get("caps")).unwrap_or_default(),
+            session: m.get("session").cloned(),
+            heartbeat_ms: get("heartbeatMs").parse().unwrap_or_default(),
+        })
+    }
+}
+
 /// A device pool as the gateway sees it: from heartbeats, with limits from a `DevicePool`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,6 +165,23 @@ else
   redis.call('SREM', ready, id)
 end
 return ''
+"#;
+
+// KEYS: ready set. ARGV: device key prefix, now, stale ms.
+// One step, so a device that reports again and is claimed meanwhile is not marked offline under its
+// session.
+const SWEEP_SILENT: &str = r#"
+local n = 0
+for _, id in ipairs(redis.call('SMEMBERS', KEYS[1])) do
+  local key = ARGV[1] .. id
+  local seen = tonumber(redis.call('HGET', key, 'heartbeatMs') or '0')
+  if tonumber(ARGV[2]) - seen > tonumber(ARGV[3]) then
+    redis.call('SREM', KEYS[1], id)
+    redis.call('HSET', key, 'state', 'offline')
+    n = n + 1
+  end
+end
+return n
 "#;
 
 const TAKE_DEVICE_SESSION: &str = r#"
@@ -234,25 +276,14 @@ impl Store {
 
     pub async fn device(&self, id: &str) -> Result<Option<DeviceInfo>> {
         let m: HashMap<String, String> = self.c().hgetall(self.keys().pod(id)).await?;
-        if m.get("kind").map(String::as_str) != Some("device") {
-            return Ok(None);
-        }
-        let get = |k: &str| m.get(k).cloned().unwrap_or_default();
-        Ok(Some(DeviceInfo {
-            id: get("name"),
-            host: get("host"),
-            pool: get("pool"),
-            platform: get("platform"),
-            device_name: get("deviceName"),
-            os_version: get("osVersion"),
-            state: get("state"),
-            appium_url: get("appiumUrl"),
-            agent_url: get("addr"),
-            agent_token: get("token"),
-            caps: serde_json::from_str(&get("caps")).unwrap_or_default(),
-            session: m.get("session").cloned(),
-            heartbeat_ms: get("heartbeatMs").parse().unwrap_or_default(),
-        }))
+        Ok(DeviceInfo::from_fields(&m))
+    }
+
+    /// The devices among `ids` that still have a record, in one round trip.
+    pub async fn devices(&self, ids: &[String]) -> Result<Vec<DeviceInfo>> {
+        let keys: Vec<String> = ids.iter().map(|id| self.keys().pod(id)).collect();
+        let hashes = self.hashes(&keys).await?;
+        Ok(hashes.iter().filter_map(DeviceInfo::from_fields).collect())
     }
 
     /// Hands a leased device back to its agent for a reset; it turns ready on a later heartbeat.
@@ -421,32 +452,34 @@ impl Store {
     /// Takes devices whose agent stopped reporting out of the ready set (they come back with their
     /// next heartbeat). Returns how many were taken out.
     pub async fn sweep_silent_devices(&self, pool: &str, stale_ms: u64) -> Result<usize> {
-        let ready = self.keys().ready(pool);
-        let ids: Vec<String> = self.c().smembers(&ready).await?;
-        let mut n = 0;
-        for id in ids {
-            let hb: Option<u64> = self.c().hget(self.keys().pod(&id), "heartbeatMs").await?;
-            if now_ms().saturating_sub(hb.unwrap_or(0)) > stale_ms {
-                let _: () = redis::pipe()
-                    .srem(&ready, &id)
-                    .hset(self.keys().pod(&id), "state", "offline")
-                    .query_async(&mut self.c())
-                    .await?;
-                n += 1;
-            }
-        }
-        Ok(n)
+        Ok(Script::new(SWEEP_SILENT)
+            .key(self.keys().ready(pool))
+            .arg(self.keys().pod(""))
+            .arg(now_ms())
+            .arg(stale_ms)
+            .invoke_async(&mut self.c())
+            .await?)
     }
 
     /// Drops queue entries whose waiter stopped polling, so they don't count as demand.
     pub async fn prune_queue(&self, pool: &str) -> Result<()> {
         let queue = self.keys().queue(pool);
         let waiters: Vec<String> = self.c().zrange(&queue, 0, -1).await?;
-        for w in waiters {
-            let alive: bool = self.c().exists(self.keys().waiter(&w)).await?;
-            if !alive {
-                let _: () = self.c().zrem(&queue, &w).await?;
-            }
+        if waiters.is_empty() {
+            return Ok(());
+        }
+        let mut pipe = redis::pipe();
+        for w in &waiters {
+            pipe.exists(self.keys().waiter(w));
+        }
+        let alive: Vec<bool> = pipe.query_async(&mut self.c()).await?;
+        let gone: Vec<String> = waiters
+            .into_iter()
+            .zip(alive)
+            .filter_map(|(w, alive)| (!alive).then_some(w))
+            .collect();
+        if !gone.is_empty() {
+            let _: () = self.c().zrem(&queue, gone).await?;
         }
         Ok(())
     }

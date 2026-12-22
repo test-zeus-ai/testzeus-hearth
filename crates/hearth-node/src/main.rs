@@ -23,6 +23,7 @@ use axum::Router;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
+use axum::serve::ListenerExt;
 use clap::Parser;
 use hearth_core::auth::{constant_time_eq, random_token};
 use hearth_core::model::{Engine, Protocol};
@@ -148,6 +149,11 @@ async fn main() -> Result<()> {
     tokio::spawn(on_sigterm(node.clone()));
 
     let shutdown = node.clone();
+    // Commands and events are small messages; without this Nagle's algorithm can hold one back
+    // until the peer acknowledges the previous one.
+    let listener = listener.tap_io(|tcp| {
+        let _ = tcp.set_nodelay(true);
+    });
     axum::serve(listener, app)
         .with_graceful_shutdown(async move { shutdown.exit.notified().await })
         .await?;

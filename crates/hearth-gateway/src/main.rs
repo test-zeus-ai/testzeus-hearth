@@ -26,6 +26,7 @@ use axum::http::StatusCode;
 use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
 use axum::routing::{any, get, post, put};
+use axum::serve::ListenerExt;
 use clap::Parser;
 use hearth_core::storage::{StorageConfig, open};
 use hearth_core::store::Store;
@@ -80,6 +81,11 @@ async fn main() -> Result<()> {
     let app = router(state, &cli.ui_dir);
     let listener = tokio::net::TcpListener::bind(&cli.listen).await?;
     tracing::info!(listen = %cli.listen, "gateway listening");
+    // Commands and events are small messages; without this Nagle's algorithm can hold one back
+    // until the peer acknowledges the previous one.
+    let listener = listener.tap_io(|tcp| {
+        let _ = tcp.set_nodelay(true);
+    });
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(Duration::from_secs(cli.drain_secs)))
         .await?;
@@ -158,7 +164,11 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .nest("/wd/hub", wd_routes())
         .merge(wd_routes());
     if ui_dir.join("index.html").exists() {
-        let index = ServeFile::new(ui_dir.join("index.html"));
+        // The UI build writes `.br` and `.gz` next to each text file; files without one are sent
+        // as they are.
+        let index = ServeFile::new(ui_dir.join("index.html"))
+            .precompressed_br()
+            .precompressed_gzip();
         // Asset names are content-hashed; still, always revalidate so an upgrade shows at once.
         let ui = tower::ServiceBuilder::new()
             .layer(SetResponseHeaderLayer::if_not_present(
@@ -185,7 +195,12 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
                 header::REFERRER_POLICY,
                 HeaderValue::from_static("no-referrer"),
             ))
-            .service(ServeDir::new(ui_dir).fallback(index));
+            .service(
+                ServeDir::new(ui_dir)
+                    .precompressed_br()
+                    .precompressed_gzip()
+                    .fallback(index),
+            );
         app = app.fallback_service(ui);
     }
     app.layer(DefaultBodyLimit::max(64 * 1024 * 1024))

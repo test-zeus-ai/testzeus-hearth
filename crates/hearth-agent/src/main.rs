@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
+use axum::serve::ListenerExt;
 use clap::{Parser, Subcommand};
 use hearth_agent::agent::{Agent, AgentOptions, DeviceFactory};
 use hearth_agent::appium::Appium;
@@ -155,6 +156,11 @@ async fn run(cfg: Config) -> Result<()> {
         "agent up"
     );
     agent.start();
+    // Commands and events are small messages; without this Nagle's algorithm can hold one back
+    // until the peer acknowledges the previous one.
+    let listener = listener.tap_io(|tcp| {
+        let _ = tcp.set_nodelay(true);
+    });
     axum::serve(listener, server::router(agent.clone()))
         .with_graceful_shutdown(stop_signal())
         .await?;

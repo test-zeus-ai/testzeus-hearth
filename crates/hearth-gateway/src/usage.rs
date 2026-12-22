@@ -109,9 +109,12 @@ pub async fn snapshots(state: AppState) {
 
 pub async fn snapshot(state: &AppState) -> anyhow::Result<FarmSnapshot> {
     let store = &state.store;
+    let pools = store.pools().await?;
+    let names: Vec<&str> = pools.iter().map(|p| p.name.as_str()).collect();
+    let demands = store.pool_demands(&names).await?;
     let mut browser_pools = Vec::new();
-    for p in store.pools().await? {
-        let c = store.pool_counts(&p.name).await?;
+    for (p, d) in pools.iter().zip(demands) {
+        let c = d.counts;
         browser_pools.push(BrowserPoolStats {
             engine: p.engine.to_string(),
             protocol: p.protocol.to_string(),
@@ -122,9 +125,12 @@ pub async fn snapshot(state: &AppState) -> anyhow::Result<FarmSnapshot> {
             queued: c.queued,
         });
     }
+    let pools = store.device_pools().await?;
+    let names: Vec<&str> = pools.iter().map(|p| p.name.as_str()).collect();
+    let demands = store.pool_demands(&names).await?;
     let mut device_pools = Vec::new();
-    for p in store.device_pools().await? {
-        let c = store.pool_counts(&p.name).await?;
+    for (p, d) in pools.into_iter().zip(demands) {
+        let c = d.counts;
         device_pools.push(DevicePoolStats {
             platform: p.platform,
             device_name: p.device_name,
