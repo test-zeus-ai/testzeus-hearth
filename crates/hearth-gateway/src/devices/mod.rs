@@ -382,14 +382,13 @@ async fn start(
 }
 
 async fn upstream_of(state: &AppState, s: &SessionRecord) -> Option<(DeviceInfo, String)> {
-    let device = state.store.device(s.pod.as_deref()?).await.ok().flatten()?;
-    let full = state
-        .store
-        .session_field(&s.id, "upstream")
-        .await
-        .ok()
-        .flatten()?;
-    Some((device, full))
+    // Read side by side: this runs on every Appium command.
+    let (device, upstream) = futures::try_join!(
+        state.store.device(s.pod.as_deref()?),
+        state.store.session_field(&s.id, "upstream"),
+    )
+    .ok()?;
+    Some((device?, upstream?))
 }
 
 /// A command for a running device session.

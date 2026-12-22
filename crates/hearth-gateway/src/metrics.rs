@@ -95,6 +95,12 @@ pub async fn pool_gauges(store: &hearth_core::store::Store) -> String {
     if let Ok(pools) = store.device_pools().await {
         names.extend(pools.into_iter().map(|p| (p.name, "device")));
     }
+    let pools: Vec<&str> = names.iter().map(|(name, _)| name.as_str()).collect();
+    // One read for all three gauges. If it fails they are left out, not reported as zero.
+    let demands = store.pool_demands(&pools).await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "pool gauges left out of this scrape");
+        Vec::new()
+    });
     let mut out = String::new();
     for (metric, help) in [
         (
@@ -105,10 +111,8 @@ pub async fn pool_gauges(store: &hearth_core::store::Store) -> String {
         ("hearth_pool_queued", "Session requests waiting"),
     ] {
         out.push_str(&format!("# HELP {metric} {help}.\n# TYPE {metric} gauge\n"));
-        for (name, kind) in &names {
-            let Ok(c) = store.pool_counts(name).await else {
-                continue;
-            };
+        for ((name, kind), demand) in names.iter().zip(&demands) {
+            let c = demand.counts;
             let v = match metric {
                 "hearth_pool_ready" => c.ready,
                 "hearth_pool_busy" => c.leased,

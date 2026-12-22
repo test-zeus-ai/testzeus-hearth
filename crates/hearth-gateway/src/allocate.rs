@@ -140,7 +140,6 @@ pub async fn allocate(
                     )
                     .retry_after(15));
                 }
-                store.touch_waiter(&id).await?;
                 tokio::time::sleep(POLL).await;
             }
         }

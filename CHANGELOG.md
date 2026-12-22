@@ -6,6 +6,26 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Artifacts answer HTTP `Range` requests, so a recording can be played and searched in the web UI
+  without downloading it first, and an interrupted download can resume.
+
+### Changed
+- A burst of clients no longer waits in line for browsers that are already free. A queued request
+  among the first 50 now claims a pod as soon as there is one for it and for everyone ahead of it;
+  before, only the first in line could claim, once per 250 ms poll. With 30 clients and 30 idle
+  browsers the last client got its browser after 3.4 s, and now after about 0.1 s. When browsers
+  are short, the oldest request still goes first.
+- Lists of sessions, pools and hosts, and `/metrics`, read Redis in batches instead of once per
+  item.
+- The web UI is sent compressed (Brotli or gzip): 96 kB instead of 356 kB of text on first load.
+- The gateway, browser pods and agents send small WebSocket and WebDriver messages at once
+  (`TCP_NODELAY`).
+
+### Fixed
+- A device that reported again and was claimed while the gateway was removing silent devices could
+  be marked offline during its session, and then handed out twice. The check is now one step.
+
 ## [0.3.0] - 2026-12-20
 
 This release changes how the Claude Code plugin is installed and configured. Uninstall the old

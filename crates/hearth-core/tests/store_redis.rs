@@ -377,3 +377,198 @@ async fn taking_a_device_session_marks_when_its_ending_began() {
     assert!(s.take_device_session("dev-end-gone").await.unwrap());
     assert!(s.session("dev-end-gone").await.unwrap().is_none());
 }
+
+async fn raw() -> redis::aio::MultiplexedConnection {
+    redis::Client::open(std::env::var("HEARTH_TEST_REDIS").unwrap())
+        .unwrap()
+        .get_multiplexed_async_connection()
+        .await
+        .unwrap()
+}
+
+/// Queues `w0`, `w1`, ... in that order and registers `pods` pods in pool `p`.
+async fn queue_and_pods(s: &Store, waiters: usize, pods: usize) {
+    for i in 0..waiters {
+        s.enqueue("p", &format!("w{i}")).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+    }
+    for i in 0..pods {
+        s.register_pod(&pod(&format!("pod{i}"))).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_burst_with_enough_pods_is_served_at_once_in_any_order() {
+    let Some(s) = store().await else { return };
+    queue_and_pods(&s, 8, 8).await;
+    let mut got = std::collections::HashSet::new();
+    // The last in line asks first: there is a pod for everyone, so nobody has to wait a turn.
+    for i in (0..8).rev() {
+        let w = format!("w{i}");
+        match s.claim("p", &w, &w).await.unwrap() {
+            Claim::Pod(p) => assert!(got.insert(p), "a pod was handed out twice"),
+            other => panic!("{w} should have a pod, got {other:?}"),
+        }
+    }
+    let c = s.pool_counts("p").await.unwrap();
+    assert_eq!((c.ready, c.leased, c.queued), (0, 8, 0));
+}
+
+#[tokio::test]
+async fn far_back_in_a_long_queue_waits_until_it_moves_up() {
+    let Some(s) = store().await else { return };
+    queue_and_pods(&s, 52, 52).await;
+    let claim = async |w: &str| s.claim("p", w, w).await.unwrap();
+    assert_eq!(claim("w50").await, Claim::Waiting { position: 50 });
+    assert!(matches!(claim("w49").await, Claim::Pod(_)));
+    assert!(matches!(claim("w50").await, Claim::Pod(_)));
+}
+
+#[tokio::test]
+async fn a_shortage_still_serves_the_oldest_first() {
+    let Some(s) = store().await else { return };
+    queue_and_pods(&s, 4, 2).await;
+    let claim = async |w: &str| s.claim("p", w, w).await.unwrap();
+    // Two pods for four waiters: they belong to w0 and w1, whoever asks first.
+    assert_eq!(claim("w3").await, Claim::Waiting { position: 3 });
+    assert_eq!(claim("w2").await, Claim::Waiting { position: 2 });
+    assert!(matches!(claim("w1").await, Claim::Pod(_)));
+    assert_eq!(claim("w2").await, Claim::Waiting { position: 1 });
+    assert!(matches!(claim("w0").await, Claim::Pod(_)));
+    assert_eq!(claim("w3").await, Claim::Waiting { position: 1 });
+    assert_eq!(claim("w2").await, Claim::Waiting { position: 0 });
+}
+
+#[tokio::test]
+async fn silent_pods_do_not_count_as_enough_for_everyone() {
+    let Some(s) = store().await else { return };
+    queue_and_pods(&s, 2, 2).await;
+    let _: () = redis::cmd("HSET")
+        .arg(s.keys().pod("pod0"))
+        .arg("heartbeatMs")
+        .arg(1)
+        .query_async(&mut raw().await)
+        .await
+        .unwrap();
+    // One of the two pods is silent, so the live one is the older waiter's.
+    assert_eq!(
+        s.claim("p", "w1", "w1").await.unwrap(),
+        Claim::Waiting { position: 1 }
+    );
+    assert_eq!(s.pod("pod0").await.unwrap().unwrap().state, "stale");
+    assert_eq!(
+        s.claim("p", "w0", "w0").await.unwrap(),
+        Claim::Pod("pod1".into())
+    );
+    // It is handed out again once it reports.
+    assert!(s.heartbeat_pod("pod0").await.unwrap());
+    assert_eq!(
+        s.claim("p", "w1", "w1").await.unwrap(),
+        Claim::Pod("pod0".into())
+    );
+}
+
+#[tokio::test]
+async fn asking_for_a_pod_keeps_the_place_in_the_queue() {
+    let Some(s) = store().await else { return };
+    queue_and_pods(&s, 2, 0).await;
+    let mut c = raw().await;
+    for w in ["w0", "w1"] {
+        let _: () = redis::cmd("PEXPIRE")
+            .arg(s.keys().waiter(w))
+            .arg(200)
+            .query_async(&mut c)
+            .await
+            .unwrap();
+        s.claim("p", w, w).await.unwrap();
+        let ttl: i64 = redis::cmd("PTTL")
+            .arg(s.keys().waiter(w))
+            .query_async(&mut c)
+            .await
+            .unwrap();
+        assert!(ttl > 1_000, "{w}: {ttl} ms left");
+    }
+}
+
+#[tokio::test]
+async fn pruning_drops_only_waiters_that_went_away() {
+    let Some(s) = store().await else { return };
+    s.prune_queue("p").await.unwrap();
+    queue_and_pods(&s, 3, 0).await;
+    let _: () = redis::cmd("DEL")
+        .arg(s.keys().waiter("w1"))
+        .query_async(&mut raw().await)
+        .await
+        .unwrap();
+    s.prune_queue("p").await.unwrap();
+    assert_eq!(s.pool_counts("p").await.unwrap().queued, 2);
+    assert_eq!(
+        s.claim("p", "w2", "w2").await.unwrap(),
+        Claim::Waiting { position: 1 }
+    );
+}
+
+#[tokio::test]
+async fn demand_of_many_pools_matches_each_pool() {
+    let Some(s) = store().await else { return };
+    assert!(s.pool_demands(&[]).await.unwrap().is_empty());
+    let before = hearth_core::store::now_ms();
+    queue_and_pods(&s, 2, 1).await;
+    let d = s.pool_demands(&["empty", "p"]).await.unwrap();
+    assert_eq!(d.len(), 2);
+    assert_eq!(d[0], Default::default());
+    assert_eq!(d[1].counts, s.pool_counts("p").await.unwrap());
+    let oldest = d[1].oldest_waiter_ms.unwrap();
+    assert!((before..before + 5_000).contains(&oldest));
+}
+
+#[tokio::test]
+async fn sessions_are_listed_newest_first_in_pages() {
+    let Some(s) = store().await else { return };
+    assert!(s.team_sessions("t", 10).await.unwrap().is_empty());
+    let now = hearth_core::store::now_ms();
+    for i in 0..5u64 {
+        let rec = hearth_core::store::SessionRecord {
+            id: format!("s{i}"),
+            team: "t".into(),
+            created_ms: now + i,
+            ..Default::default()
+        };
+        s.save_session(&rec).await.unwrap();
+    }
+    // A listed session whose record is gone is left out.
+    let _: () = redis::cmd("DEL")
+        .arg(s.keys().session("s3"))
+        .query_async(&mut raw().await)
+        .await
+        .unwrap();
+    let ids = async |offset, count| -> Vec<String> {
+        let page = s.team_sessions_page("t", offset, count).await.unwrap();
+        page.into_iter().map(|r| r.id).collect()
+    };
+    assert_eq!(ids(0, 10).await, ["s4", "s2", "s1", "s0"]);
+    assert_eq!(ids(2, 2).await, ["s2", "s1"]);
+}
+
+#[tokio::test]
+async fn reading_many_devices_skips_pods_and_missing_records() {
+    let Some(s) = store().await else { return };
+    s.record_heartbeat(&heartbeat("mac-3", "mac-3-pix-1"), false)
+        .await
+        .unwrap();
+    s.register_pod(&pod("a-browser")).await.unwrap();
+    let ids = ["gone", "a-browser", "mac-3-pix-1"].map(String::from);
+    let found = s.devices(&ids).await.unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        Some(&found[0]),
+        s.device("mac-3-pix-1").await.unwrap().as_ref()
+    );
+    assert!(s.devices(&[]).await.unwrap().is_empty());
+    // Fresh devices stay ready; silent ones leave the ready set.
+    assert_eq!(s.sweep_silent_devices("pix", 15_000).await.unwrap(), 0);
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    assert_eq!(s.sweep_silent_devices("pix", 1).await.unwrap(), 1);
+    assert_eq!(s.pool_counts("pix").await.unwrap().ready, 0);
+    assert_eq!(s.sweep_silent_devices("pix", 1).await.unwrap(), 0);
+}

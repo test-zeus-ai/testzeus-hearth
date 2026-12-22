@@ -43,6 +43,9 @@ npm run size           # gzipped JS/CSS size, fails above 250 kB of JS
 `dist/` holds `index.html`, hashed files under `assets/`, the logos and `theme-boot.js`. Asset
 paths are relative.
 
+The build also writes a `.br` and a `.gz` copy next to each text file (`scripts/compress.mjs`). The
+gateway sends one of those to browsers that accept it, and the plain file to the rest.
+
 ## How the gateway serves it
 
 - Serve `ui/dist` at `/`. Any `GET` that is not under `/api`, `/playwright`, `/cdp`, `/wd` or another

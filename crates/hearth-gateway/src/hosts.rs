@@ -124,12 +124,14 @@ async fn view(
     rec: Option<HostRecord>,
     live: Option<HostLive>,
 ) -> Result<HostView, ApiError> {
-    let mut devices = Vec::new();
-    for id in state.store.host_device_ids(name).await? {
-        if let Some(d) = state.store.device(&id).await? {
-            devices.push(DeviceView::from(d));
-        }
-    }
+    let ids = state.store.host_device_ids(name).await?;
+    let mut devices: Vec<DeviceView> = state
+        .store
+        .devices(&ids)
+        .await?
+        .into_iter()
+        .map(DeviceView::from)
+        .collect();
     devices.sort_by(|a, b| a.id.cmp(&b.id));
     let busy = devices.iter().filter(|d| d.state == "leased").count();
     let online = live
@@ -195,12 +197,16 @@ pub async fn list(
         }
     }
     names.sort();
-    let mut out = Vec::with_capacity(names.len());
-    for n in names {
-        let live = state.store.host_live(&n).await?;
-        out.push(view(&state, &n, records.get(&n).cloned(), live).await?);
-    }
-    Ok(Json(out))
+    // Side by side: the reads share one Redis connection, so a farm of many hosts costs about as
+    // long as one host.
+    let views = names.iter().map(|n| {
+        let (state, rec) = (&state, records.get(n).cloned());
+        async move {
+            let live = state.store.host_live(n).await?;
+            view(state, n, rec, live).await
+        }
+    });
+    Ok(Json(futures::future::try_join_all(views).await?))
 }
 
 /// `GET /api/hosts/{name}`.
@@ -603,15 +609,6 @@ pub fn maybe_check_reach(state: &AppState, host: &str, agent_url: &str, live: Op
             tracing::warn!(host, error = %e, "recording reachability");
         }
     });
-}
-
-/// Pool shortage: the oldest waiter in a pool's queue, if one has waited a while.
-pub async fn oldest_wait_secs(state: &AppState, pool: &str) -> Result<Option<u64>, ApiError> {
-    Ok(state
-        .store
-        .oldest_waiter_ms(pool)
-        .await?
-        .map(|t| now_ms().saturating_sub(t) / 1000))
 }
 
 #[cfg(test)]

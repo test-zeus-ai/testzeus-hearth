@@ -1,14 +1,16 @@
 //! The JSON API used by the CLI and the UI. Every route is scoped to the caller's team.
 
+use std::ops::Range;
+
 use axum::Json;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use futures::TryStreamExt;
-use hearth_core::store::{PoolCounts, SessionRecord};
-use object_store::ObjectStoreExt;
+use hearth_core::store::{PoolCounts, PoolDemand, SessionRecord, now_ms};
 use object_store::path::Path as ObjectPath;
+use object_store::{GetOptions, GetRange, ObjectStore, ObjectStoreExt};
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
@@ -44,11 +46,23 @@ pub async fn pools(
     State(state): State<AppState>,
     _team: Team,
 ) -> Result<Json<Vec<PoolView>>, ApiError> {
-    let mut out = Vec::new();
-    for p in state.store.pools().await? {
+    let (browsers, devices) = futures::try_join!(state.store.pools(), state.store.device_pools())?;
+    let names: Vec<&str> = browsers
+        .iter()
+        .map(|p| p.name.as_str())
+        .chain(devices.iter().map(|p| p.name.as_str()))
+        .collect();
+    let demands = state.store.pool_demands(&names).await?;
+    let wait_secs = |d: &PoolDemand| {
+        d.oldest_waiter_ms
+            .map(|t| now_ms().saturating_sub(t) / 1000)
+    };
+    let (for_browsers, for_devices) = demands.split_at(browsers.len());
+    let mut out = Vec::with_capacity(names.len());
+    for (p, d) in browsers.into_iter().zip(for_browsers) {
         out.push(PoolView {
-            counts: state.store.pool_counts(&p.name).await?,
-            oldest_wait_secs: crate::hosts::oldest_wait_secs(&state, &p.name).await?,
+            counts: d.counts,
+            oldest_wait_secs: wait_secs(d),
             kind: "browser",
             engine: Some(p.engine.to_string()),
             platform: None,
@@ -60,10 +74,10 @@ pub async fn pools(
             name: p.name,
         });
     }
-    for p in state.store.device_pools().await? {
+    for (p, d) in devices.into_iter().zip(for_devices) {
         out.push(PoolView {
-            counts: state.store.pool_counts(&p.name).await?,
-            oldest_wait_secs: crate::hosts::oldest_wait_secs(&state, &p.name).await?,
+            counts: d.counts,
+            oldest_wait_secs: wait_secs(d),
             kind: "device",
             engine: None,
             platform: Some(p.platform),
@@ -89,10 +103,15 @@ pub struct Me {
 }
 
 pub async fn me(State(state): State<AppState>, team: Team) -> Result<Json<Me>, ApiError> {
+    let (active_sessions, max_sessions, admin) = futures::try_join!(
+        state.store.team_active(&team.0),
+        state.store.team_limit(&team.0),
+        state.store.is_admin(&team.0),
+    )?;
     Ok(Json(Me {
-        active_sessions: state.store.team_active(&team.0).await?,
-        max_sessions: state.store.team_limit(&team.0).await?,
-        admin: state.store.is_admin(&team.0).await?,
+        active_sessions,
+        max_sessions,
+        admin,
         team: team.0,
     }))
 }
@@ -161,11 +180,14 @@ pub async fn session(
     Ok(Json(own_session(&state, &team, &id).await?))
 }
 
-/// Streams one artifact from object storage.
+/// Streams one artifact from object storage: all of it, or the part a `Range` header asks for, so
+/// a player can seek in a recording without downloading it first.
 pub async fn artifact(
     State(state): State<AppState>,
     team: Team,
     Path((id, name)): Path<(String, String)>,
+    method: Method,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let s = own_session(&state, &team, &id).await?;
     let (Some(objects), Some(prefix)) = (&state.objects, &s.artifact_prefix) else {
@@ -174,24 +196,112 @@ pub async fn artifact(
     if !s.artifacts.iter().any(|a| a == &name) {
         return Err(ApiError::not_found("artifact"));
     }
+    let path = ObjectPath::from(format!("{prefix}/{name}"));
+    stream_object(
+        objects.as_ref(),
+        &path,
+        &name,
+        asked_range(&method, &headers),
+    )
+    .await
+}
+
+async fn stream_object(
+    objects: &dyn ObjectStore,
+    path: &ObjectPath,
+    name: &str,
+    asked: Option<AskedRange>,
+) -> Result<Response, ApiError> {
+    let mut options = GetOptions::default();
+    if let Some(asked) = asked {
+        let size = objects
+            .head(path)
+            .await
+            .map_err(|e| anyhow::anyhow!(e))?
+            .size;
+        let Some(range) = asked.within(size) else {
+            return Ok((
+                StatusCode::RANGE_NOT_SATISFIABLE,
+                [(header::CONTENT_RANGE, format!("bytes */{size}"))],
+            )
+                .into_response());
+        };
+        options.range = Some(GetRange::Bounded(range));
+    }
+    let partial = options.range.is_some();
     let got = objects
-        .get(&ObjectPath::from(format!("{prefix}/{name}")))
+        .get_opts(path, options)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
-    let size = got.meta.size;
+    let (size, range) = (got.meta.size, got.range.clone());
     let stream = got.into_stream().map_err(std::io::Error::other);
-    Ok((
-        StatusCode::OK,
+    let mut resp = (
         [
-            (header::CONTENT_TYPE, content_type(&name).to_string()),
-            (header::CONTENT_LENGTH, size.to_string()),
+            (header::CONTENT_TYPE, content_type(name).to_string()),
+            (
+                header::CONTENT_LENGTH,
+                (range.end - range.start).to_string(),
+            ),
+            (header::ACCEPT_RANGES, "bytes".to_string()),
             (header::CACHE_CONTROL, "private, max-age=3600".to_string()),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
-            (header::CONTENT_DISPOSITION, disposition(&name)),
+            (header::CONTENT_DISPOSITION, disposition(name)),
         ],
         Body::from_stream(stream),
     )
-        .into_response())
+        .into_response();
+    if partial {
+        *resp.status_mut() = StatusCode::PARTIAL_CONTENT;
+        let value = format!("bytes {}-{}/{size}", range.start, range.end - 1);
+        resp.headers_mut().insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_str(&value).map_err(|e| anyhow::anyhow!(e))?,
+        );
+    }
+    Ok(resp)
+}
+
+/// One byte range as a client wrote it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AskedRange {
+    /// `bytes=first-` or `bytes=first-last` (inclusive).
+    From(u64, Option<u64>),
+    /// `bytes=-n`: the last `n` bytes.
+    Last(u64),
+}
+
+impl AskedRange {
+    fn parse(value: &str) -> Option<Self> {
+        let (first, last) = value.trim().strip_prefix("bytes=")?.split_once('-')?;
+        if first.is_empty() {
+            return last.parse().ok().map(Self::Last);
+        }
+        let first = first.parse().ok()?;
+        if last.is_empty() {
+            return Some(Self::From(first, None));
+        }
+        let last = last.parse().ok()?;
+        (first <= last).then_some(Self::From(first, Some(last)))
+    }
+
+    /// The bytes to send of an object this size; None when there are none.
+    fn within(self, size: u64) -> Option<Range<u64>> {
+        let range = match self {
+            Self::From(first, last) => first..last.map_or(size, |l| l.saturating_add(1).min(size)),
+            Self::Last(n) => size.saturating_sub(n)..size,
+        };
+        (range.start < range.end).then_some(range)
+    }
+}
+
+/// The range to answer with. Anything else a client may send (several ranges, other units, a
+/// condition on a validator we never gave out) gets the whole artifact, as HTTP allows. So does
+/// `HEAD`, where `Range` has no meaning.
+fn asked_range(method: &Method, headers: &HeaderMap) -> Option<AskedRange> {
+    if method != Method::GET || headers.contains_key(header::IF_RANGE) {
+        return None;
+    }
+    AskedRange::parse(headers.get(header::RANGE)?.to_str().ok()?)
 }
 
 /// Videos and images play inline; everything else downloads.
@@ -220,7 +330,82 @@ fn content_type(name: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::content_type;
+    use super::*;
+
+    #[test]
+    fn parses_single_byte_ranges_only() {
+        let p = AskedRange::parse;
+        assert_eq!(p("bytes=0-"), Some(AskedRange::From(0, None)));
+        assert_eq!(p("bytes=2-5"), Some(AskedRange::From(2, Some(5))));
+        assert_eq!(p("bytes=-4"), Some(AskedRange::Last(4)));
+        for whole in ["bytes=5-2", "bytes=0-1,4-5", "items=0-1", "bytes=-", "x"] {
+            assert_eq!(p(whole), None, "{whole}");
+        }
+    }
+
+    #[test]
+    fn ranges_are_cut_to_the_object() {
+        assert_eq!(AskedRange::From(2, Some(99)).within(10), Some(2..10));
+        assert_eq!(AskedRange::From(0, Some(u64::MAX)).within(10), Some(0..10));
+        assert_eq!(AskedRange::Last(99).within(10), Some(0..10));
+        assert_eq!(AskedRange::From(10, None).within(10), None);
+        assert_eq!(AskedRange::Last(0).within(10), None);
+        assert_eq!(AskedRange::From(0, None).within(0), None);
+    }
+
+    async fn fetch(method: Method, range: Option<&str>) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let store = object_store::memory::InMemory::new();
+        let path = ObjectPath::from("t/video.mp4");
+        store.put(&path, "0123456789".into()).await.unwrap();
+        let mut h = HeaderMap::new();
+        if let Some(r) = range {
+            h.insert(header::RANGE, r.parse().unwrap());
+        }
+        let resp = stream_object(&store, &path, "video.mp4", asked_range(&method, &h))
+            .await
+            .unwrap_or_else(|e| panic!("{}", e.message));
+        let (parts, body) = resp.into_parts();
+        let body = axum::body::to_bytes(body, 1024).await.unwrap().to_vec();
+        (parts.status, parts.headers, body)
+    }
+
+    #[tokio::test]
+    async fn an_artifact_is_sent_whole_or_in_part() {
+        let (status, h, body) = fetch(Method::GET, None).await;
+        assert_eq!(
+            (status, body.as_slice()),
+            (StatusCode::OK, &b"0123456789"[..])
+        );
+        assert_eq!(h[header::CONTENT_LENGTH], "10");
+        assert_eq!(h[header::ACCEPT_RANGES], "bytes");
+        assert!(!h.contains_key(header::CONTENT_RANGE));
+
+        let (status, h, body) = fetch(Method::GET, Some("bytes=2-5")).await;
+        assert_eq!(
+            (status, body.as_slice()),
+            (StatusCode::PARTIAL_CONTENT, &b"2345"[..])
+        );
+        assert_eq!(h[header::CONTENT_RANGE], "bytes 2-5/10");
+        assert_eq!(h[header::CONTENT_LENGTH], "4");
+        assert_eq!(h[header::CONTENT_TYPE], "video/mp4");
+
+        let (status, h, _) = fetch(Method::GET, Some("bytes=10-")).await;
+        assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(h[header::CONTENT_RANGE], "bytes */10");
+
+        // HEAD asks about the whole file, whatever range came with it.
+        let (status, h, _) = fetch(Method::HEAD, Some("bytes=2-5")).await;
+        assert_eq!(
+            (status, &h[header::CONTENT_LENGTH]),
+            (StatusCode::OK, &HeaderValue::from_static("10"))
+        );
+
+        // Several ranges at once: the whole file.
+        assert_eq!(
+            fetch(Method::GET, Some("bytes=0-1,4-5")).await.0,
+            StatusCode::OK
+        );
+    }
 
     #[test]
     fn content_types_by_extension() {
