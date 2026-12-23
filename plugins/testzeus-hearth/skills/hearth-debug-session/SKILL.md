@@ -53,7 +53,8 @@ and `artifacts`.
 hearth artifacts <id> -o hearth-artifacts/<id>     # video.mp4, and device.log for devices
 ```
 
-- Only names listed in `artifacts` exist. Headless browser sessions have no video. Device
+- Only names listed in `artifacts` exist. Headless browser sessions have no video, and
+  neither do sessions with `"video": "off"`: the client turned the recording off. Device
   artifacts appear a little after the session ends.
 - To look at the video, extract frames near the end (where tests usually fail):
   `ffmpeg -sseof -3 -i video.mp4 -vf fps=1 hearth-artifacts/<id>/end-%02d.png`, then read the
@@ -101,6 +102,7 @@ kubectl -n hearth get events --sort-by=.lastTimestamp | tail -30
 | `no pool named "x" serves chromium over playwright` | `?pool=` or `hearth:options.pool` is wrong | Check names with `kubectl -n hearth get browserpools` |
 | `404 unknown_engine` | Path is not `/playwright/chromium|firefox|webkit` | Fix the URL |
 | `400 engine_mismatch` | `firefox.connect` on a `/playwright/chromium` URL | Use the engine's own URL |
+| `400 bad_video` (Selenium: `400 invalid argument`) `unknown video setting` | `x-hearth-video`, `?video=` or `hearth:options.video` is not a word the farm knows | Use `on` or `off` |
 | `404 no_cdp` | CDP on Firefox or WebKit | CDP is `/cdp/chromium` only |
 | `400 not_websocket` | Plain HTTP to a WebSocket URL, or a proxy strips `Upgrade` | Let the ingress pass WebSockets |
 | `400` `this farm has no "safari" browser` | Selenium `browserName` other than chrome/firefox | Use `chrome` or `firefox` |

@@ -71,9 +71,10 @@ browser:
     enabled: true
     allowCIDRs: []
     # false: no public internet either, for browsers whose pages come through a proxy you run.
-    # They then reach only the gateway, DNS, allowCIDRs and extraEgress.
+    # They then reach only the gateway, DNS, allowCIDRs and extraEgress. Needs enabled: true.
     allowPublic: true
-    # More NetworkPolicy egress rules for browser pods, as Kubernetes writes them. For example:
+    # More NetworkPolicy egress rules for browser pods, as Kubernetes writes them. They are passed on
+    # as they are: only a missing "to" is refused, so a rule for 0.0.0.0/0 opens everything. Example:
     #   - to:
     #       - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: proxy } }
     #         podSelector: { matchLabels: { app: egress-proxy } }

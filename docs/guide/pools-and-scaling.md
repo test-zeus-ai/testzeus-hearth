@@ -169,6 +169,11 @@ pools:
 
 Changing either one replaces the idle pods; sessions that are running finish where they are.
 
+Whoever may write a `BrowserPool` decides where browsers run: a toleration with only
+`operator: Exists` passes every taint, those of control-plane and other reserved nodes included. Give
+that right only to people who may schedule pods on those nodes. Clients of the farm cannot choose a
+node.
+
 ## Upgrades replace idle pods
 
 Every pod is labelled with a hash of the pod template it was made from (`hearth.testzeus.com/template`).

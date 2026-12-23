@@ -12,11 +12,19 @@ All notable changes to Hearth are listed here. The format follows
   `charts/hearth/crds` before upgrading, because Helm does not update CRDs.
 - `browser.networkPolicy.allowPublic: false` cuts browser pods off from the public internet, and
   `browser.networkPolicy.extraEgress` lists what they may reach instead, such as a proxy. The
-  defaults are unchanged. Names still resolve: the security guide says what that leaves open.
+  defaults are unchanged. A value other than true or false is refused. Names still resolve: the
+  security guide says what that leaves open.
 - `x-hearth-video: off` (or `?video=off`, or `hearth:options.video` for Selenium) turns the recording
-  of a browser session off: it stays headed and can be watched live, but nothing is recorded or
-  stored. One `off` is enough when two places disagree, and
-  any value but `on` and `off` is refused.
+  of a browser session off: it stays headed and can be watched live, but the farm records and stores
+  nothing. One `off` is enough when two places disagree, and any value but `on` and `off` is refused.
+  Browser images must be updated too: an older one still records, and the gateway throws the
+  recording away.
+
+### Changed
+- `browser.networkPolicy` in the chart takes no other keys than the documented ones, so a misspelled
+  key fails the install or upgrade instead of leaving browsers more open than you asked for.
+- A file that cannot be uploaded at the end of a session no longer keeps the session's other files
+  from being stored.
 
 ## [0.4.0] - 2026-12-22
 

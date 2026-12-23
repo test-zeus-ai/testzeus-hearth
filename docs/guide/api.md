@@ -59,7 +59,10 @@ Served under `/wd/hub` and at the root, as Selenium Grid 4 does:
 The key is checked before the request body is read; a missing or unknown key answers a W3C
 `session not created` error with status 401. The new-session answer is the driver's own, with `value.sessionId` replaced by the farm's session
 id. Capabilities the gateway reads: `browserName`, `platformName`, `appium:deviceName`,
-`appium:platformVersion`, `appium:app`, and `hearth:options` (`{"pool": "<name>"}`). See
+`appium:platformVersion`, `appium:app`, and `hearth:options` (`{"pool": "<name>",
+"name": "<text>", "video": "off"}`). `video` is also read from the `x-hearth-video` header and from
+`?video=`; one `off` is enough. A value other than `on` and `off` answers `400 invalid argument`, and
+so does `off` for a device session. See
 [Selenium](selenium.md#capabilities) and [Mobile devices](devices.md#capabilities-the-farm-owns).
 
 ## The JSON API

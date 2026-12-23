@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Builder, By } from "selenium-webdriver";
 import chrome from "selenium-webdriver/chrome.js";
 import firefox from "selenium-webdriver/firefox.js";
-import { api, finished, http, key, newest, page } from "./farm.mjs";
+import { api, finished, http, key, named, newest, page } from "./farm.mjs";
 
 // Selenium clients put the key in the URL as basic-auth credentials.
 const hub = http.replace("://", `://team:${key}@`) + "/wd/hub";
@@ -43,13 +43,26 @@ test("Selenium: hearth:options.name names the session", async () => {
 });
 
 test("Selenium: hearth:options.video turns the recording off", async () => {
+  const name = `e2e selenium unrecorded ${Date.now()}`;
   const options = new chrome.Options();
-  options.set("hearth:options", { video: "off" });
+  options.set("hearth:options", { name, video: "off" });
   const driver = await new Builder().usingServer(hub).forBrowser("chrome").setChromeOptions(options).build();
   await driver.quit();
-  const s = await finished((await newest((x) => x.protocol === "webdriver" && x.engine === "chromium")).id);
+  const s = await finished((await named(name)).id);
   assert.equal(s.video, "off");
   assert.deepEqual(s.artifacts, []);
+});
+
+test("Selenium: a device session can not turn its recording off", async () => {
+  const res = await fetch(`${http}/wd/hub/session`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      capabilities: { alwaysMatch: { platformName: "android", "hearth:options": { video: "off" } } },
+    }),
+  });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).value.message, /always recorded/);
 });
 
 test("Selenium: errors come back in W3C form", async () => {

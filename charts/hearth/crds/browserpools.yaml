@@ -146,7 +146,7 @@
                   "tolerations": {
                     "description": "Taints the browser pods may run beside, for nodes reserved for browsers.",
                     "items": {
-                      "description": "A Kubernetes pod toleration. The rules are the API server's own for a pod: a pool with a\ntoleration it refuses would lose its idle pods and never get new ones.",
+                      "description": "A Kubernetes pod toleration. A type of its own rather than `k8s_openapi`'s, so that the CRD can\ncarry the API server's rules for a pod: a pool with a toleration that no pod may have would lose\nits idle pods and never get new ones. The rules across fields are below; the ones for the text\nof `key` and `value` are on the fields.",
                       "properties": {
                         "effect": {
                           "description": "The taint's effect. Empty matches every effect.",
@@ -161,7 +161,9 @@
                         },
                         "key": {
                           "description": "The taint's key. Empty, with `operator: Exists`, matches every taint.",
+                          "maxLength": 317,
                           "nullable": true,
+                          "pattern": "^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$",
                           "type": "string"
                         },
                         "operator": {
@@ -181,7 +183,10 @@
                           "type": "integer"
                         },
                         "value": {
+                          "description": "The taint's value, with `operator: Equal`.",
+                          "maxLength": 63,
                           "nullable": true,
+                          "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$",
                           "type": "string"
                         }
                       },
@@ -198,6 +203,10 @@
                         {
                           "message": "tolerationSeconds needs effect NoExecute",
                           "rule": "!has(self.tolerationSeconds) || (has(self.effect) && self.effect == 'NoExecute')"
+                        },
+                        {
+                          "message": "the part of a key before the slash is at most 253 characters",
+                          "rule": "!has(self.key) || self.key.indexOf('/') <= 253"
                         }
                       ]
                     },

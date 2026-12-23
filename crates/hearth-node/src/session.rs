@@ -8,9 +8,8 @@ use anyhow::{Result, bail};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::VIDEO_OFF;
+use hearth_core::model::Video;
 use hearth_core::store::now_ms;
-use serde::Deserialize;
 use tokio::process::Child;
 use tokio::task::AbortHandle;
 
@@ -66,29 +65,21 @@ pub async fn begin(node: &Arc<Node>, id: &str, check_claim: bool) -> Result<Path
     Ok(out_dir)
 }
 
-/// The part of the gateway's request that is about the recording.
-#[derive(Debug, Default, Deserialize)]
-pub struct VideoQuery {
-    #[serde(default)]
-    video: Option<String>,
+/// Only a headed browser has something to record, and only if the client did not turn it off.
+fn should_record(headed: bool, video: Option<Video>) -> bool {
+    headed && video.unwrap_or_default() == Video::On
 }
 
-impl VideoQuery {
-    pub fn wanted(&self) -> bool {
-        self.video.as_deref() != Some(VIDEO_OFF)
-    }
-}
-
-/// Starts recording if the browser is headed and the client did not turn the recording off.
-pub async fn record(node: &Arc<Node>, headed: bool, video: &VideoQuery) -> Result<()> {
-    if !headed || !video.wanted() {
-        return Ok(());
+/// Starts recording if there is something to record. Answers whether it did.
+pub async fn record(node: &Arc<Node>, headed: bool, video: Option<Video>) -> Result<bool> {
+    if !should_record(headed, video) {
+        return Ok(false);
     }
     let mut active = node.active.lock().await;
     if let Some(a) = active.as_mut() {
         a.recorder = Some(display::Recorder::start(&node.cfg.display, &a.out_dir)?);
     }
-    Ok(())
+    Ok(true)
 }
 
 pub async fn mark_running(node: &Arc<Node>, id: &str) -> Result<()> {
@@ -179,16 +170,13 @@ pub async fn finish(node: &Arc<Node>, error: Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::extract::Query;
 
     #[test]
-    fn records_unless_the_gateway_says_off() {
-        let of = |uri: &str| {
-            let q: Query<VideoQuery> = Query::try_from_uri(&uri.parse().unwrap()).unwrap();
-            q.wanted()
-        };
-        assert!(of("/session/1?protocol=cdp"));
-        assert!(!of("/session/1?protocol=playwright&video=off"));
-        assert!(!of("/wd/new/1?video=off"));
+    fn records_a_headed_browser_unless_told_not_to() {
+        assert!(should_record(true, None));
+        assert!(should_record(true, Some(Video::On)));
+        assert!(!should_record(true, Some(Video::Off)));
+        assert!(!should_record(false, None));
+        assert!(!should_record(false, Some(Video::Off)));
     }
 }

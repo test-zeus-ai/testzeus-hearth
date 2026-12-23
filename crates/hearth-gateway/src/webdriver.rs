@@ -1,17 +1,15 @@
 //! The W3C WebDriver endpoint, `/wd/hub` (and the bare root, as Selenium Grid 4 serves it).
 //! Browser sessions go to a WebDriver pod; mobile sessions go to a device (see `devices`).
 
-use std::collections::HashMap;
-
 use axum::Json;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::{Protocol, UnknownVideo, VIDEO_OFF, choose_pool};
+use hearth_core::model::{Protocol, UnknownVideo, Video, choose_pool};
 use hearth_core::store::SessionRecord;
 use hearth_core::w3c::{
-    Target, error_body, merged_capabilities, session_name, session_video, target,
+    Target, error_body, merged_capabilities, session_name, target, video_from_caps,
 };
 use serde_json::{Map, Value, json};
 
@@ -20,7 +18,7 @@ use crate::allocate::{Client, Want, allocate};
 use crate::auth::{SessionCaller, Team, W3cTeam};
 use crate::devices;
 use crate::error::ApiError;
-use crate::playwright::{self, NODE_TOKEN_HEADER, log_allocated};
+use crate::playwright::{NODE_TOKEN_HEADER, QueryPairs, log_allocated, video_from_request};
 
 /// A W3C error response.
 pub fn w3c_error(status: StatusCode, error: &str, message: &str) -> Response {
@@ -46,20 +44,24 @@ pub async fn status(State(state): State<AppState>) -> Response {
 
 /// Whether to record the session. The capability is the documented way; the header and the query
 /// parameter of the other protocols count too, and one `off` is enough.
-fn recorded(
+fn wanted_video(
     headers: &HeaderMap,
-    query: &HashMap<String, String>,
+    query: &[(String, String)],
     caps: &Map<String, Value>,
-) -> Result<bool, UnknownVideo> {
-    let capability = session_video(caps)?;
-    Ok(playwright::session_video(headers, query)? && capability)
+) -> Result<Video, UnknownVideo> {
+    Ok(video_from_request(headers, query)?.and(video_from_caps(caps)?))
+}
+
+/// The farm always records a device: a session that asked for no recording must not start on one.
+fn records_against_its_will(target: &Target, video: Video) -> bool {
+    matches!(target, Target::Device { .. }) && video == Video::Off
 }
 
 /// `POST /wd/hub/session`.
 pub async fn new_session(
     State(state): State<AppState>,
     W3cTeam(team): W3cTeam,
-    Query(query): Query<HashMap<String, String>>,
+    Query(query): Query<QueryPairs>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -71,7 +73,7 @@ pub async fn new_session(
         );
     };
     let caps = merged_capabilities(&request);
-    let video = match recorded(&headers, &query, &caps) {
+    let video = match wanted_video(&headers, &query, &caps) {
         Ok(v) => v,
         Err(e) => return w3c_error(StatusCode::BAD_REQUEST, "invalid argument", &e.to_string()),
     };
@@ -90,7 +92,7 @@ pub async fn new_session(
                 browser_session(&state, &team, engine, pool.as_deref(), client, body).await;
             result.unwrap_or_else(|e| w3c_from(e, "session not created"))
         }
-        Ok(Target::Device { .. }) if !client.video => w3c_error(
+        Ok(t) if records_against_its_will(&t, client.video) => w3c_error(
             StatusCode::BAD_REQUEST,
             "invalid argument",
             "a device session is always recorded; only browser sessions can turn the video off",
@@ -127,11 +129,7 @@ async fn browser_session(
     )
     .await?;
     log_allocated(&got, team, &pool.name);
-    let mut url = format!("http://{}/wd/new/{}", got.pod.addr, got.session.id);
-    if !video {
-        url.push_str("?video=");
-        url.push_str(VIDEO_OFF);
-    }
+    let url = node_url(&got.pod.addr, &got.session.id, video);
     let resp = state
         .http
         .post(url)
@@ -152,6 +150,15 @@ async fn browser_session(
         state.metrics.rejected(&pool.name, "pod_error");
     }
     Ok(relay(resp).await)
+}
+
+/// The pod's URL for a new session. The pod records unless it is told `video=off`.
+fn node_url(addr: &str, session: &str, video: Video) -> String {
+    let url = format!("http://{addr}/wd/new/{session}");
+    match video {
+        Video::On => url,
+        Video::Off => format!("{url}?video={}", video.as_str()),
+    }
 }
 
 /// Copies a pod's or device's response back to the client.
@@ -258,14 +265,41 @@ mod tests {
                 &json!({"capabilities": {"alwaysMatch": {"hearth:options": {"video": v}}}}),
             )
         };
-        let query = |v: &str| HashMap::from([("video".to_string(), v.to_string())]);
+        let query = |v: &str| vec![("video".to_string(), v.to_string())];
         let mut on = HeaderMap::new();
         on.insert(VIDEO_HEADER, "on".parse().unwrap());
-        let none = HashMap::new();
-        assert_eq!(recorded(&HeaderMap::new(), &none, &Map::new()), Ok(true));
-        assert_eq!(recorded(&on, &query("on"), &caps("on")), Ok(true));
-        assert_eq!(recorded(&on, &none, &caps("off")), Ok(false));
-        assert_eq!(recorded(&on, &query("off"), &caps("on")), Ok(false));
-        assert!(recorded(&on, &query("of"), &caps("off")).is_err());
+        assert_eq!(
+            wanted_video(&HeaderMap::new(), &[], &Map::new()),
+            Ok(Video::On)
+        );
+        assert_eq!(wanted_video(&on, &query("on"), &caps("on")), Ok(Video::On));
+        assert_eq!(wanted_video(&on, &[], &caps("off")), Ok(Video::Off));
+        assert_eq!(
+            wanted_video(&on, &query("off"), &caps("on")),
+            Ok(Video::Off)
+        );
+        assert!(wanted_video(&on, &query("of"), &caps("off")).is_err());
+    }
+
+    #[test]
+    fn the_pod_is_told_not_to_record() {
+        assert_eq!(
+            node_url("10.0.0.1:3000", "s1", Video::Off),
+            "http://10.0.0.1:3000/wd/new/s1?video=off"
+        );
+        assert_eq!(
+            node_url("10.0.0.1:3000", "s1", Video::On),
+            "http://10.0.0.1:3000/wd/new/s1"
+        );
+    }
+
+    #[test]
+    fn only_a_browser_can_go_unrecorded() {
+        let to = |caps: Value| target(caps.as_object().unwrap()).unwrap();
+        let device = to(json!({"platformName": "android"}));
+        let browser = to(json!({"browserName": "chrome"}));
+        assert!(records_against_its_will(&device, Video::Off));
+        assert!(!records_against_its_will(&device, Video::On));
+        assert!(!records_against_its_will(&browser, Video::Off));
     }
 }

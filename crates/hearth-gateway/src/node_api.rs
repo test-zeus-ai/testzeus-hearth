@@ -7,7 +7,7 @@ use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use hearth_core::auth::hash_key;
-use hearth_core::model::{SessionState, VIDEO_OFF};
+use hearth_core::model::{NO_VIDEO, SessionState, VIDEO_NAMES, Video};
 use hearth_core::store::{PodInfo, SessionRecord, now_ms};
 use serde::Deserialize;
 use serde_json::json;
@@ -164,20 +164,22 @@ pub async fn artifact(
     req: Request,
 ) -> Result<Response, ApiError> {
     let s = own_session(&state, &pod, &id).await?;
-    if !may_store(&s, &name) {
-        return Err(ApiError::new(
-            StatusCode::CONFLICT,
-            "no_video",
-            "the client turned the recording of this session off",
-        ));
-    }
+    check_wanted(&s, &name)?;
     crate::apps::store_artifact(&state, &s, &name, req.into_body()).await?;
     Ok(StatusCode::CREATED.into_response())
 }
 
-/// A browser pod older than the gateway records whatever it is told: its video is not kept.
-fn may_store(s: &SessionRecord, name: &str) -> bool {
-    s.video.as_deref() != Some(VIDEO_OFF) || !name.starts_with("video.")
+/// Refuses the recording of a session that asked for none: a browser pod older than the gateway
+/// records whatever it is told.
+fn check_wanted(s: &SessionRecord, name: &str) -> Result<(), ApiError> {
+    if s.video == Some(Video::Off) && VIDEO_NAMES.contains(&name) {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            NO_VIDEO,
+            "the client turned the recording of this session off",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, Default)]
@@ -222,9 +224,12 @@ mod tests {
     #[test]
     fn a_video_nobody_wanted_is_not_stored() {
         let mut s = SessionRecord::default();
-        assert!(may_store(&s, "video.mp4"));
-        s.video = Some("off".into());
-        assert!(!may_store(&s, "video.mp4"));
-        assert!(may_store(&s, "driver.log"));
+        assert!(check_wanted(&s, "video.mp4").is_ok());
+        s.video = Some(Video::Off);
+        for name in VIDEO_NAMES {
+            let err = check_wanted(&s, name).unwrap_err();
+            assert_eq!((err.status, err.code), (StatusCode::CONFLICT, "no_video"));
+        }
+        assert!(check_wanted(&s, "driver.log").is_ok());
     }
 }

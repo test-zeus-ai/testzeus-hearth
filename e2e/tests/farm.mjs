@@ -56,6 +56,13 @@ export async function newest(filter = () => true) {
   return all.find(filter);
 }
 
+/** The session with this name, so that a test never looks at another test's. */
+export async function named(name) {
+  const found = await api(`/api/sessions?name=${encodeURIComponent(name)}`);
+  assert.equal(found.length, 1, `sessions named ${name}: ${found.length}`);
+  return found[0];
+}
+
 /** Sends a WebSocket handshake and returns the HTTP answer when the server refuses to upgrade. */
 export async function refusedUpgrade(path) {
   const { request } = await import("node:http");

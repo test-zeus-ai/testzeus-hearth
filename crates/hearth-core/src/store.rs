@@ -9,7 +9,7 @@ use redis::aio::ConnectionManager;
 use redis::{AsyncCommands, Script};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{PoolInfo, SessionState};
+use crate::model::{PoolInfo, SessionState, Video};
 
 /// A node that misses heartbeats for this long is no longer handed out.
 pub const POD_STALE_MS: u64 = 15_000;
@@ -120,7 +120,7 @@ pub struct SessionRecord {
     /// A name the client gave the session, e.g. the test case, to find it again.
     pub name: Option<String>,
     /// `off` when the client asked for no recording.
-    pub video: Option<String>,
+    pub video: Option<Video>,
     pub created_ms: u64,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
@@ -150,7 +150,7 @@ impl SessionRecord {
         f.extend(opt("pod", &self.pod));
         f.extend(opt("client", &self.client));
         f.extend(opt("name", &self.name));
-        f.extend(opt("video", &self.video));
+        f.extend(self.video.map(|v| ("video", v.as_str().to_string())));
         f.extend(opt("error", &self.error));
         f.extend(opt("artifactPrefix", &self.artifact_prefix));
         f.extend(self.started_ms.map(|v| ("startedMs", v.to_string())));
@@ -171,7 +171,7 @@ impl SessionRecord {
             pod: m.remove("pod"),
             client: m.remove("client"),
             name: m.remove("name"),
-            video: m.remove("video"),
+            video: m.remove("video").and_then(|v| v.parse().ok()),
             created_ms: num(m.remove("createdMs")).unwrap_or_default(),
             started_ms: num(m.remove("startedMs")),
             ended_ms: num(m.remove("endedMs")),
@@ -792,7 +792,7 @@ mod tests {
             state: "running".into(),
             pod: Some("pod-1".into()),
             name: Some("checkout works".into()),
-            video: Some("off".into()),
+            video: Some(Video::Off),
             created_ms: 5,
             started_ms: Some(6),
             artifacts: vec!["video.mp4".into()],

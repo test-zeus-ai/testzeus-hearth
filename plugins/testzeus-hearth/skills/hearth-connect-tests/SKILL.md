@@ -96,6 +96,7 @@ Each worker's browser is one farm session. Keep `workers` at or below the team's
 (`hearth status` prints `N running of LIMIT`; no limit shown means none), with some headroom: a session's slot is
 freed a few seconds after its browser closes (once its video is saved), and a worker over the limit
 is refused at once with `429 team_limit`; it does not wait. Always set `headless: false`, or the sessions have no video.
+To keep a headed session off the record, add the header `"x-hearth-video": "off"` (or `?video=off`).
 
 ### Python (pytest-playwright)
 
@@ -145,7 +146,8 @@ driver = webdriver.Remote(command_executor=hub, options=webdriver.ChromeOptions(
 
 Always `driver.quit()` (in `finally` or a teardown): a session without `quit()` holds a slot until
 the 5-minute idle timeout. `browserVersion` and `platformName` are ignored for browsers; pick a
-pool with `"hearth:options": {"pool": "<name>"}` if the farm has several.
+pool with `"hearth:options": {"pool": "<name>"}` if the farm has several. `"video": "off"` in the same
+object turns the recording off (browsers only).
 
 ### Appium
 

@@ -99,13 +99,15 @@ pub fn image_for(pool: &BrowserPool, defaults: &PodDefaults) -> String {
         })
 }
 
-fn toleration(t: &PodToleration) -> Toleration {
-    Toleration {
-        key: t.key.clone(),
-        operator: t.operator.map(|o| format!("{o:?}")),
-        value: t.value.clone(),
-        effect: t.effect.map(|e| format!("{e:?}")),
-        toleration_seconds: t.toleration_seconds,
+impl From<&PodToleration> for Toleration {
+    fn from(t: &PodToleration) -> Self {
+        Self {
+            key: t.key.clone(),
+            operator: t.operator.map(|o| o.as_str().to_string()),
+            value: t.value.clone(),
+            effect: t.effect.map(|e| e.as_str().to_string()),
+            toleration_seconds: t.toleration_seconds,
+        }
     }
 }
 
@@ -233,7 +235,7 @@ pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
             termination_grace_period_seconds: Some(spec.max_session_seconds as i64 + 120),
             node_selector: (!spec.node_selector.is_empty()).then(|| spec.node_selector.clone()),
             tolerations: (!spec.tolerations.is_empty())
-                .then(|| spec.tolerations.iter().map(toleration).collect()),
+                .then(|| spec.tolerations.iter().map(Into::into).collect()),
             volumes: Some(vec![
                 Volume {
                     name: "shm".into(),

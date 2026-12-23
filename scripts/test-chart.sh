@@ -21,39 +21,100 @@ policy() {
 has() { grep -q -- "$1" "$W/policy" || fail "$2"; }
 hasnt() { if grep -q -- "$1" "$W/policy"; then fail "$2"; fi; }
 
-echo "== browsers reach the public internet by default"
+# The whole policy is compared, so that no rule can be lost or widened unseen.
+expect() {
+  cat > "$W/expected"
+  sed -n '/^spec:/,/^---/p' "$W/policy" | grep -v '^---' > "$W/spec"
+  diff -u "$W/expected" "$W/spec" >&2 || fail "$1"
+}
+base() {
+  cat <<'YAML'
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: browser
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: t
+              app.kubernetes.io/component: gateway
+      ports:
+        - { port: 3000, protocol: TCP }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: t
+              app.kubernetes.io/component: gateway
+      ports:
+        - { port: 8080, protocol: TCP }
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+YAML
+}
+with_public() {
+  base
+  cat <<'YAML'
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+YAML
+}
+# refused <text> <what> [helm args]: the chart does not render, and says why.
+refused() {
+  why="$1" what="$2"
+  shift 2
+  if "$HELM" template t "$CHART" -n hearth "$@" > "$W/policy" 2>&1; then fail "$what was accepted"; fi
+  has "$why" "the refusal of $what does not say why"
+}
+NET=browser.networkPolicy
+
+echo "== by default browsers reach the gateway, DNS and public addresses, and no private one"
 policy
-has 'cidr: 0.0.0.0/0' 'the default lost the public internet'
+with_public | expect 'the default policy changed'
 
 echo "== allowPublic: false leaves the gateway and DNS only"
-policy --set browser.networkPolicy.allowPublic=false
-# The emulators' policy has its own block, so only this one is looked at.
-hasnt 'ipBlock' 'a browser can still reach an address'
-has 'port: 8080' 'a browser cannot reach the gateway'
-has 'port: 53' 'a browser cannot resolve names'
-# A rule with nothing under "to" allows every address.
-if [ "$(grep -c -- '- to:' "$W/policy")" -ne 2 ]; then fail 'expected two egress rules'; fi
+policy --set $NET.allowPublic=false
+base | expect 'allowPublic: false leaves something else open'
 
-echo "== a false given as text closes it too"
-policy --set-string browser.networkPolicy.allowPublic=false
-hasnt 'ipBlock' 'the text "false" left the public internet open'
+echo "== true and false may be text, and a missing allowPublic (an older release) means true"
+policy --set-string $NET.allowPublic=false
+base | expect 'the text "false" does not close'
+policy --set-string $NET.allowPublic=true
+with_public | expect 'the text "true" does not open'
+policy --set $NET.allowPublic=null
+with_public | expect 'a missing allowPublic cut browsers off'
 
-echo "== values of an older release, without allowPublic, keep the public internet"
-policy --set browser.networkPolicy.allowPublic=null
-has 'cidr: 0.0.0.0/0' 'a missing allowPublic cut browsers off'
+echo "== anything else is refused, never read as open"
+for v in False FALSE no off 0 ""; do
+  refused 'use true or false' "allowPublic \"$v\"" --set-string "$NET.allowPublic=$v"
+done
+refused 'use true or false' 'allowPublic 0' --set $NET.allowPublic=0
+refused 'needs browser.networkPolicy.enabled' 'allowPublic: false without the policy' \
+  --set $NET.allowPublic=false --set $NET.enabled=false
+refused 'allowPublc' 'a misspelled key' --set $NET.allowPublc=false
+
+echo "== the policy can still be turned off"
+policy --set $NET.enabled=false
+hasnt 'component: browser' 'the browser policy is still there'
 
 echo "== an extra rule without \"to\" is refused"
-if "$HELM" template t "$CHART" -n hearth --set 'browser.networkPolicy.extraEgress[0].ports[0].port=443' > "$W/policy" 2>&1; then
-  fail 'a rule that opens every address was accepted'
-fi
-has 'every rule needs a "to"' 'the refusal does not say why'
+refused 'every rule needs a "to"' 'a rule that opens every address' --set "$NET.extraEgress[0].ports[0].port=443"
 
 echo "== listed ranges and rules are all that is added"
 cat > "$W/values.yaml" <<'YAML'
 browser:
   networkPolicy:
     allowPublic: false
-    allowCIDRs: [10.20.0.0/16]
+    allowCIDRs: [10.20.0.0/16, "fd00::/8"]
     extraEgress:
       - to: [{ podSelector: { matchLabels: { app: egress-proxy } } }]
         ports: [{ port: 3128, protocol: TCP }]
@@ -65,10 +126,21 @@ pools:
     tolerations: [{ key: example.com/browsers, operator: Exists, effect: NoSchedule }]
 YAML
 policy -f "$W/values.yaml"
-has 'cidr: 10.20.0.0/16' 'allowCIDRs is missing'
-has 'app: egress-proxy' 'extraEgress is missing'
-has 'port: 3128' "extraEgress lost its port"
-hasnt '0.0.0.0/0' 'the public internet is still open'
+{
+  base
+  cat <<'YAML'
+    - to:
+        - ipBlock: { cidr: "10.20.0.0/16" }
+        - ipBlock: { cidr: "fd00::/8" }
+    - ports:
+      - port: 3128
+        protocol: TCP
+      to:
+      - podSelector:
+          matchLabels:
+            app: egress-proxy
+YAML
+} | expect 'the listed ranges and rules are not exactly what was added'
 
 echo "== a pool's node selector and tolerations reach its BrowserPool"
 "$HELM" template t "$CHART" -n hearth -s templates/pools.yaml -f "$W/values.yaml" > "$W/policy"

@@ -54,6 +54,17 @@ The chart adds three NetworkPolicies: the first two only with `browser.networkPo
 (the default), the one for Redis and storage always. Your cluster's network plugin must enforce
 NetworkPolicy for them to have any effect.
 
+Some clusters accept the policies and do not enforce them (Amazon EKS needs the network policy agent
+switched on, GKE needs Dataplane V2 or Calico). Check it once, from a running browser pod:
+
+```bash
+POD=$(kubectl -n hearth get pod -l app.kubernetes.io/component=browser -o name | head -1)
+try() { kubectl -n hearth exec "$POD" -- timeout 3 bash -c "</dev/tcp/$1/$2" && echo open || echo closed; }
+try hearth-gateway 80    # must be open, or the check itself does not work
+try 169.254.169.254 80   # cloud metadata: must be closed, always
+try example.com 443      # must be closed with allowPublic: false
+```
+
 **Browser pods**
 
 - In: only from gateway pods, on port 3000.
@@ -82,6 +93,10 @@ browser:
 A client then has to name the proxy in its launch options (`proxy`), its browser context or, with
 Selenium, the `proxy` capability; a session without one opens no page. The two settings are for
 browser pods; emulator pods keep public addresses.
+
+The chart fails to render when `allowPublic` is neither true nor false, or when it is false while the
+policy is turned off. It does not judge the rules in `extraEgress`: one for `0.0.0.0/0` opens
+everything again.
 
 Two things stay yours to close:
 

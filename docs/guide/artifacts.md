@@ -1,8 +1,8 @@
 # Artifacts
 
-Hearth keeps a screen recording of every headed browser session (unless the client turned it off), and a recording and a device
-log of every device session, in an S3-compatible bucket. Only the gateway writes to it: browser
-pods and device agents upload through the gateway.
+Hearth keeps a screen recording of every headed browser session (unless the client turned it off),
+and a recording and a device log of every device session, in an S3-compatible bucket. Only the
+gateway writes to it: browser pods and device agents upload through the gateway.
 
 ## What is stored
 

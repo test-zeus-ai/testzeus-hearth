@@ -19,6 +19,14 @@ function hint(name: string): string {
   return "File";
 }
 
+/** Why there is no player: `video` is the recording's name if there is one that did not play. */
+function noVideoMessage(session: Session, video: string | undefined): string {
+  if (video) return "The recording could not be played here. Download it from the list below.";
+  if (session.video === "off") return "The client turned the recording of this session off.";
+  if (session.state === "finishing") return "The recording is being uploaded. It will appear here in a moment.";
+  return "No recording was kept for this session.";
+}
+
 export function Replay({ session }: { session: Session }) {
   const video = VIDEO_NAMES.find((n) => session.artifacts.includes(n));
   const [videoFailed, setVideoFailed] = useState(false);
@@ -39,13 +47,7 @@ export function Replay({ session }: { session: Session }) {
         </video>
       ) : (
         <p className="replay__none">
-          {session.state === "finishing" && session.video !== "off"
-            ? "The recording is being uploaded. It will appear here in a moment."
-            : video
-              ? "The recording could not be played here. Download it from the list below."
-              : session.video === "off"
-                ? "The client turned the recording of this session off."
-                : "No recording was kept for this session."}
+          {noVideoMessage(session, video)}
         </p>
       )}
     </section>

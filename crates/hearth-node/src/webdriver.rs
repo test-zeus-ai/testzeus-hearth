@@ -10,15 +10,15 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::Engine;
+use hearth_core::model::{Engine, Video};
 use hearth_core::w3c::{
     error_body, merged_capabilities, new_session_body, strip_farm_capabilities,
 };
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::process::{Child, Command};
 
 use crate::playwright::wait_for_port;
-use crate::session::VideoQuery;
 use crate::{Cli, Node, forbidden, session};
 
 const MAX_BODY: usize = 64 * 1024 * 1024;
@@ -136,11 +136,18 @@ fn w3c_error(status: StatusCode, error: &str, message: &str) -> Response {
     (status, axum::Json(error_body(error, message))).into_response()
 }
 
+/// The gateway's settings for a new session.
+#[derive(Deserialize)]
+pub struct NewSessionQuery {
+    /// Absent from a gateway that wants a recording.
+    video: Option<Video>,
+}
+
 /// `POST /wd/new/{id}`: the gateway's new-session request for a claimed pod.
 pub async fn new_session(
     State(node): State<Arc<Node>>,
     Path(id): Path<String>,
-    Query(video): Query<VideoQuery>,
+    Query(q): Query<NewSessionQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -154,7 +161,7 @@ pub async fn new_session(
             &e.to_string(),
         );
     }
-    match start(&node, &id, &video, &body).await {
+    match start(&node, &id, q.video, &body).await {
         Ok(resp) => resp,
         Err(e) => {
             let msg = format!("{e:#}");
@@ -171,7 +178,7 @@ pub async fn new_session(
     }
 }
 
-async fn start(node: &Arc<Node>, id: &str, video: &VideoQuery, body: &[u8]) -> Result<Response> {
+async fn start(node: &Arc<Node>, id: &str, video: Option<Video>, body: &[u8]) -> Result<Response> {
     let request: Value =
         serde_json::from_slice(body).context("the new-session body is not JSON")?;
     let (caps, headed) = prepare_capabilities(
@@ -180,7 +187,7 @@ async fn start(node: &Arc<Node>, id: &str, video: &VideoQuery, body: &[u8]) -> R
         node.cfg.display.width,
         node.cfg.display.height,
     );
-    session::record(node, headed, video).await?;
+    let recording = session::record(node, headed, video).await?;
     let resp = reqwest::Client::new()
         .post(driver_url(node, "/session"))
         .json(&new_session_body(caps))
@@ -219,7 +226,7 @@ async fn start(node: &Arc<Node>, id: &str, video: &VideoQuery, body: &[u8]) -> R
             session::finish(&n, Some("max duration reached".into())).await;
         }
     });
-    tracing::info!(session = %id, headed, "webdriver session started");
+    tracing::info!(session = %id, headed, recording, "webdriver session started");
     Ok((StatusCode::OK, axum::Json(value)).into_response())
 }
 

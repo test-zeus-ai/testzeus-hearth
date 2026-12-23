@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "browser": {
+      "type": "object",
+      "properties": {
+        "networkPolicy": {
+          "description": "No other keys: a misspelled one would leave browsers more open than you asked for. The template checks the value of allowPublic.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {},
+            "allowPublic": {},
+            "allowCIDRs": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "extraEgress": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

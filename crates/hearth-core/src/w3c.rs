@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::model::{Engine, UnknownVideo, wants_video};
+use crate::model::{Engine, UnknownVideo, Video};
 
 /// The capabilities of a new-session body, flattened: `alwaysMatch` merged with the first
 /// `firstMatch` entry (what every driver ends up using), or legacy `desiredCapabilities`.
@@ -127,12 +127,13 @@ pub fn target(caps: &Map<String, Value>) -> Result<Target, String> {
     Ok(Target::Browser { engine, pool })
 }
 
-/// Whether to record the session, from `hearth:options.video`.
-pub fn session_video(caps: &Map<String, Value>) -> Result<bool, UnknownVideo> {
+/// Whether to record the session, from `hearth:options.video`. Only the words count: a JSON `false`
+/// is refused like any other unknown value.
+pub fn video_from_caps(caps: &Map<String, Value>) -> Result<Video, UnknownVideo> {
     match caps.get(HEARTH_OPTIONS).and_then(|o| o.get("video")) {
-        None => wants_video(None),
-        Some(Value::String(s)) => wants_video(Some(s)),
-        Some(other) => wants_video(Some(&other.to_string())),
+        None => Ok(Video::On),
+        Some(Value::String(s)) => s.parse(),
+        Some(other) => Err(UnknownVideo::new(&other.to_string())),
     }
 }
 
@@ -218,11 +219,11 @@ mod tests {
     #[test]
     fn hearth_options_turn_the_recording_off() {
         let ask = |options: Value| {
-            session_video(json!({ "hearth:options": options }).as_object().unwrap())
+            video_from_caps(json!({ "hearth:options": options }).as_object().unwrap())
         };
-        assert_eq!(session_video(&Map::new()), Ok(true));
-        assert_eq!(ask(json!({"name": "cart"})), Ok(true));
-        assert_eq!(ask(json!({"video": "off"})), Ok(false));
+        assert_eq!(video_from_caps(&Map::new()), Ok(Video::On));
+        assert_eq!(ask(json!({"name": "cart"})), Ok(Video::On));
+        assert_eq!(ask(json!({"video": "off"})), Ok(Video::Off));
         assert!(ask(json!({"video": "no"})).is_err());
         assert!(ask(json!({"video": false})).is_err());
     }

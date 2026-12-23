@@ -241,25 +241,66 @@ pub fn clean_session_name(raw: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-/// What a client writes to keep a session off the record: the value of `x-hearth-video`, of the
-/// `video` query parameter and of `hearth:options.video`, and of [`SessionRecord::video`].
+/// Whether a browser session is recorded: the word of `x-hearth-video`, of the `video` query
+/// parameter, of `hearth:options.video` and of [`SessionRecord::video`].
 ///
 /// [`SessionRecord::video`]: crate::store::SessionRecord::video
-pub const VIDEO_OFF: &str = "off";
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Video {
+    #[default]
+    On,
+    Off,
+}
 
-/// Whether to record a session, from what the client asked. Nothing asked means yes. A word the
-/// farm does not know is refused: a client that wanted no recording must not get one.
-pub fn wants_video(asked: Option<&str>) -> Result<bool, UnknownVideo> {
-    match asked {
-        None | Some("on") => Ok(true),
-        Some(VIDEO_OFF) => Ok(false),
-        Some(other) => Err(UnknownVideo(other.chars().take(40).collect())),
+impl Video {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::On => "on",
+            Self::Off => "off",
+        }
+    }
+
+    /// Both settings together. One `off` is enough: a session meant to be private is never
+    /// recorded because another place says `on`.
+    #[must_use]
+    pub const fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::On, Self::On) => Self::On,
+            _ => Self::Off,
+        }
     }
 }
 
+/// A word the farm does not know is refused: a client that wanted no recording must not get one.
+impl FromStr for Video {
+    type Err = UnknownVideo;
+
+    fn from_str(asked: &str) -> Result<Self, UnknownVideo> {
+        match asked {
+            "on" => Ok(Self::On),
+            "off" => Ok(Self::Off),
+            other => Err(UnknownVideo::new(other)),
+        }
+    }
+}
+
+/// The names a session's recording is stored under.
+pub const VIDEO_NAMES: [&str; 2] = ["video.mp4", "video.webm"];
+
+/// The error code of an upload the gateway turned away because the client wants no recording.
+pub const NO_VIDEO: &str = "no_video";
+
+/// A video setting that is neither `on` nor `off`, cut to 40 characters.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error("unknown video setting {0:?}; use on or off")]
-pub struct UnknownVideo(pub String);
+pub struct UnknownVideo(String);
+
+impl UnknownVideo {
+    pub fn new(asked: &str) -> Self {
+        Self(asked.chars().take(40).collect())
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -363,13 +404,22 @@ mod tests {
 
     #[test]
     fn records_unless_told_not_to_and_refuses_other_words() {
-        assert_eq!(wants_video(None), Ok(true));
-        assert_eq!(wants_video(Some("on")), Ok(true));
-        assert_eq!(wants_video(Some("off")), Ok(false));
+        assert_eq!(Video::default(), Video::On);
+        for v in [Video::On, Video::Off] {
+            assert_eq!(v.as_str().parse(), Ok(v));
+            assert_eq!(serde_json::to_value(v).unwrap(), v.as_str());
+        }
         for typo in ["", "OFF", "false", "0"] {
-            let err = wants_video(Some(typo)).unwrap_err();
+            let err = typo.parse::<Video>().unwrap_err();
             assert!(err.to_string().ends_with("use on or off"), "{err}");
         }
+    }
+
+    #[test]
+    fn one_off_is_enough_to_turn_the_recording_off() {
+        assert_eq!(Video::On.and(Video::On), Video::On);
+        assert_eq!(Video::On.and(Video::Off), Video::Off);
+        assert_eq!(Video::Off.and(Video::On), Video::Off);
     }
 
     #[test]
