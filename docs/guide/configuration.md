@@ -61,6 +61,8 @@ The operator always runs one replica; its loop is idempotent, so a restart just 
 | `browser.pullPolicy` | `""` | Pull policy of browser and emulator pods; empty means `image.pullPolicy` |
 | `browser.networkPolicy.enabled` | `true` | Limit browser and emulator pods to the gateway, DNS and public addresses (see [Security](security.md#network-policies)) |
 | `browser.networkPolicy.allowCIDRs` | `[]` | Private ranges browser pods may still reach, e.g. a staging app in your VPC |
+| `browser.networkPolicy.allowPublic` | `true` | Let browser pods reach public addresses. `false` leaves the gateway, DNS, `allowCIDRs` and `extraEgress` (see [Security](security.md#browsers-without-the-public-internet)) |
+| `browser.networkPolicy.extraEgress` | `[]` | More NetworkPolicy egress rules for browser pods, written as Kubernetes writes them (`to`, `ports`) |
 
 A pool's own `image` field overrides `browser.image` and `browser.webdriverImage`.
 

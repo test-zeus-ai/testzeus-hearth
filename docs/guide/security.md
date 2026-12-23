@@ -63,6 +63,26 @@ NetworkPolicy for them to have any effect.
   staging environment in your VPC. Keep that list narrow: any page a test opens can reach those
   ranges too.
 
+#### Browsers without the public internet
+
+When every page must come through a proxy you run (for a fixed address, an allow list or a log),
+switch public addresses off and list only the proxy:
+
+```yaml
+browser:
+  networkPolicy:
+    allowPublic: false
+    extraEgress:
+      - to:
+          - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: proxy } }
+            podSelector: { matchLabels: { app: egress-proxy } }
+        ports: [{ port: 3128, protocol: TCP }]
+```
+
+A client then has to name the proxy in its launch options (`proxy`) or its browser context; a
+session without one opens no page. Names are still resolved by cluster DNS. The two settings are for
+browser pods; emulator pods keep public addresses.
+
 **Emulator pods**
 
 - In: only from gateway pods, on ports 4723 and 4724.

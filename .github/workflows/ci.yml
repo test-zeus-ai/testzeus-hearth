@@ -78,6 +78,7 @@ jobs:
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: helm lint charts/hearth
       - run: helm template t charts/hearth -n hearth > /dev/null
+      - run: scripts/test-chart.sh
 
   installer:
     # install.sh is POSIX sh, passes shellcheck, and installs from a fake release.
@@ -91,7 +92,7 @@ jobs:
           persist-credentials: false
       - name: shellcheck
         if: runner.os == 'Linux'
-        run: shellcheck -s sh install.sh scripts/test-install.sh
+        run: shellcheck -s sh install.sh scripts/test-install.sh scripts/test-chart.sh
       - name: The docs site serves the same installer
         run: cmp install.sh docs/install.sh
       - run: scripts/test-install.sh install.sh sh

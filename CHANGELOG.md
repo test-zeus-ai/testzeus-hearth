@@ -10,6 +10,9 @@ All notable changes to Hearth are listed here. The format follows
 - `BrowserPool` takes `tolerations`, so browsers can run on nodes reserved for them with a taint.
   Changing them replaces idle pods, like `nodeSelector`. The CRD changed: apply
   `charts/hearth/crds` before upgrading, because Helm does not update CRDs.
+- `browser.networkPolicy.allowPublic: false` cuts browser pods off from the public internet, and
+  `browser.networkPolicy.extraEgress` lists what they may reach instead, such as a proxy. The
+  defaults are unchanged.
 
 ## [0.4.0] - 2026-12-22
 

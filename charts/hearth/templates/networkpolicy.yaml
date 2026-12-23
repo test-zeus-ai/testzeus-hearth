@@ -1,6 +1,7 @@
 {{- if .Values.browser.networkPolicy.enabled }}
-# Browser pods: only the gateway may connect in. Out, they may reach the gateway, DNS and the
-# public internet, but not other private addresses (the cluster, cloud metadata, your VPC).
+# Browser pods: only the gateway may connect in. Out, they may reach the gateway, DNS and (unless
+# allowPublic is false) the public internet, but not other private addresses (the cluster, cloud
+# metadata, your VPC) beyond the ones listed in the values.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -34,13 +35,23 @@ spec:
       ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
+    {{- with .Values.browser.networkPolicy }}
+    {{- /* A rule with an empty "to" would allow everything, so it is left out. */}}
+    {{- if or .allowPublic .allowCIDRs }}
     - to:
+        {{- if .allowPublic }}
         - ipBlock:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
-        {{- range .Values.browser.networkPolicy.allowCIDRs }}
+        {{- end }}
+        {{- range .allowCIDRs }}
         - ipBlock: { cidr: {{ . }} }
         {{- end }}
+    {{- end }}
+    {{- with .extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- end }}
 {{- end }}
 {{- if .Values.browser.networkPolicy.enabled }}
 ---
