@@ -79,9 +79,18 @@ browser:
         ports: [{ port: 3128, protocol: TCP }]
 ```
 
-A client then has to name the proxy in its launch options (`proxy`) or its browser context; a
-session without one opens no page. Names are still resolved by cluster DNS. The two settings are for
+A client then has to name the proxy in its launch options (`proxy`), its browser context or, with
+Selenium, the `proxy` capability; a session without one opens no page. The two settings are for
 browser pods; emulator pods keep public addresses.
+
+Two things stay yours to close:
+
+- **What the proxy can reach.** The proxy makes the connections, so the blocks above no longer
+  protect anything it can reach. It must refuse private, link-local (cloud metadata) and cluster
+  addresses itself, after resolving the name, and should have an egress policy of its own.
+- **DNS.** Browser pods still ask cluster DNS, which usually resolves public names too. A page or a
+  compromised browser can send small amounts of data out in the names it looks up. If that matters
+  to you, stop cluster DNS from resolving public names for these pods.
 
 **Emulator pods**
 
@@ -160,6 +169,8 @@ Anyone with a team's key can watch that team's running sessions and send mouse, 
 input to them. Treat recordings and live views as being as sensitive as the pages your tests open:
 test accounts, not real customer data. A client can
 [turn the recording off](playwright.md#turn-the-recording-off) for a browser session.
+Anyone with the team's key can do that, so a recording is a help for debugging and not an audit
+trail you can rely on.
 
 ## Artifacts
 

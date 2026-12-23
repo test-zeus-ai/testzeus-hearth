@@ -146,7 +146,7 @@
                   "tolerations": {
                     "description": "Taints the browser pods may run beside, for nodes reserved for browsers.",
                     "items": {
-                      "description": "A Kubernetes pod toleration.",
+                      "description": "A Kubernetes pod toleration. The rules are the API server's own for a pod: a pool with a\ntoleration it refuses would lose its idle pods and never get new ones.",
                       "properties": {
                         "effect": {
                           "description": "The taint's effect. Empty matches every effect.",
@@ -185,8 +185,23 @@
                           "type": "string"
                         }
                       },
-                      "type": "object"
+                      "type": "object",
+                      "x-kubernetes-validations": [
+                        {
+                          "message": "operator Exists takes no value",
+                          "rule": "!has(self.value) || self.value == '' || !has(self.operator) || self.operator != 'Exists'"
+                        },
+                        {
+                          "message": "a toleration without a key needs operator Exists",
+                          "rule": "(has(self.key) && self.key != '') || (has(self.operator) && self.operator == 'Exists')"
+                        },
+                        {
+                          "message": "tolerationSeconds needs effect NoExecute",
+                          "rule": "!has(self.tolerationSeconds) || (has(self.effect) && self.effect == 'NoExecute')"
+                        }
+                      ]
                     },
+                    "maxItems": 32,
                     "type": "array"
                   },
                   "warm": {

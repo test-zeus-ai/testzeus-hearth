@@ -191,15 +191,19 @@ fn session_name(headers: &HeaderMap, query: &HashMap<String, String>) -> Option<
         .and_then(clean_session_name)
 }
 
-/// Whether to record the session, from the `x-hearth-video` header or the `video` query parameter.
-fn session_video(
+/// Whether to record the session, from the `x-hearth-video` header and the `video` query
+/// parameter. One `off` is enough: a session meant to be private is never recorded because
+/// another place says `on`.
+pub fn session_video(
     headers: &HeaderMap,
     query: &HashMap<String, String>,
 ) -> Result<bool, UnknownVideo> {
-    match headers.get(VIDEO_HEADER) {
-        Some(v) => wants_video(Some(&String::from_utf8_lossy(v.as_bytes()))),
-        None => wants_video(query.get("video").map(String::as_str)),
-    }
+    let header = headers
+        .get(VIDEO_HEADER)
+        .map(|v| String::from_utf8_lossy(v.as_bytes()));
+    let header = wants_video(header.as_deref())?;
+    let query = wants_video(query.get("video").map(String::as_str))?;
+    Ok(header && query)
 }
 
 pub fn log_allocated(got: &Allocated, team: &Team, pool: &str) {
@@ -229,6 +233,8 @@ mod tests {
         assert_eq!(session_video(&none, &query("off")), Ok(false));
         assert_eq!(session_video(&header("off"), &HashMap::new()), Ok(false));
         assert_eq!(session_video(&header("off"), &query("on")), Ok(false));
+        assert_eq!(session_video(&header("on"), &query("off")), Ok(false));
+        assert!(session_video(&header("off"), &query("of")).is_err());
         let err = ApiError::from(session_video(&header("none"), &HashMap::new()).unwrap_err());
         assert_eq!(
             (err.status, err.code),

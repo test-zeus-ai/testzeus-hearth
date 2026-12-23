@@ -193,7 +193,11 @@ const browser = await chromium.connect(`${ws}/playwright/chromium`, {
 The browser still runs headed on the pod's virtual screen, and your team can still watch it live.
 Nothing is recorded or stored: the session has no `video.mp4`, and the API shows it with
 `"video": "off"`. The values are `on` (the default) and `off`; any other is refused with
-`400 bad_video`, so a typing mistake never records a session you meant to keep private.
+`400 bad_video`, so a typing mistake never records a session you meant to keep private. When two
+places disagree, `off` wins.
+
+Gateways up to 0.4.0 do not know the setting and record without an error. If privacy depends on it,
+check that `GET /api/sessions/<id>` shows `"video": "off"` before you open a page.
 
 !!! note "Not built yet"
     Passing other farm-side session options in the URL or a `hearth-options` header (as sketched in the

@@ -36,10 +36,12 @@ spec:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
     {{- with .Values.browser.networkPolicy }}
+    {{- /* Only a false closes the internet, as a boolean or as text: with --reuse-values the key may be missing. */}}
+    {{- $public := ne (toString .allowPublic) "false" }}
     {{- /* A rule with an empty "to" would allow everything, so it is left out. */}}
-    {{- if or .allowPublic .allowCIDRs }}
+    {{- if or $public .allowCIDRs }}
     - to:
-        {{- if .allowPublic }}
+        {{- if $public }}
         - ipBlock:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
@@ -47,6 +49,11 @@ spec:
         {{- range .allowCIDRs }}
         - ipBlock: { cidr: {{ . }} }
         {{- end }}
+    {{- end }}
+    {{- range .extraEgress }}
+    {{- if not .to }}
+    {{- fail "browser.networkPolicy.extraEgress: every rule needs a \"to\"; a rule without one lets browsers reach every address" }}
+    {{- end }}
     {{- end }}
     {{- with .extraEgress }}
     {{- toYaml . | nindent 4 }}

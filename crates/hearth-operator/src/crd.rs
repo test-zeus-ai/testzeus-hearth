@@ -58,12 +58,28 @@ pub struct BrowserPoolSpec {
     pub node_selector: BTreeMap<String, String>,
     /// Taints the browser pods may run beside, for nodes reserved for browsers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 32))]
     pub tolerations: Vec<PodToleration>,
 }
 
-/// A Kubernetes pod toleration.
+/// A Kubernetes pod toleration. The rules are the API server's own for a pod: a pool with a
+/// toleration it refuses would lose its idle pods and never get new ones.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(extend("x-kubernetes-validations" = [
+    {
+        "rule": "!has(self.value) || self.value == '' || !has(self.operator) || self.operator != 'Exists'",
+        "message": "operator Exists takes no value"
+    },
+    {
+        "rule": "(has(self.key) && self.key != '') || (has(self.operator) && self.operator == 'Exists')",
+        "message": "a toleration without a key needs operator Exists"
+    },
+    {
+        "rule": "!has(self.tolerationSeconds) || (has(self.effect) && self.effect == 'NoExecute')",
+        "message": "tolerationSeconds needs effect NoExecute"
+    }
+]))]
 pub struct PodToleration {
     /// The taint's key. Empty, with `operator: Exists`, matches every taint.
     #[serde(default, skip_serializing_if = "Option::is_none")]

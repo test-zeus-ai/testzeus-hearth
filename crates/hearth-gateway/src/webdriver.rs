@@ -1,24 +1,26 @@
 //! The W3C WebDriver endpoint, `/wd/hub` (and the bare root, as Selenium Grid 4 serves it).
 //! Browser sessions go to a WebDriver pod; mobile sessions go to a device (see `devices`).
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::{Protocol, VIDEO_OFF, choose_pool, wants_video};
+use hearth_core::model::{Protocol, UnknownVideo, VIDEO_OFF, choose_pool};
 use hearth_core::store::SessionRecord;
 use hearth_core::w3c::{
     Target, error_body, merged_capabilities, session_name, session_video, target,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::AppState;
 use crate::allocate::{Client, Want, allocate};
 use crate::auth::{SessionCaller, Team, W3cTeam};
 use crate::devices;
 use crate::error::ApiError;
-use crate::playwright::{NODE_TOKEN_HEADER, VIDEO_HEADER, log_allocated};
+use crate::playwright::{self, NODE_TOKEN_HEADER, log_allocated};
 
 /// A W3C error response.
 pub fn w3c_error(status: StatusCode, error: &str, message: &str) -> Response {
@@ -42,10 +44,22 @@ pub async fn status(State(state): State<AppState>) -> Response {
         .into_response()
 }
 
+/// Whether to record the session. The capability is the documented way; the header and the query
+/// parameter of the other protocols count too, and one `off` is enough.
+fn recorded(
+    headers: &HeaderMap,
+    query: &HashMap<String, String>,
+    caps: &Map<String, Value>,
+) -> Result<bool, UnknownVideo> {
+    let capability = session_video(caps)?;
+    Ok(playwright::session_video(headers, query)? && capability)
+}
+
 /// `POST /wd/hub/session`.
 pub async fn new_session(
     State(state): State<AppState>,
     W3cTeam(team): W3cTeam,
+    Query(query): Query<HashMap<String, String>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -57,12 +71,7 @@ pub async fn new_session(
         );
     };
     let caps = merged_capabilities(&request);
-    // The capability is the documented way; the header works too, so it is never ignored.
-    let video = match headers.get(VIDEO_HEADER) {
-        Some(v) => wants_video(Some(&String::from_utf8_lossy(v.as_bytes()))),
-        None => session_video(&caps),
-    };
-    let video = match video {
+    let video = match recorded(&headers, &query, &caps) {
         Ok(v) => v,
         Err(e) => return w3c_error(StatusCode::BAD_REQUEST, "invalid argument", &e.to_string()),
     };
@@ -234,5 +243,29 @@ pub async fn command(
             "invalid session id",
             "this session has ended",
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::playwright::VIDEO_HEADER;
+
+    #[test]
+    fn one_off_anywhere_turns_the_recording_off() {
+        let caps = |v: &str| {
+            merged_capabilities(
+                &json!({"capabilities": {"alwaysMatch": {"hearth:options": {"video": v}}}}),
+            )
+        };
+        let query = |v: &str| HashMap::from([("video".to_string(), v.to_string())]);
+        let mut on = HeaderMap::new();
+        on.insert(VIDEO_HEADER, "on".parse().unwrap());
+        let none = HashMap::new();
+        assert_eq!(recorded(&HeaderMap::new(), &none, &Map::new()), Ok(true));
+        assert_eq!(recorded(&on, &query("on"), &caps("on")), Ok(true));
+        assert_eq!(recorded(&on, &none, &caps("off")), Ok(false));
+        assert_eq!(recorded(&on, &query("off"), &caps("on")), Ok(false));
+        assert!(recorded(&on, &query("of"), &caps("off")).is_err());
     }
 }

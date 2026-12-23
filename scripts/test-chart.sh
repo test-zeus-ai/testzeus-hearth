@@ -34,6 +34,20 @@ has 'port: 53' 'a browser cannot resolve names'
 # A rule with nothing under "to" allows every address.
 if [ "$(grep -c -- '- to:' "$W/policy")" -ne 2 ]; then fail 'expected two egress rules'; fi
 
+echo "== a false given as text closes it too"
+policy --set-string browser.networkPolicy.allowPublic=false
+hasnt 'ipBlock' 'the text "false" left the public internet open'
+
+echo "== values of an older release, without allowPublic, keep the public internet"
+policy --set browser.networkPolicy.allowPublic=null
+has 'cidr: 0.0.0.0/0' 'a missing allowPublic cut browsers off'
+
+echo "== an extra rule without \"to\" is refused"
+if "$HELM" template t "$CHART" -n hearth --set 'browser.networkPolicy.extraEgress[0].ports[0].port=443' > "$W/policy" 2>&1; then
+  fail 'a rule that opens every address was accepted'
+fi
+has 'every rule needs a "to"' 'the refusal does not say why'
+
 echo "== listed ranges and rules are all that is added"
 cat > "$W/values.yaml" <<'YAML'
 browser:
