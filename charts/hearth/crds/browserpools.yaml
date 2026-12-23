@@ -143,6 +143,52 @@
                     "minimum": 0.0,
                     "type": "integer"
                   },
+                  "tolerations": {
+                    "description": "Taints the browser pods may run beside, for nodes reserved for browsers.",
+                    "items": {
+                      "description": "A Kubernetes pod toleration.",
+                      "properties": {
+                        "effect": {
+                          "description": "The taint's effect. Empty matches every effect.",
+                          "enum": [
+                            "NoSchedule",
+                            "PreferNoSchedule",
+                            "NoExecute",
+                            null
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "key": {
+                          "description": "The taint's key. Empty, with `operator: Exists`, matches every taint.",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "operator": {
+                          "description": "`Equal` (the default) compares `value`; `Exists` matches any value.",
+                          "enum": [
+                            "Equal",
+                            "Exists",
+                            null
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "tolerationSeconds": {
+                          "description": "With `effect: NoExecute`, how long a pod stays on a node that gets the taint.",
+                          "format": "int64",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "value": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "warm": {
                     "default": 1,
                     "description": "Idle pods kept ready for new sessions.",

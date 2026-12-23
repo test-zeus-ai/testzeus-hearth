@@ -6,6 +6,11 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `BrowserPool` takes `tolerations`, so browsers can run on nodes reserved for them with a taint.
+  Changing them replaces idle pods, like `nodeSelector`. The CRD changed: apply
+  `charts/hearth/crds` before upgrading, because Helm does not update CRDs.
+
 ## [0.4.0] - 2026-12-22
 
 This release makes busy farms faster. There is nothing to change when you upgrade from 0.3.0.
