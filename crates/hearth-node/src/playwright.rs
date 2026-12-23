@@ -16,6 +16,7 @@ use hearth_core::proxy::{Refused, header_value, pick_headers, splice_websocket};
 use serde::Deserialize;
 use tokio::process::{Child, Command};
 
+use crate::session::VideoQuery;
 use crate::{Cli, Node, forbidden, launch, session};
 
 /// Starts `playwright run-server` on localhost and waits for it to accept connections.
@@ -58,6 +59,7 @@ pub async fn connect(
     State(node): State<Arc<Node>>,
     Path(id): Path<String>,
     Query(q): Query<ConnectQuery>,
+    Query(video): Query<VideoQuery>,
     req: Request,
 ) -> Response {
     if !node.authorized(req.headers()) {
@@ -67,7 +69,7 @@ pub async fn connect(
     if let Err(e) = session::begin(&node, &id, true).await {
         return (StatusCode::CONFLICT, e.to_string()).into_response();
     }
-    match run(&node, &id, cdp, req).await {
+    match run(&node, &id, cdp, &video, req).await {
         Ok(resp) => resp,
         Err(e) => {
             tracing::warn!(session = %id, error = %format!("{e:#}"), "session did not start");
@@ -82,7 +84,13 @@ pub async fn connect(
     }
 }
 
-async fn run(node: &Arc<Node>, id: &str, cdp: bool, mut req: Request) -> Result<Response> {
+async fn run(
+    node: &Arc<Node>,
+    id: &str,
+    cdp: bool,
+    video: &VideoQuery,
+    mut req: Request,
+) -> Result<Response> {
     let headers = req.headers().clone();
     let (upstream, path, forward, headed) = if cdp {
         let (port, path) = launch_chromium(node).await?;
@@ -105,7 +113,7 @@ async fn run(node: &Arc<Node>, id: &str, cdp: bool, mut req: Request) -> Result<
             headed,
         )
     };
-    session::record(node, headed).await?;
+    session::record(node, headed, video).await?;
     let upgrade = hyper::upgrade::on(&mut req);
     let spliced = splice_websocket(upgrade, &headers, &upstream, &path, forward).await?;
     if let Some(a) = node.active.lock().await.as_mut() {

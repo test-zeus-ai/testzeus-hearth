@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use hearth_core::model::SessionState;
+use hearth_core::model::{SessionState, VIDEO_OFF};
 use hearth_core::store::{Claim, PodInfo, SessionRecord, Store, now_ms};
 
 use crate::error::ApiError;
@@ -57,11 +57,13 @@ impl Drop for Pending {
     }
 }
 
-/// Who opened a session: the client's `User-Agent` and the name it gave the session.
-#[derive(Debug, Default)]
+/// Who opened a session, and what it said about it: the client's `User-Agent`, the name it gave
+/// the session, and whether it wants a recording.
+#[derive(Debug)]
 pub struct Client {
     pub user_agent: Option<String>,
     pub name: Option<String>,
+    pub video: bool,
 }
 
 /// The pool a session waits for: a browser pool or a device pool.
@@ -106,6 +108,7 @@ pub async fn allocate(
         state: SessionState::Queued.as_str().into(),
         client: client.user_agent,
         name: client.name,
+        video: (!client.video).then(|| VIDEO_OFF.to_string()),
         created_ms: now_ms(),
         ..Default::default()
     };

@@ -78,7 +78,7 @@ Runnable examples:
 | Capability | What Hearth does with it |
 | --- | --- |
 | `browserName` | `chrome` (or `chromium`) and `firefox` pick the engine. Anything else is refused with `session not created`. |
-| `hearth:options` | Farm options, removed before the browser sees them. `{"pool": "<name>"}` picks a WebDriver pool by name; `{"name": "<text>"}` names the session (for example the test case), shown in the UI and matched by `GET /api/sessions?name=`. |
+| `hearth:options` | Farm options, removed before the browser sees them. `{"pool": "<name>"}` picks a WebDriver pool by name; `{"name": "<text>"}` names the session (for example the test case), shown in the UI and matched by `GET /api/sessions?name=`; `{"video": "off"}` turns the recording off. |
 | `goog:chromeOptions`, `moz:firefoxOptions` | Hearth always uses the pod's own browser binary, adds `--no-sandbox` for Chrome (the pod is the sandbox) and sizes the window to the virtual screen. Only `args`, `prefs`, `excludeSwitches`, `mobileEmulation`, `perfLoggingPrefs`, `windowTypes`, `log` and `profile` are kept, so `extensions` and `debuggerAddress` are dropped. Flags that launch other programs or open remote debugging are removed; see [Security](security.md#launch-options-and-browser-flags). |
 | `browserVersion`, `platformName` | Removed: each pool runs one browser build on Linux. |
 | `se:*` | Removed. |
@@ -98,6 +98,10 @@ chart has `selenium-chrome` and `selenium-firefox`).
 Sessions run headed on the pod's virtual screen, recorded to `video.mp4`, and visible in the live
 view. If you pass a headless argument (`--headless...` for Chrome, `-headless` for Firefox) the
 browser runs headless and no video is recorded.
+
+To keep a session headed and off the record, set `{"video": "off"}` in `hearth:options` (or send the
+`x-hearth-video: off` header with the new-session request). You can still watch it live. A value
+other than `on` or `off` is refused with `400 invalid argument`.
 
 ## Timeouts
 

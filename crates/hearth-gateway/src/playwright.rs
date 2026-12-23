@@ -11,7 +11,10 @@ use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::{Engine, MinorVersion, Protocol, choose_pool, clean_session_name};
+use hearth_core::model::{
+    Engine, MinorVersion, Protocol, UnknownVideo, VIDEO_OFF, choose_pool, clean_session_name,
+    wants_video,
+};
 use hearth_core::proxy::{
     Refused, header_value, is_websocket_upgrade, pick_headers, splice_websocket,
 };
@@ -24,6 +27,8 @@ use crate::error::ApiError;
 pub const NODE_TOKEN_HEADER: &str = "x-hearth-node-token";
 /// Names a Playwright or CDP session, e.g. after the test case.
 pub const NAME_HEADER: &str = "x-hearth-name";
+/// `off` keeps a session off the record: nothing is recorded or stored.
+pub const VIDEO_HEADER: &str = "x-hearth-video";
 
 pub async fn connect(
     state: State<AppState>,
@@ -93,6 +98,7 @@ async fn open(
     if !cdp {
         check_browser_header(req.headers(), engine)?;
     }
+    let video = session_video(req.headers(), &query)?;
     let user_agent = req
         .headers()
         .get("user-agent")
@@ -136,6 +142,7 @@ async fn open(
         Client {
             user_agent,
             name: session_name(req.headers(), &query),
+            video,
         },
     )
     .await?;
@@ -143,7 +150,11 @@ async fn open(
 
     let headers = req.headers().clone();
     let upgrade = hyper::upgrade::on(&mut req);
-    let path = format!("/session/{}?protocol={protocol}", got.session.id);
+    let mut path = format!("/session/{}?protocol={protocol}", got.session.id);
+    if !video {
+        path.push_str("&video=");
+        path.push_str(VIDEO_OFF);
+    }
     let mut forward = if cdp {
         HeaderMap::new()
     } else {
@@ -180,6 +191,17 @@ fn session_name(headers: &HeaderMap, query: &HashMap<String, String>) -> Option<
         .and_then(clean_session_name)
 }
 
+/// Whether to record the session, from the `x-hearth-video` header or the `video` query parameter.
+fn session_video(
+    headers: &HeaderMap,
+    query: &HashMap<String, String>,
+) -> Result<bool, UnknownVideo> {
+    match headers.get(VIDEO_HEADER) {
+        Some(v) => wants_video(Some(&String::from_utf8_lossy(v.as_bytes()))),
+        None => wants_video(query.get("video").map(String::as_str)),
+    }
+}
+
 pub fn log_allocated(got: &Allocated, team: &Team, pool: &str) {
     tracing::info!(
         session = %got.session.id,
@@ -189,4 +211,28 @@ pub fn log_allocated(got: &Allocated, team: &Team, pool: &str) {
         waited_ms = got.waited.as_millis() as u64,
         "session allocated"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn the_recording_is_turned_off_by_header_or_query() {
+        let none = HeaderMap::new();
+        let query = |v: &str| HashMap::from([("video".to_string(), v.to_string())]);
+        let header = |v: &'static str| {
+            HeaderMap::from_iter([(VIDEO_HEADER.parse().unwrap(), HeaderValue::from_static(v))])
+        };
+        assert_eq!(session_video(&none, &HashMap::new()), Ok(true));
+        assert_eq!(session_video(&none, &query("off")), Ok(false));
+        assert_eq!(session_video(&header("off"), &HashMap::new()), Ok(false));
+        assert_eq!(session_video(&header("off"), &query("on")), Ok(false));
+        let err = ApiError::from(session_video(&header("none"), &HashMap::new()).unwrap_err());
+        assert_eq!(
+            (err.status, err.code),
+            (StatusCode::BAD_REQUEST, "bad_video")
+        );
+    }
 }

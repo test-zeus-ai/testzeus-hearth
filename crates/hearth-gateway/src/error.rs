@@ -37,6 +37,12 @@ impl ApiError {
     }
 }
 
+impl From<hearth_core::model::UnknownVideo> for ApiError {
+    fn from(e: hearth_core::model::UnknownVideo) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "bad_video", e.to_string())
+    }
+}
+
 impl From<anyhow::Error> for ApiError {
     fn from(e: anyhow::Error) -> Self {
         tracing::error!(error = %format!("{e:#}"), "request failed");

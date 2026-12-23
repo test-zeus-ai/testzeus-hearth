@@ -40,6 +40,16 @@ another engine or protocol. Check the name with `kubectl -n hearth get browserpo
 `400 engine_mismatch`. You called `firefox.connect(...)` with a `/playwright/chromium` URL. Use the
 URL of the engine you connect with.
 
+### `unknown video setting "false"; use on or off`
+
+`400 bad_video` (Selenium: `400 invalid argument`). `x-hearth-video`, `?video=` or
+`hearth:options.video` takes `on` or `off`, in lower case.
+
+### `a device session is always recorded; only browser sessions can turn the video off`
+
+`400 invalid argument`. Remove `video` from `hearth:options`, or do not start this session on a
+device.
+
 ### `CDP is only available for chromium`
 
 `404 no_cdp`. Use `/cdp/chromium`.
@@ -134,6 +144,8 @@ Raise the pool's `resources.memory` and `resources.shm`. Chromium needs a large 
 
 - The session was headless; only headed sessions are recorded. Playwright Test asks for headless
   unless `use: { headless: false }` is set in `playwright.config`.
+- The client turned the recording off with `x-hearth-video: off`; the session page says so, and
+  `GET /api/sessions` shows `"video": "off"`.
 - No bucket is configured: the gateway's Secret has an empty `HEARTH_S3_BUCKET`.
 - The upload failed. The browser pod logs `artifact upload failed`; since the pod is deleted right
   after, look in your log store. Pods upload through the gateway, so check the gateway's storage

@@ -179,8 +179,24 @@ The name is shown in the session list and on the session's page. It is up to 200
 control characters are removed. `GET /api/sessions?name=<name>` finds the sessions with that name,
 and each session has its own page at `<farm>/sessions/<id>`.
 
+## Turn the recording off
+
+A session is recorded unless you say no: send `x-hearth-video: off`, or `?video=off` in the URL if
+your client cannot set headers. It works for CDP sessions too.
+
+```js
+const browser = await chromium.connect(`${ws}/playwright/chromium`, {
+  headers: { Authorization: `Bearer ${key}`, "x-hearth-video": "off" },
+});
+```
+
+The browser still runs headed on the pod's virtual screen, and your team can still watch it live.
+Nothing is recorded or stored: the session has no `video.mp4`, and the API shows it with
+`"video": "off"`. The values are `on` (the default) and `off`; any other is refused with
+`400 bad_video`, so a typing mistake never records a session you meant to keep private.
+
 !!! note "Not built yet"
-    Passing farm-side session options in the URL or a `hearth-options` header (as sketched in the
+    Passing other farm-side session options in the URL or a `hearth-options` header (as sketched in the
     design) is not implemented. Use the context options above.
 
 ## Launch options and headless

@@ -6,9 +6,11 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::{Protocol, choose_pool};
+use hearth_core::model::{Protocol, VIDEO_OFF, choose_pool, wants_video};
 use hearth_core::store::SessionRecord;
-use hearth_core::w3c::{Target, error_body, merged_capabilities, session_name, target};
+use hearth_core::w3c::{
+    Target, error_body, merged_capabilities, session_name, session_video, target,
+};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -16,7 +18,7 @@ use crate::allocate::{Client, Want, allocate};
 use crate::auth::{SessionCaller, Team, W3cTeam};
 use crate::devices;
 use crate::error::ApiError;
-use crate::playwright::{NODE_TOKEN_HEADER, log_allocated};
+use crate::playwright::{NODE_TOKEN_HEADER, VIDEO_HEADER, log_allocated};
 
 /// A W3C error response.
 pub fn w3c_error(status: StatusCode, error: &str, message: &str) -> Response {
@@ -55,12 +57,22 @@ pub async fn new_session(
         );
     };
     let caps = merged_capabilities(&request);
+    // The capability is the documented way; the header works too, so it is never ignored.
+    let video = match headers.get(VIDEO_HEADER) {
+        Some(v) => wants_video(Some(&String::from_utf8_lossy(v.as_bytes()))),
+        None => session_video(&caps),
+    };
+    let video = match video {
+        Ok(v) => v,
+        Err(e) => return w3c_error(StatusCode::BAD_REQUEST, "invalid argument", &e.to_string()),
+    };
     let client = Client {
         user_agent: headers
             .get("user-agent")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string),
         name: session_name(&caps),
+        video,
     };
     match target(&caps) {
         Err(msg) => w3c_error(StatusCode::BAD_REQUEST, "session not created", &msg),
@@ -69,6 +81,11 @@ pub async fn new_session(
                 browser_session(&state, &team, engine, pool.as_deref(), client, body).await;
             result.unwrap_or_else(|e| w3c_from(e, "session not created"))
         }
+        Ok(Target::Device { .. }) if !client.video => w3c_error(
+            StatusCode::BAD_REQUEST,
+            "invalid argument",
+            "a device session is always recorded; only browser sessions can turn the video off",
+        ),
         Ok(device) => devices::new_session(&state, &team, device, &caps, client).await,
     }
 }
@@ -90,6 +107,7 @@ async fn browser_session(
         kind: engine.as_str(),
         queue_timeout_secs: pool.queue_timeout_secs,
     };
+    let video = client.video;
     let got = allocate(
         &state.store,
         &state.metrics,
@@ -100,7 +118,11 @@ async fn browser_session(
     )
     .await?;
     log_allocated(&got, team, &pool.name);
-    let url = format!("http://{}/wd/new/{}", got.pod.addr, got.session.id);
+    let mut url = format!("http://{}/wd/new/{}", got.pod.addr, got.session.id);
+    if !video {
+        url.push_str("?video=");
+        url.push_str(VIDEO_OFF);
+    }
     let resp = state
         .http
         .post(url)

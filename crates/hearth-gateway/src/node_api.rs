@@ -7,8 +7,8 @@ use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use hearth_core::auth::hash_key;
-use hearth_core::model::SessionState;
-use hearth_core::store::{PodInfo, now_ms};
+use hearth_core::model::{SessionState, VIDEO_OFF};
+use hearth_core::store::{PodInfo, SessionRecord, now_ms};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -124,11 +124,7 @@ pub async fn heartbeat(State(state): State<AppState>, pod: NodePod) -> Result<Re
 }
 
 /// The session the pod was given, if it is `id`.
-async fn own_session(
-    state: &AppState,
-    pod: &NodePod,
-    id: &str,
-) -> Result<hearth_core::store::SessionRecord, ApiError> {
+async fn own_session(state: &AppState, pod: &NodePod, id: &str) -> Result<SessionRecord, ApiError> {
     let given = state.store.pod(&pod.name).await?.and_then(|p| p.session);
     if given.as_deref() != Some(id) {
         return Err(ApiError::not_found("session"));
@@ -168,8 +164,20 @@ pub async fn artifact(
     req: Request,
 ) -> Result<Response, ApiError> {
     let s = own_session(&state, &pod, &id).await?;
+    if !may_store(&s, &name) {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "no_video",
+            "the client turned the recording of this session off",
+        ));
+    }
     crate::apps::store_artifact(&state, &s, &name, req.into_body()).await?;
     Ok(StatusCode::CREATED.into_response())
+}
+
+/// A browser pod older than the gateway records whatever it is told: its video is not kept.
+fn may_store(s: &SessionRecord, name: &str) -> bool {
+    s.video.as_deref() != Some(VIDEO_OFF) || !name.starts_with("video.")
 }
 
 #[derive(Deserialize, Default)]
@@ -205,4 +213,18 @@ pub async fn retire(State(state): State<AppState>, pod: NodePod) -> Result<Respo
         state.store.finish_pod(&pod.pool, &pod.name).await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_video_nobody_wanted_is_not_stored() {
+        let mut s = SessionRecord::default();
+        assert!(may_store(&s, "video.mp4"));
+        s.video = Some("off".into());
+        assert!(!may_store(&s, "video.mp4"));
+        assert!(may_store(&s, "driver.log"));
+    }
 }

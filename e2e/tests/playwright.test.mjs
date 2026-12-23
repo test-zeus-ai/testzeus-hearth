@@ -35,6 +35,22 @@ test("a headless launch is honoured and has no video", async () => {
   assert.ok(!s.artifacts.includes("video.mp4"));
 });
 
+test("a session can turn its recording off and stay headed", async () => {
+  const browser = await chromium.connect(`${ws}/playwright/chromium?token=${key}`, {
+    headers: { "x-hearth-video": "off" },
+  });
+  const p = await browser.newPage();
+  await p.goto(page());
+  assert.ok(!(await p.evaluate(() => navigator.userAgent)).includes("Headless"));
+  await p.waitForTimeout(1200);
+  await browser.close();
+  const s = await finished((await newest((x) => x.engine === "chromium")).id);
+  assert.equal(s.state, "done", s.error);
+  assert.equal(s.video, "off");
+  assert.deepEqual(s.artifacts, []);
+  await assert.rejects(connect(chromium, "&video=no"), /400|use on or off/);
+});
+
 test("more sessions than warm browsers queue and all finish", async () => {
   const n = Number(process.env.HEARTH_BURST ?? 5);
   const times = await Promise.all(

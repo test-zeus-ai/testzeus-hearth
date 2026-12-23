@@ -33,14 +33,16 @@ Every route the gateway serves. All of them are on the one farm URL.
 | `GET /cdp/{engine}` (WebSocket) | key | A CDP session; `engine` must be `chromium` |
 
 Query parameters: `token` (the key), `version` (`major.minor`, overrides the `User-Agent`), `pool`
-(a pool by name).
+(a pool by name), `name` and `video` (as the headers below).
 
 Headers read: `User-Agent` (client version), `x-playwright-browser` (must match `engine`),
 `x-playwright-launch-options` (JSON launch options; see [Playwright](playwright.md#launch-options-and-headless)).
+`x-hearth-name` ([names the session](playwright.md#name-the-session)) and `x-hearth-video`
+(`off` [turns the recording off](playwright.md#turn-the-recording-off)).
 Every `x-playwright-*` header is passed on to the browser pod.
 
 The gateway holds the upgrade while the request is queued. Refusals happen before the upgrade, as
-plain HTTP answers: `400 not_websocket`, `400 engine_mismatch`, `401 bad_key | missing_key`,
+plain HTTP answers: `400 not_websocket`, `400 engine_mismatch`, `400 bad_video`, `401 bad_key | missing_key`,
 `404 unknown_engine | no_cdp`, `428 no_pool`, `429 team_limit | pool_busy`, `502 pod_unreachable`.
 
 ## WebDriver (Selenium and Appium)
@@ -126,6 +128,7 @@ The team's sessions, newest first. Query: `limit` (1 to 500, default 100), `stat
 ```
 
 - `engine` holds the platform (`android`, `ios`) for device sessions; `pod` holds the device id.
+- `video` is `off` when the client turned the recording off.
 - `protocol` is `playwright`, `cdp`, `webdriver` or `appium`.
 - Session records are kept for 7 days.
 

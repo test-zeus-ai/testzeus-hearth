@@ -241,6 +241,26 @@ pub fn clean_session_name(raw: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
+/// What a client writes to keep a session off the record: the value of `x-hearth-video`, of the
+/// `video` query parameter and of `hearth:options.video`, and of [`SessionRecord::video`].
+///
+/// [`SessionRecord::video`]: crate::store::SessionRecord::video
+pub const VIDEO_OFF: &str = "off";
+
+/// Whether to record a session, from what the client asked. Nothing asked means yes. A word the
+/// farm does not know is refused: a client that wanted no recording must not get one.
+pub fn wants_video(asked: Option<&str>) -> Result<bool, UnknownVideo> {
+    match asked {
+        None | Some("on") => Ok(true),
+        Some(VIDEO_OFF) => Ok(false),
+        Some(other) => Err(UnknownVideo(other.chars().take(40).collect())),
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("unknown video setting {0:?}; use on or off")]
+pub struct UnknownVideo(pub String);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,6 +359,17 @@ mod tests {
     fn parses_engine_aliases() {
         assert_eq!("Chrome".parse::<Engine>().unwrap(), Engine::Chromium);
         assert!("edge".parse::<Engine>().is_err());
+    }
+
+    #[test]
+    fn records_unless_told_not_to_and_refuses_other_words() {
+        assert_eq!(wants_video(None), Ok(true));
+        assert_eq!(wants_video(Some("on")), Ok(true));
+        assert_eq!(wants_video(Some("off")), Ok(false));
+        for typo in ["", "OFF", "false", "0"] {
+            let err = wants_video(Some(typo)).unwrap_err();
+            assert!(err.to_string().ends_with("use on or off"), "{err}");
+        }
     }
 
     #[test]

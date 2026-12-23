@@ -13,6 +13,9 @@ All notable changes to Hearth are listed here. The format follows
 - `browser.networkPolicy.allowPublic: false` cuts browser pods off from the public internet, and
   `browser.networkPolicy.extraEgress` lists what they may reach instead, such as a proxy. The
   defaults are unchanged.
+- `x-hearth-video: off` (or `?video=off`, or `hearth:options.video` for Selenium) turns the recording
+  of a browser session off: it stays headed and can be watched live, but nothing is recorded or
+  stored. Any value but `on` and `off` is refused.
 
 ## [0.4.0] - 2026-12-22
 

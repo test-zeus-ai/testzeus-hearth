@@ -8,7 +8,9 @@ use anyhow::{Result, bail};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use hearth_core::model::VIDEO_OFF;
 use hearth_core::store::now_ms;
+use serde::Deserialize;
 use tokio::process::Child;
 use tokio::task::AbortHandle;
 
@@ -64,9 +66,22 @@ pub async fn begin(node: &Arc<Node>, id: &str, check_claim: bool) -> Result<Path
     Ok(out_dir)
 }
 
-/// Starts recording if the browser is headed.
-pub async fn record(node: &Arc<Node>, headed: bool) -> Result<()> {
-    if !headed {
+/// The part of the gateway's request that is about the recording.
+#[derive(Debug, Default, Deserialize)]
+pub struct VideoQuery {
+    #[serde(default)]
+    video: Option<String>,
+}
+
+impl VideoQuery {
+    pub fn wanted(&self) -> bool {
+        self.video.as_deref() != Some(VIDEO_OFF)
+    }
+}
+
+/// Starts recording if the browser is headed and the client did not turn the recording off.
+pub async fn record(node: &Arc<Node>, headed: bool, video: &VideoQuery) -> Result<()> {
+    if !headed || !video.wanted() {
         return Ok(());
     }
     let mut active = node.active.lock().await;
@@ -159,4 +174,21 @@ pub async fn finish(node: &Arc<Node>, error: Option<String>) {
     }
     tracing::info!(session = %id, failed = error.is_some(), "session finished");
     node.exit.notify_one();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::extract::Query;
+
+    #[test]
+    fn records_unless_the_gateway_says_off() {
+        let of = |uri: &str| {
+            let q: Query<VideoQuery> = Query::try_from_uri(&uri.parse().unwrap()).unwrap();
+            q.wanted()
+        };
+        assert!(of("/session/1?protocol=cdp"));
+        assert!(!of("/session/1?protocol=playwright&video=off"));
+        assert!(!of("/wd/new/1?video=off"));
+    }
 }

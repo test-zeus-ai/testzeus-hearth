@@ -1,6 +1,6 @@
 # Artifacts
 
-Hearth keeps a screen recording of every headed browser session, and a recording and a device
+Hearth keeps a screen recording of every headed browser session (unless the client turned it off), and a recording and a device
 log of every device session, in an S3-compatible bucket. Only the gateway writes to it: browser
 pods and device agents upload through the gateway.
 
@@ -10,6 +10,7 @@ pods and device agents upload through the gateway.
 | --- | --- |
 | Playwright, CDP, Selenium (headed) | `video.mp4`: H.264, 1280 x 800, 10 frames per second, recorded from the pod's virtual screen with the mouse pointer |
 | Playwright or Selenium, headless | Nothing |
+| Playwright, CDP or Selenium, with the [recording turned off](playwright.md#turn-the-recording-off) | Nothing |
 | Appium, Android | `video.mp4` (the device's own `screenrecord`), `device.log` (`logcat -d`) |
 | Appium, iOS simulator | `video.mp4` (`simctl io recordVideo`, H.264), `device.log` (`log show` for the session's time span) |
 

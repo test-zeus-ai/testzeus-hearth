@@ -39,11 +39,13 @@ export function Replay({ session }: { session: Session }) {
         </video>
       ) : (
         <p className="replay__none">
-          {session.state === "finishing"
+          {session.state === "finishing" && session.video !== "off"
             ? "The recording is being uploaded. It will appear here in a moment."
             : video
               ? "The recording could not be played here. Download it from the list below."
-              : "No recording was kept for this session."}
+              : session.video === "off"
+                ? "The client turned the recording of this session off."
+                : "No recording was kept for this session."}
         </p>
       )}
     </section>

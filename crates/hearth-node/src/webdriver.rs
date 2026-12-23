@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use hearth_core::model::Engine;
@@ -18,6 +18,7 @@ use serde_json::{Map, Value, json};
 use tokio::process::{Child, Command};
 
 use crate::playwright::wait_for_port;
+use crate::session::VideoQuery;
 use crate::{Cli, Node, forbidden, session};
 
 const MAX_BODY: usize = 64 * 1024 * 1024;
@@ -139,6 +140,7 @@ fn w3c_error(status: StatusCode, error: &str, message: &str) -> Response {
 pub async fn new_session(
     State(node): State<Arc<Node>>,
     Path(id): Path<String>,
+    Query(video): Query<VideoQuery>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -152,7 +154,7 @@ pub async fn new_session(
             &e.to_string(),
         );
     }
-    match start(&node, &id, &body).await {
+    match start(&node, &id, &video, &body).await {
         Ok(resp) => resp,
         Err(e) => {
             let msg = format!("{e:#}");
@@ -169,7 +171,7 @@ pub async fn new_session(
     }
 }
 
-async fn start(node: &Arc<Node>, id: &str, body: &[u8]) -> Result<Response> {
+async fn start(node: &Arc<Node>, id: &str, video: &VideoQuery, body: &[u8]) -> Result<Response> {
     let request: Value =
         serde_json::from_slice(body).context("the new-session body is not JSON")?;
     let (caps, headed) = prepare_capabilities(
@@ -178,7 +180,7 @@ async fn start(node: &Arc<Node>, id: &str, body: &[u8]) -> Result<Response> {
         node.cfg.display.width,
         node.cfg.display.height,
     );
-    session::record(node, headed).await?;
+    session::record(node, headed, video).await?;
     let resp = reqwest::Client::new()
         .post(driver_url(node, "/session"))
         .json(&new_session_body(caps))

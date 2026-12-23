@@ -158,7 +158,8 @@ defaults are open.
 
 Anyone with a team's key can watch that team's running sessions and send mouse, keyboard and touch
 input to them. Treat recordings and live views as being as sensitive as the pages your tests open:
-test accounts, not real customer data.
+test accounts, not real customer data. A client can
+[turn the recording off](playwright.md#turn-the-recording-off) for a browser session.
 
 ## Artifacts
 

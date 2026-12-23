@@ -42,6 +42,16 @@ test("Selenium: hearth:options.name names the session", async () => {
   assert.equal(found[0].protocol, "webdriver");
 });
 
+test("Selenium: hearth:options.video turns the recording off", async () => {
+  const options = new chrome.Options();
+  options.set("hearth:options", { video: "off" });
+  const driver = await new Builder().usingServer(hub).forBrowser("chrome").setChromeOptions(options).build();
+  await driver.quit();
+  const s = await finished((await newest((x) => x.protocol === "webdriver" && x.engine === "chromium")).id);
+  assert.equal(s.video, "off");
+  assert.deepEqual(s.artifacts, []);
+});
+
 test("Selenium: errors come back in W3C form", async () => {
   const res = await fetch(`${http}/wd/hub/session`, {
     method: "POST",

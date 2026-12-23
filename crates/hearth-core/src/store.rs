@@ -119,6 +119,8 @@ pub struct SessionRecord {
     pub client: Option<String>,
     /// A name the client gave the session, e.g. the test case, to find it again.
     pub name: Option<String>,
+    /// `off` when the client asked for no recording.
+    pub video: Option<String>,
     pub created_ms: u64,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
@@ -148,6 +150,7 @@ impl SessionRecord {
         f.extend(opt("pod", &self.pod));
         f.extend(opt("client", &self.client));
         f.extend(opt("name", &self.name));
+        f.extend(opt("video", &self.video));
         f.extend(opt("error", &self.error));
         f.extend(opt("artifactPrefix", &self.artifact_prefix));
         f.extend(self.started_ms.map(|v| ("startedMs", v.to_string())));
@@ -168,6 +171,7 @@ impl SessionRecord {
             pod: m.remove("pod"),
             client: m.remove("client"),
             name: m.remove("name"),
+            video: m.remove("video"),
             created_ms: num(m.remove("createdMs")).unwrap_or_default(),
             started_ms: num(m.remove("startedMs")),
             ended_ms: num(m.remove("endedMs")),
@@ -788,6 +792,7 @@ mod tests {
             state: "running".into(),
             pod: Some("pod-1".into()),
             name: Some("checkout works".into()),
+            video: Some("off".into()),
             created_ms: 5,
             started_ms: Some(6),
             artifacts: vec!["video.mp4".into()],
