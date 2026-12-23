@@ -22,9 +22,10 @@ has() { grep -q -- "$1" "$W/policy" || fail "$2"; }
 hasnt() { if grep -q -- "$1" "$W/policy"; then fail "$2"; fi; }
 
 # The whole policy is compared, so that no rule can be lost or widened unseen.
+# Helm versions differ in blank lines only, so those are left out.
 expect() {
   cat > "$W/expected"
-  sed -n '/^spec:/,/^---/p' "$W/policy" | grep -v '^---' > "$W/spec"
+  sed -n '/^spec:/,/^---/p' "$W/policy" | grep -v -e '^---' -e '^ *$' > "$W/spec"
   diff -u "$W/expected" "$W/spec" >&2 || fail "$1"
 }
 base() {
