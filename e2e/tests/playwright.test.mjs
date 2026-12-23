@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 import { chromium, firefox, webkit } from "playwright";
 import { api, eventually, finished, key, named, newest, page, refusedUpgrade, ws } from "./farm.mjs";
 import { kubectl, noKube } from "./kube.mjs";
@@ -46,9 +47,10 @@ for (const [how, open] of [
   ["the URL, over CDP", (name) =>
     chromium.connectOverCDP(`${ws}/cdp/chromium?token=${key}&name=${encodeURIComponent(name)}&video=off`)],
 ]) {
-  test(`a session can turn its recording off with ${how} and stay headed`, async () => {
+  test(`a session can turn its recording off with ${how} and stay headed`, async (t) => {
     const name = `e2e unrecorded ${how} ${Date.now()}`;
     const browser = await open(name);
+    t.after(() => browser.close()); // an open connection would keep a failed run from ending
     const p = await browser.newPage();
     await p.goto(page());
     assert.ok(!(await p.evaluate(() => navigator.userAgent)).includes("Headless"));
@@ -56,10 +58,11 @@ for (const [how, open] of [
     // The pod's own word: an unwanted video that is made and then thrown away would look the same
     // in the API.
     if (!noKube) {
-      const log = await eventually(() => kubectl(["logs", pod]).match(/.*session started.*/)?.[0], {
+      const started = () => stripVTControlCharacters(kubectl(["logs", pod])).match(/.*session started.*/)?.[0];
+      const log = await eventually(started, {
         what: "the pod's log line",
       });
-      assert.match(log, /recording\W+false/);
+      assert.match(log, /recording=false/);
     }
     await p.waitForTimeout(1200);
     await browser.close();

@@ -18,11 +18,17 @@ try {
 const skip = noKube || (!helm && "needs helm");
 
 const namespace = `hearth-e2e-net-${process.pid}`;
-const image = process.env.HEARTH_E2E_IMAGE ?? "hearth-browser:1.65";
+/** The farm's own browser image: it is on the node already, and has node. */
+function browserImage() {
+  const images = kubectl(["get", "pods", "-o", "jsonpath={.items[*].spec.containers[*].image}"]).split(/\s+/);
+  const image = images.find((i) => /(^|\/)hearth-browser[:@]/.test(i));
+  assert.ok(image, `no Playwright browser pod in the farm to take the image from: ${images.join(", ")}`);
+  return image;
+}
 const k = (args, input) => kubectl(args, { namespace, input });
 const labels = (component) => ({ "app.kubernetes.io/instance": "t", "app.kubernetes.io/component": component });
 
-const pod = (name, podLabels) => ({
+const pod = (name, image, podLabels) => ({
   apiVersion: "v1",
   kind: "Pod",
   metadata: { name, labels: podLabels },
@@ -52,11 +58,12 @@ after(() => {
 });
 
 test("allowPublic: false leaves a browser pod the gateway and DNS only", { skip }, async (t) => {
+  const image = browserImage();
   kubectl(["create", "namespace", namespace]);
   const items = [
-    pod("browser", labels("browser")),
-    pod("gateway", labels("gateway")),
-    pod("stranger", {}),
+    pod("browser", image, labels("browser")),
+    pod("gateway", image, labels("gateway")),
+    pod("stranger", image, {}),
   ];
   k(["apply", "-f", "-"], JSON.stringify({ apiVersion: "v1", kind: "List", items }));
   k(["wait", "--for=condition=Ready", "pod", "--all", "--timeout=120s"]);
