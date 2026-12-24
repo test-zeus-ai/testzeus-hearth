@@ -48,6 +48,7 @@ spec:
           ports:
             - { name: s3, containerPort: 8333 }
             - { name: master, containerPort: 9333 }
+            - { name: master-grpc, containerPort: 19333 }
           readinessProbe:
             tcpSocket: { port: s3 }
             periodSeconds: 5
@@ -74,6 +75,8 @@ spec:
   ports:
     - { name: s3, port: 8333, targetPort: s3 }
     - { name: master, port: 9333, targetPort: master }
+    # `weed shell` in the bucket job talks gRPC, always on the master's port + 10000.
+    - { name: master-grpc, port: 19333, targetPort: master-grpc }
 ---
 # Creates the artifact bucket. Safe to run again.
 apiVersion: batch/v1

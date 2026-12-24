@@ -148,4 +148,8 @@ echo "== a pool's node selector and tolerations reach its BrowserPool"
 has 'example.com/browsers: "true"' 'nodeSelector is missing'
 has 'effect: NoSchedule' 'the toleration is missing'
 
+echo "== the S3 store's Service has the gRPC port that the bucket job needs"
+"$HELM" template t "$CHART" -n hearth -s templates/s3.yaml | awk '/^kind: Service$/, /^---/' > "$W/policy"
+has 'port: 19333, targetPort: master-grpc' 'the bucket job cannot reach the store'
+
 echo "chart tests passed"

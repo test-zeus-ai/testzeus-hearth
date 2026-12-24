@@ -6,6 +6,11 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The job that creates the bucket of the bundled S3 store finishes. The store's Service lacked the
+  port the job talks to (19333), so its pod retried forever. Nothing was lost: the store creates the
+  bucket with the first upload.
+
 ## [0.5.0] - 2026-12-24
 
 This release is for farms whose browsers run on nodes of their own and may reach the web only
