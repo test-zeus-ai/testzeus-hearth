@@ -1,7 +1,7 @@
 {
   "name": "testzeus-hearth-mcp",
   "displayName": "TestZeus Hearth MCP server",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Registers the Hearth MCP server (hearth mcp) so Claude Code can check the farm, open and drive browsers, emulators and simulators, and find recorded sessions. Installs the testzeus-hearth skills too. Needs the hearth CLI.",
   "author": {
     "name": "TestZeus",
