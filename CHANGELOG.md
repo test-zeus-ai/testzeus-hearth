@@ -6,6 +6,18 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+This release is for farms whose browsers run on nodes of their own and may reach the web only
+through a proxy, and it can turn recording off for one session. Every default stays as it is.
+
+**Before you upgrade from 0.4.0:**
+- Apply the new CRD first, because Helm does not update CRDs. The
+  [configuration guide](docs/guide/configuration.md) has the command.
+- Check `browser.networkPolicy` in your values. A key that the documentation does not list now fails
+  the upgrade.
+- Update the browser images together with the gateway if you want to turn recording off.
+
 ### Added
 - `BrowserPool` takes `tolerations`, so browsers can run on nodes reserved for them with a taint.
   Changing them replaces idle pods, like `nodeSelector`. The CRD changed: apply
@@ -316,7 +328,8 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.2...v0.2.3
