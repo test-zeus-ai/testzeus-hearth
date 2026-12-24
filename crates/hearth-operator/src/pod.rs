@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use k8s_openapi::api::core::v1::{
     Capabilities, Container, ContainerPort, EmptyDirVolumeSource, EnvVar, EnvVarSource,
     HTTPGetAction, ObjectFieldSelector, Pod, PodSpec, Probe, ResourceRequirements, SeccompProfile,
-    SecurityContext, Volume, VolumeMount,
+    SecurityContext, Toleration, Volume, VolumeMount,
 };
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use k8s_openapi::apimachinery::pkg::util::intstr::IntOrString;
 use kube::Resource;
 use kube::api::ObjectMeta;
 
-use crate::crd::{BrowserPool, ProtocolName};
+use crate::crd::{BrowserPool, PodToleration, ProtocolName};
 
 pub const POOL_LABEL: &str = "hearth.testzeus.com/pool";
 pub const COMPONENT_LABEL: &str = "app.kubernetes.io/component";
@@ -97,6 +97,18 @@ pub fn image_for(pool: &BrowserPool, defaults: &PodDefaults) -> String {
                 .replace("{version}", &pool.spec.playwright_version),
             ProtocolName::Webdriver => defaults.webdriver_image.clone(),
         })
+}
+
+impl From<&PodToleration> for Toleration {
+    fn from(t: &PodToleration) -> Self {
+        Self {
+            key: t.key.clone(),
+            operator: t.operator.map(|o| o.as_str().to_string()),
+            value: t.value.clone(),
+            effect: t.effect.map(|e| e.as_str().to_string()),
+            toleration_seconds: t.toleration_seconds,
+        }
+    }
 }
 
 pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
@@ -222,6 +234,8 @@ pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
             enable_service_links: Some(false),
             termination_grace_period_seconds: Some(spec.max_session_seconds as i64 + 120),
             node_selector: (!spec.node_selector.is_empty()).then(|| spec.node_selector.clone()),
+            tolerations: (!spec.tolerations.is_empty())
+                .then(|| spec.tolerations.iter().map(Into::into).collect()),
             volumes: Some(vec![
                 Volume {
                     name: "shm".into(),
@@ -247,6 +261,7 @@ pub fn browser_pod(pool: &BrowserPool, defaults: &PodDefaults) -> Pod {
 mod tests {
     use super::*;
     use crate::crd::BrowserPoolSpec;
+    use crate::reconcile::template_hash;
 
     fn pool(image: Option<&str>) -> BrowserPool {
         let spec: BrowserPoolSpec = serde_json::from_value(serde_json::json!({
@@ -301,6 +316,40 @@ mod tests {
             image_for(&wd, &defaults()),
             "ghcr.io/example/hearth-browser-webdriver:1"
         );
+    }
+
+    #[test]
+    fn a_pool_can_keep_its_browsers_on_reserved_nodes() {
+        let plain = browser_pod(&pool(None), &defaults());
+        let before = plain.spec.clone().unwrap();
+        assert_eq!((before.node_selector, before.tolerations), (None, None));
+
+        let mut p = pool(None);
+        p.spec.node_selector = BTreeMap::from([("example.com/browsers".into(), "true".into())]);
+        p.spec.tolerations = serde_json::from_value(serde_json::json!([
+            {"key": "example.com/browsers", "operator": "Exists", "effect": "NoSchedule"},
+            {"key": "spot", "value": "yes", "effect": "NoExecute", "tolerationSeconds": 30}
+        ]))
+        .unwrap();
+        let pod = browser_pod(&p, &defaults());
+        let spec = pod.spec.clone().unwrap();
+        assert_eq!(spec.node_selector.unwrap()["example.com/browsers"], "true");
+        assert_eq!(
+            serde_json::to_value(spec.tolerations).unwrap(),
+            serde_json::json!([
+                {"key": "example.com/browsers", "operator": "Exists", "effect": "NoSchedule"},
+                {"key": "spot", "value": "yes", "effect": "NoExecute", "tolerationSeconds": 30}
+            ])
+        );
+        // Idle pods made before the change are replaced.
+        assert_ne!(template_hash(&pod), template_hash(&plain));
+    }
+
+    #[test]
+    fn a_toleration_kubernetes_would_refuse_is_refused_in_the_pool() {
+        let bad =
+            serde_json::json!({"engine": "chromium", "tolerations": [{"operator": "exists"}]});
+        assert!(serde_json::from_value::<BrowserPoolSpec>(bad).is_err());
     }
 
     #[test]

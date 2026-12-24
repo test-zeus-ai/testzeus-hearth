@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::model::Engine;
+use crate::model::{Engine, UnknownVideo, Video};
 
 /// The capabilities of a new-session body, flattened: `alwaysMatch` merged with the first
 /// `firstMatch` entry (what every driver ends up using), or legacy `desiredCapabilities`.
@@ -127,6 +127,16 @@ pub fn target(caps: &Map<String, Value>) -> Result<Target, String> {
     Ok(Target::Browser { engine, pool })
 }
 
+/// Whether to record the session, from `hearth:options.video`. Only the words count: a JSON `false`
+/// is refused like any other unknown value.
+pub fn video_from_caps(caps: &Map<String, Value>) -> Result<Video, UnknownVideo> {
+    match caps.get(HEARTH_OPTIONS).and_then(|o| o.get("video")) {
+        None => Ok(Video::On),
+        Some(Value::String(s)) => s.parse(),
+        Some(other) => Err(UnknownVideo::new(&other.to_string())),
+    }
+}
+
 /// A W3C error body: `{"value": {"error", "message", "stacktrace"}}`.
 pub fn error_body(error: &str, message: &str) -> Value {
     json!({ "value": { "error": error, "message": message, "stacktrace": "" } })
@@ -204,6 +214,18 @@ mod tests {
         caps.insert("browserName".into(), json!("chrome"));
         strip_farm_capabilities(&mut caps);
         assert_eq!(caps.len(), 1);
+    }
+
+    #[test]
+    fn hearth_options_turn_the_recording_off() {
+        let ask = |options: Value| {
+            video_from_caps(json!({ "hearth:options": options }).as_object().unwrap())
+        };
+        assert_eq!(video_from_caps(&Map::new()), Ok(Video::On));
+        assert_eq!(ask(json!({"name": "cart"})), Ok(Video::On));
+        assert_eq!(ask(json!({"video": "off"})), Ok(Video::Off));
+        assert!(ask(json!({"video": "no"})).is_err());
+        assert!(ask(json!({"video": false})).is_err());
     }
 
     #[test]

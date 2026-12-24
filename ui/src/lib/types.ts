@@ -44,6 +44,8 @@ export interface Session {
   client?: string;
   /** A name the client gave the session, e.g. the test case. */
   name?: string;
+  /** "off" when the client asked for no recording. */
+  video?: "off" | null;
   createdMs: number;
   startedMs?: number | null;
   endedMs?: number | null;

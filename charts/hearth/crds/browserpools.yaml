@@ -143,6 +143,76 @@
                     "minimum": 0.0,
                     "type": "integer"
                   },
+                  "tolerations": {
+                    "description": "Taints the browser pods may run beside, for nodes reserved for browsers.",
+                    "items": {
+                      "description": "A Kubernetes pod toleration. A type of its own rather than `k8s_openapi`'s, so that the CRD can\ncarry the API server's rules for a pod: a pool with a toleration that no pod may have would lose\nits idle pods and never get new ones. The rules across fields are below; the ones for the text\nof `key` and `value` are on the fields.",
+                      "properties": {
+                        "effect": {
+                          "description": "The taint's effect. Empty matches every effect.",
+                          "enum": [
+                            "NoSchedule",
+                            "PreferNoSchedule",
+                            "NoExecute",
+                            null
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "key": {
+                          "description": "The taint's key. Empty, with `operator: Exists`, matches every taint.",
+                          "maxLength": 317,
+                          "nullable": true,
+                          "pattern": "^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$",
+                          "type": "string"
+                        },
+                        "operator": {
+                          "description": "`Equal` (the default) compares `value`; `Exists` matches any value.",
+                          "enum": [
+                            "Equal",
+                            "Exists",
+                            null
+                          ],
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "tolerationSeconds": {
+                          "description": "With `effect: NoExecute`, how long a pod stays on a node that gets the taint.",
+                          "format": "int64",
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "value": {
+                          "description": "The taint's value, with `operator: Equal`.",
+                          "maxLength": 63,
+                          "nullable": true,
+                          "pattern": "^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object",
+                      "x-kubernetes-validations": [
+                        {
+                          "message": "operator Exists takes no value",
+                          "rule": "!has(self.value) || self.value == '' || !has(self.operator) || self.operator != 'Exists'"
+                        },
+                        {
+                          "message": "a toleration without a key needs operator Exists",
+                          "rule": "(has(self.key) && self.key != '') || (has(self.operator) && self.operator == 'Exists')"
+                        },
+                        {
+                          "message": "tolerationSeconds needs effect NoExecute",
+                          "rule": "!has(self.tolerationSeconds) || (has(self.effect) && self.effect == 'NoExecute')"
+                        },
+                        {
+                          "message": "the part of a key before the slash is at most 253 characters",
+                          "rule": "!has(self.key) || self.key.indexOf('/') <= 253"
+                        }
+                      ]
+                    },
+                    "maxItems": 32,
+                    "type": "array"
+                  },
                   "warm": {
                     "default": 1,
                     "description": "Idle pods kept ready for new sessions.",

@@ -7,8 +7,8 @@ use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use hearth_core::auth::hash_key;
-use hearth_core::model::SessionState;
-use hearth_core::store::{PodInfo, now_ms};
+use hearth_core::model::{NO_VIDEO, SessionState, VIDEO_NAMES, Video};
+use hearth_core::store::{PodInfo, SessionRecord, now_ms};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -124,11 +124,7 @@ pub async fn heartbeat(State(state): State<AppState>, pod: NodePod) -> Result<Re
 }
 
 /// The session the pod was given, if it is `id`.
-async fn own_session(
-    state: &AppState,
-    pod: &NodePod,
-    id: &str,
-) -> Result<hearth_core::store::SessionRecord, ApiError> {
+async fn own_session(state: &AppState, pod: &NodePod, id: &str) -> Result<SessionRecord, ApiError> {
     let given = state.store.pod(&pod.name).await?.and_then(|p| p.session);
     if given.as_deref() != Some(id) {
         return Err(ApiError::not_found("session"));
@@ -168,8 +164,22 @@ pub async fn artifact(
     req: Request,
 ) -> Result<Response, ApiError> {
     let s = own_session(&state, &pod, &id).await?;
+    check_wanted(&s, &name)?;
     crate::apps::store_artifact(&state, &s, &name, req.into_body()).await?;
     Ok(StatusCode::CREATED.into_response())
+}
+
+/// Refuses the recording of a session that asked for none: a browser pod older than the gateway
+/// records whatever it is told.
+fn check_wanted(s: &SessionRecord, name: &str) -> Result<(), ApiError> {
+    if s.video == Some(Video::Off) && VIDEO_NAMES.contains(&name) {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            NO_VIDEO,
+            "the client turned the recording of this session off",
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize, Default)]
@@ -205,4 +215,21 @@ pub async fn retire(State(state): State<AppState>, pod: NodePod) -> Result<Respo
         state.store.finish_pod(&pod.pool, &pod.name).await?;
     }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_video_nobody_wanted_is_not_stored() {
+        let mut s = SessionRecord::default();
+        assert!(check_wanted(&s, "video.mp4").is_ok());
+        s.video = Some(Video::Off);
+        for name in VIDEO_NAMES {
+            let err = check_wanted(&s, name).unwrap_err();
+            assert_eq!((err.status, err.code), (StatusCode::CONFLICT, "no_video"));
+        }
+        assert!(check_wanted(&s, "driver.log").is_ok());
+    }
 }

@@ -11,7 +11,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use hearth_core::model::Engine;
+use hearth_core::model::{Engine, Video};
 use hearth_core::proxy::{Refused, header_value, pick_headers, splice_websocket};
 use serde::Deserialize;
 use tokio::process::{Child, Command};
@@ -51,6 +51,8 @@ pub async fn wait_for_port(port: u16, what: &str) -> Result<()> {
 pub struct ConnectQuery {
     #[serde(default)]
     protocol: Option<String>,
+    /// Absent from a gateway that wants a recording.
+    video: Option<Video>,
 }
 
 /// `GET /session/{id}`: the gateway's WebSocket for a claimed session.
@@ -67,7 +69,7 @@ pub async fn connect(
     if let Err(e) = session::begin(&node, &id, true).await {
         return (StatusCode::CONFLICT, e.to_string()).into_response();
     }
-    match run(&node, &id, cdp, req).await {
+    match run(&node, &id, cdp, q.video, req).await {
         Ok(resp) => resp,
         Err(e) => {
             tracing::warn!(session = %id, error = %format!("{e:#}"), "session did not start");
@@ -82,7 +84,13 @@ pub async fn connect(
     }
 }
 
-async fn run(node: &Arc<Node>, id: &str, cdp: bool, mut req: Request) -> Result<Response> {
+async fn run(
+    node: &Arc<Node>,
+    id: &str,
+    cdp: bool,
+    video: Option<Video>,
+    mut req: Request,
+) -> Result<Response> {
     let headers = req.headers().clone();
     let (upstream, path, forward, headed) = if cdp {
         let (port, path) = launch_chromium(node).await?;
@@ -105,14 +113,14 @@ async fn run(node: &Arc<Node>, id: &str, cdp: bool, mut req: Request) -> Result<
             headed,
         )
     };
-    session::record(node, headed).await?;
+    let recording = session::record(node, headed, video).await?;
     let upgrade = hyper::upgrade::on(&mut req);
     let spliced = splice_websocket(upgrade, &headers, &upstream, &path, forward).await?;
     if let Some(a) = node.active.lock().await.as_mut() {
         a.abort = Some(spliced.abort.clone());
     }
     session::mark_running(node, id).await?;
-    tracing::info!(session = %id, cdp, headed, "session started");
+    tracing::info!(session = %id, cdp, headed, recording, "session started");
 
     let (node2, id2) = (node.clone(), id.to_string());
     let done = spliced.done;

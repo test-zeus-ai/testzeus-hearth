@@ -27,6 +27,7 @@ spec:
   scaleDownDelaySeconds: 300
   resources: { cpu: "1", memory: 2Gi, shm: 1Gi }
   nodeSelector: {}
+  tolerations: []
 ```
 
 | Field | Default | Meaning |
@@ -44,6 +45,7 @@ spec:
 | `resources.memory` | `2Gi` | Memory request and limit per pod |
 | `resources.shm` | `1Gi` | Size of `/dev/shm` (a memory-backed volume); browsers crash on big pages without it |
 | `nodeSelector` | `{}` | Where browser pods may run |
+| `tolerations` | `[]` | Taints browser pods may run beside: `key`, `operator` (`Equal` or `Exists`), `value`, `effect`, `tolerationSeconds`, as in a pod |
 
 A pool that is misconfigured (a `playwright` pool without a valid `playwrightVersion`, or a
 `webdriver` pool for WebKit) is skipped and the operator logs a warning.
@@ -146,6 +148,31 @@ mind.
 
 Use `nodeSelector` to keep browsers on a dedicated node group, sized so a node holds several pods
 (for example 8 CPU and 16 GiB for 6 to 7 default pods).
+
+To reserve those nodes, so nothing else is scheduled on them and browsers run nowhere else, taint
+them and give the pool both fields:
+
+```bash
+kubectl taint nodes <node> example.com/browsers=true:NoSchedule
+kubectl label nodes <node> example.com/browsers=true
+```
+
+```yaml
+pools:
+  - name: chromium
+    engine: chromium
+    playwrightVersion: "1.65"
+    nodeSelector: { example.com/browsers: "true" }
+    tolerations:
+      - { key: example.com/browsers, operator: Exists, effect: NoSchedule }
+```
+
+Changing either one replaces the idle pods; sessions that are running finish where they are.
+
+Whoever may write a `BrowserPool` decides where browsers run: a toleration with only
+`operator: Exists` passes every taint, those of control-plane and other reserved nodes included. Give
+that right only to people who may schedule pods on those nodes. Clients of the farm cannot choose a
+node.
 
 ## Upgrades replace idle pods
 

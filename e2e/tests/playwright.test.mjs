@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 import { chromium, firefox, webkit } from "playwright";
-import { api, finished, key, newest, page, refusedUpgrade, ws } from "./farm.mjs";
+import { api, eventually, finished, key, named, newest, page, refusedUpgrade, ws } from "./farm.mjs";
+import { kubectl, noKube } from "./kube.mjs";
 
 const connect = (type, extra = "") => type.connect(`${ws}/playwright/${type.name()}?token=${key}${extra}`);
 
@@ -33,6 +35,47 @@ test("a headless launch is honoured and has no video", async () => {
   const s = await finished((await newest((x) => x.engine === "chromium")).id);
   assert.equal(s.state, "done");
   assert.ok(!s.artifacts.includes("video.mp4"));
+});
+
+const byHeader = (extra) => (name) =>
+  chromium.connect(`${ws}/playwright/chromium?token=${key}`, { headers: { "x-hearth-name": name, ...extra } });
+
+for (const [how, open] of [
+  ["the header", byHeader({ "x-hearth-video": "off" })],
+  ["the URL", (name) => connect(chromium, `&name=${encodeURIComponent(name)}&video=off`)],
+  ["the URL, said twice", (name) => connect(chromium, `&name=${encodeURIComponent(name)}&video=off&video=on`)],
+  ["the URL, over CDP", (name) =>
+    chromium.connectOverCDP(`${ws}/cdp/chromium?token=${key}&name=${encodeURIComponent(name)}&video=off`)],
+]) {
+  test(`a session can turn its recording off with ${how} and stay headed`, async (t) => {
+    const name = `e2e unrecorded ${how} ${Date.now()}`;
+    const browser = await open(name);
+    t.after(() => browser.close()); // an open connection would keep a failed run from ending
+    const p = await browser.newPage();
+    await p.goto(page());
+    assert.ok(!(await p.evaluate(() => navigator.userAgent)).includes("Headless"));
+    const { id, pod } = await named(name);
+    // The pod's own word: an unwanted video that is made and then thrown away would look the same
+    // in the API.
+    if (!noKube) {
+      const started = () => stripVTControlCharacters(kubectl(["logs", pod])).match(/.*session started.*/)?.[0];
+      const log = await eventually(started, {
+        what: "the pod's log line",
+      });
+      assert.match(log, /recording=false/);
+    }
+    await p.waitForTimeout(1200);
+    await browser.close();
+    const s = await finished(id);
+    assert.equal(s.state, "done", s.error);
+    assert.equal(s.video, "off");
+    assert.deepEqual(s.artifacts, []);
+  });
+}
+
+test("a video setting the farm does not know is refused", async () => {
+  await assert.rejects(connect(chromium, "&video=no"), /400|use on or off/);
+  await assert.rejects(connect(chromium, "&video=off&video=no"), /400|use on or off/);
 });
 
 test("more sessions than warm browsers queue and all finish", async () => {

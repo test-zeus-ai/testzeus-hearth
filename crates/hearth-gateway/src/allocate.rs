@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
-use hearth_core::model::SessionState;
+use hearth_core::model::{SessionState, Video};
 use hearth_core::store::{Claim, PodInfo, SessionRecord, Store, now_ms};
 
 use crate::error::ApiError;
@@ -57,11 +57,30 @@ impl Drop for Pending {
     }
 }
 
-/// Who opened a session: the client's `User-Agent` and the name it gave the session.
-#[derive(Debug, Default)]
+/// Who opened a session, and what it said about it: the client's `User-Agent`, the name it gave
+/// the session, and whether it wants a recording.
+#[derive(Debug)]
 pub struct Client {
     pub user_agent: Option<String>,
     pub name: Option<String>,
+    pub video: Video,
+}
+
+/// The record of a session that starts to wait for a pod or a device.
+fn queued(id: &str, team: &str, pool: &Want, protocol: &str, client: Client) -> SessionRecord {
+    SessionRecord {
+        id: id.to_string(),
+        team: team.to_string(),
+        pool: pool.pool.to_string(),
+        engine: pool.kind.to_string(),
+        protocol: protocol.to_string(),
+        state: SessionState::Queued.as_str().into(),
+        client: client.user_agent,
+        name: client.name,
+        video: Some(client.video).filter(|v| *v == Video::Off),
+        created_ms: now_ms(),
+        ..Default::default()
+    }
 }
 
 /// The pool a session waits for: a browser pool or a device pool.
@@ -97,18 +116,7 @@ pub async fn allocate(
         .retry_after(10));
     }
     let id = uuid::Uuid::now_v7().simple().to_string();
-    let mut session = SessionRecord {
-        id: id.clone(),
-        team: team.to_string(),
-        pool: pool.pool.to_string(),
-        engine: pool.kind.to_string(),
-        protocol: protocol.to_string(),
-        state: SessionState::Queued.as_str().into(),
-        client: client.user_agent,
-        name: client.name,
-        created_ms: now_ms(),
-        ..Default::default()
-    };
+    let mut session = queued(&id, team, pool, protocol, client);
     let guard = Pending {
         store: store.clone(),
         pool: pool.pool.to_string(),
@@ -163,4 +171,28 @@ pub async fn allocate(
         pod,
         waited,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_record_keeps_that_no_recording_was_wanted() {
+        let pool = Want {
+            pool: "c65",
+            kind: "chromium",
+            queue_timeout_secs: 1,
+        };
+        let video = |video| {
+            let client = Client {
+                user_agent: None,
+                name: None,
+                video,
+            };
+            queued("s1", "t", &pool, "cdp", client).video
+        };
+        assert_eq!(video(Video::Off), Some(Video::Off));
+        assert_eq!(video(Video::On), None);
+    }
 }

@@ -1,6 +1,20 @@
-{{- if .Values.browser.networkPolicy.enabled }}
-# Browser pods: only the gateway may connect in. Out, they may reach the gateway, DNS and the
-# public internet, but not other private addresses (the cluster, cloud metadata, your VPC).
+{{- /* Only true and false count, as booleans or as text. Anything else fails: a value that looks like
+"no" must not leave the internet open. With --reuse-values the key may be missing. */}}
+{{- $net := .Values.browser.networkPolicy }}
+{{- $public := true }}
+{{- if not (kindIs "invalid" $net.allowPublic) }}
+{{- if not (has (toString $net.allowPublic) (list "true" "false")) }}
+{{- fail (printf "browser.networkPolicy.allowPublic: %q is not a setting; use true or false" (toString $net.allowPublic)) }}
+{{- end }}
+{{- $public = eq (toString $net.allowPublic) "true" }}
+{{- end }}
+{{- if not (or $public $net.enabled) }}
+{{- fail "browser.networkPolicy.allowPublic: false needs browser.networkPolicy.enabled: true; without the policy browsers reach every address" }}
+{{- end }}
+{{- if $net.enabled }}
+# Browser pods: only the gateway may connect in. Out, they may reach the gateway, DNS and (unless
+# allowPublic is false) the public internet, but not other private addresses (the cluster, cloud
+# metadata, your VPC) beyond the ones listed in the values.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -34,13 +48,28 @@ spec:
       ports:
         - { port: 53, protocol: UDP }
         - { port: 53, protocol: TCP }
+    {{- with $net }}
+    {{- /* A rule with an empty "to" would allow everything, so it is left out. */}}
+    {{- if or $public .allowCIDRs }}
     - to:
+        {{- if $public }}
         - ipBlock:
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
-        {{- range .Values.browser.networkPolicy.allowCIDRs }}
-        - ipBlock: { cidr: {{ . }} }
         {{- end }}
+        {{- range .allowCIDRs }}
+        - ipBlock: { cidr: {{ . | quote }} }
+        {{- end }}
+    {{- end }}
+    {{- range .extraEgress }}
+    {{- if not .to }}
+    {{- fail "browser.networkPolicy.extraEgress: every rule needs a \"to\"; a rule without one lets browsers reach every address" }}
+    {{- end }}
+    {{- end }}
+    {{- with .extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- end }}
 {{- end }}
 {{- if .Values.browser.networkPolicy.enabled }}
 ---

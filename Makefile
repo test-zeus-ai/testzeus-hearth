@@ -28,7 +28,8 @@ lint: ## fmt, clippy, cargo-deny, UI lint and typecheck, helm lint, shellcheck
 	cargo deny check
 	cd ui && npm run lint && npm run typecheck
 	helm lint charts/hearth
-	shellcheck -s sh install.sh scripts/test-install.sh
+	scripts/test-chart.sh
+	shellcheck -s sh install.sh scripts/test-install.sh scripts/test-chart.sh
 	cmp install.sh docs/install.sh
 
 .PHONY: fmt

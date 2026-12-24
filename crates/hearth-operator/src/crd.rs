@@ -56,6 +56,98 @@ pub struct BrowserPoolSpec {
     pub resources: PodResources,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub node_selector: BTreeMap<String, String>,
+    /// Taints the browser pods may run beside, for nodes reserved for browsers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 32))]
+    pub tolerations: Vec<PodToleration>,
+}
+
+/// A Kubernetes pod toleration. A type of its own rather than `k8s_openapi`'s, so that the CRD can
+/// carry the API server's rules for a pod: a pool with a toleration that no pod may have would lose
+/// its idle pods and never get new ones. The rules across fields are below; the ones for the text
+/// of `key` and `value` are on the fields.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(extend("x-kubernetes-validations" = [
+    {
+        "rule": "!has(self.value) || self.value == '' || !has(self.operator) || self.operator != 'Exists'",
+        "message": "operator Exists takes no value"
+    },
+    {
+        "rule": "(has(self.key) && self.key != '') || (has(self.operator) && self.operator == 'Exists')",
+        "message": "a toleration without a key needs operator Exists"
+    },
+    {
+        "rule": "!has(self.tolerationSeconds) || (has(self.effect) && self.effect == 'NoExecute')",
+        "message": "tolerationSeconds needs effect NoExecute"
+    },
+    {
+        "rule": "!has(self.key) || self.key.indexOf('/') <= 253",
+        "message": "the part of a key before the slash is at most 253 characters"
+    }
+]))]
+pub struct PodToleration {
+    /// The taint's key. Empty, with `operator: Exists`, matches every taint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(max = 317),
+        regex(
+            pattern = r"^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$"
+        )
+    )]
+    pub key: Option<String>,
+    /// `Equal` (the default) compares `value`; `Exists` matches any value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator: Option<TolerationOperator>,
+    /// The taint's value, with `operator: Equal`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(max = 63),
+        regex(pattern = r"^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$")
+    )]
+    pub value: Option<String>,
+    /// The taint's effect. Empty matches every effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<TaintEffect>,
+    /// With `effect: NoExecute`, how long a pod stays on a node that gets the taint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toleration_seconds: Option<i64>,
+}
+
+/// How a toleration compares with a taint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+pub enum TolerationOperator {
+    Equal,
+    Exists,
+}
+
+impl TolerationOperator {
+    /// The word a pod spec uses.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Equal => "Equal",
+            Self::Exists => "Exists",
+        }
+    }
+}
+
+/// What a taint does to a pod that does not tolerate it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+pub enum TaintEffect {
+    NoSchedule,
+    PreferNoSchedule,
+    NoExecute,
+}
+
+impl TaintEffect {
+    /// The word a pod spec uses.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoSchedule => "NoSchedule",
+            Self::PreferNoSchedule => "PreferNoSchedule",
+            Self::NoExecute => "NoExecute",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]

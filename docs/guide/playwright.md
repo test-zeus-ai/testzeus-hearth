@@ -179,8 +179,36 @@ The name is shown in the session list and on the session's page. It is up to 200
 control characters are removed. `GET /api/sessions?name=<name>` finds the sessions with that name,
 and each session has its own page at `<farm>/sessions/<id>`.
 
+## Turn the recording off
+
+A session is recorded unless you say no: send `x-hearth-video: off`, or `?video=off` in the URL if
+your client cannot set headers. It works for CDP sessions too.
+
+```js
+const browser = await chromium.connect(`${ws}/playwright/chromium`, {
+  headers: { Authorization: `Bearer ${key}`, "x-hearth-video": "off" },
+});
+```
+
+The browser still runs headed on the pod's virtual screen, and your team can still watch it live.
+The farm records and stores nothing: the session has no `video.mp4`, and the API shows it with
+`"video": "off"`. The values are `on` (the default) and `off`; any other is refused with
+`400 bad_video`, so a typing mistake never records a session you meant to keep private. When two
+places disagree, or one is sent twice, `off` wins.
+
+This is about the farm's own recording. What your test asks Playwright for (`recordVideo`, traces,
+screenshots) is made as usual, on your side.
+
+Gateways up to 0.4.0 do not know the setting and record without an error. If privacy depends on it,
+check that `GET /api/sessions/<id>` shows `"video": "off"` before you open a page.
+
+Browser images from 0.4.0 or before do not know it either. With a newer gateway they still record on
+the pod, and the gateway throws the recording away: nothing is stored, but the pod does the work.
+The default image tag is the Playwright version and not the Hearth release, so a node can keep an old
+image after an upgrade. Give the new image a tag of its own, or set the pull policy to `Always`.
+
 !!! note "Not built yet"
-    Passing farm-side session options in the URL or a `hearth-options` header (as sketched in the
+    Passing other farm-side session options in the URL or a `hearth-options` header (as sketched in the
     design) is not implemented. Use the context options above.
 
 ## Launch options and headless

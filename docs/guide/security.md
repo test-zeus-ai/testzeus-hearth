@@ -54,6 +54,17 @@ The chart adds three NetworkPolicies: the first two only with `browser.networkPo
 (the default), the one for Redis and storage always. Your cluster's network plugin must enforce
 NetworkPolicy for them to have any effect.
 
+Some clusters accept the policies and do not enforce them (Amazon EKS needs the network policy agent
+switched on, GKE needs Dataplane V2 or Calico). Check it once, from a running browser pod:
+
+```bash
+POD=$(kubectl -n hearth get pod -l app.kubernetes.io/component=browser -o name | head -1)
+try() { kubectl -n hearth exec "$POD" -- timeout 3 bash -c "</dev/tcp/$1/$2" && echo open || echo closed; }
+try hearth-gateway 80    # must be open, or the check itself does not work
+try 169.254.169.254 80   # cloud metadata: must be closed, always
+try example.com 443      # must be closed with allowPublic: false
+```
+
 **Browser pods**
 
 - In: only from gateway pods, on port 3000.
@@ -62,6 +73,39 @@ NetworkPolicy for them to have any effect.
 - `browser.networkPolicy.allowCIDRs` adds private ranges the browsers may reach, for example a
   staging environment in your VPC. Keep that list narrow: any page a test opens can reach those
   ranges too.
+
+#### Browsers without the public internet
+
+When every page must come through a proxy you run (for a fixed address, an allow list or a log),
+switch public addresses off and list only the proxy:
+
+```yaml
+browser:
+  networkPolicy:
+    allowPublic: false
+    extraEgress:
+      - to:
+          - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: proxy } }
+            podSelector: { matchLabels: { app: egress-proxy } }
+        ports: [{ port: 3128, protocol: TCP }]
+```
+
+A client then has to name the proxy in its launch options (`proxy`), its browser context or, with
+Selenium, the `proxy` capability; a session without one opens no page. The two settings are for
+browser pods; emulator pods keep public addresses.
+
+The chart fails to render when `allowPublic` is neither true nor false, or when it is false while the
+policy is turned off. It does not judge the rules in `extraEgress`: one for `0.0.0.0/0` opens
+everything again.
+
+Two things stay yours to close:
+
+- **What the proxy can reach.** The proxy makes the connections, so the blocks above no longer
+  protect anything it can reach. It must refuse private, link-local (cloud metadata) and cluster
+  addresses itself, after resolving the name, and should have an egress policy of its own.
+- **DNS.** Browser pods still ask cluster DNS, which usually resolves public names too. A page or a
+  compromised browser can send small amounts of data out in the names it looks up. If that matters
+  to you, stop cluster DNS from resolving public names for these pods.
 
 **Emulator pods**
 
@@ -138,7 +182,10 @@ defaults are open.
 
 Anyone with a team's key can watch that team's running sessions and send mouse, keyboard and touch
 input to them. Treat recordings and live views as being as sensitive as the pages your tests open:
-test accounts, not real customer data.
+test accounts, not real customer data. A client can
+[turn the recording off](playwright.md#turn-the-recording-off) for a browser session.
+Anyone with the team's key can do that, so a recording is a help for debugging and not an audit
+trail you can rely on.
 
 ## Artifacts
 

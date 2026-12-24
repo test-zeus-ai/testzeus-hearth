@@ -33,14 +33,16 @@ Every route the gateway serves. All of them are on the one farm URL.
 | `GET /cdp/{engine}` (WebSocket) | key | A CDP session; `engine` must be `chromium` |
 
 Query parameters: `token` (the key), `version` (`major.minor`, overrides the `User-Agent`), `pool`
-(a pool by name).
+(a pool by name), `name` and `video` (as the headers below).
 
 Headers read: `User-Agent` (client version), `x-playwright-browser` (must match `engine`),
 `x-playwright-launch-options` (JSON launch options; see [Playwright](playwright.md#launch-options-and-headless)).
+`x-hearth-name` ([names the session](playwright.md#name-the-session)) and `x-hearth-video`
+(`off` [turns the recording off](playwright.md#turn-the-recording-off)).
 Every `x-playwright-*` header is passed on to the browser pod.
 
 The gateway holds the upgrade while the request is queued. Refusals happen before the upgrade, as
-plain HTTP answers: `400 not_websocket`, `400 engine_mismatch`, `401 bad_key | missing_key`,
+plain HTTP answers: `400 not_websocket`, `400 engine_mismatch`, `400 bad_video`, `401 bad_key | missing_key`,
 `404 unknown_engine | no_cdp`, `428 no_pool`, `429 team_limit | pool_busy`, `502 pod_unreachable`.
 
 ## WebDriver (Selenium and Appium)
@@ -57,7 +59,10 @@ Served under `/wd/hub` and at the root, as Selenium Grid 4 does:
 The key is checked before the request body is read; a missing or unknown key answers a W3C
 `session not created` error with status 401. The new-session answer is the driver's own, with `value.sessionId` replaced by the farm's session
 id. Capabilities the gateway reads: `browserName`, `platformName`, `appium:deviceName`,
-`appium:platformVersion`, `appium:app`, and `hearth:options` (`{"pool": "<name>"}`). See
+`appium:platformVersion`, `appium:app`, and `hearth:options` (`{"pool": "<name>",
+"name": "<text>", "video": "off"}`). `video` is also read from the `x-hearth-video` header and from
+`?video=`; one `off` is enough. A value other than `on` and `off` answers `400 invalid argument`, and
+so does `off` for a device session. See
 [Selenium](selenium.md#capabilities) and [Mobile devices](devices.md#capabilities-the-farm-owns).
 
 ## The JSON API
@@ -126,6 +131,7 @@ The team's sessions, newest first. Query: `limit` (1 to 500, default 100), `stat
 ```
 
 - `engine` holds the platform (`android`, `ios`) for device sessions; `pod` holds the device id.
+- `video` is `off` when the client turned the recording off.
 - `protocol` is `playwright`, `cdp`, `webdriver` or `appium`.
 - Session records are kept for 7 days.
 
