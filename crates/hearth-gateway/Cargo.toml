@@ -9,6 +9,7 @@ license.workspace = true
 hearth-core.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 axum.workspace = true
 hyper.workspace = true
 http.workspace = true

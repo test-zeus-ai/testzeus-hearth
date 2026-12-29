@@ -160,4 +160,9 @@ has 'HEARTH_REACT_MS, value: "0"' '0 is lost'
 react --set operator.reactMs=null
 hasnt 'HEARTH_REACT_MS' 'set without a value'
 
+echo "== a stopping gateway gets its drain time, a hanging one does not"
+"$HELM" template t "$CHART" -n hearth -s templates/gateway.yaml --set gateway.drainSeconds=600 > "$W/policy"
+has '^      terminationGracePeriodSeconds: 630$' 'the pod has no time to drain'
+has '^            terminationGracePeriodSeconds: 30$' 'the liveness probe waits for the drain'
+
 echo "chart tests passed"

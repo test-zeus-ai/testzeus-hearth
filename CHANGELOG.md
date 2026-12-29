@@ -25,6 +25,12 @@ Less waiting for a browser. Clients connect as before, and every default stays a
 - A browser that is closing after its session no longer counts as one that is starting, so its
   replacement is made a little earlier.
 
+### Fixed
+- A stopping gateway lets its open Playwright and CDP sessions finish, for up to
+  `gateway.drainSeconds`, as the docs always said. It used to leave after about 10 seconds and cut
+  them. The upgrade to this version still stops the old gateway, so do it while nothing important
+  runs.
+
 ## [0.5.0] - 2026-12-24
 
 This release is for farms whose browsers run on nodes of their own and may reach the web only

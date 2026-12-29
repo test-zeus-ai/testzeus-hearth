@@ -165,6 +165,7 @@ async fn open(
     match splice_websocket(upgrade, &headers, &got.pod.addr, &path, forward).await {
         Ok(spliced) => {
             state.metrics.started(&pool.name);
+            state.open.spawn(spliced.done);
             Ok(spliced.response.map(Body::new))
         }
         Err(e) => {

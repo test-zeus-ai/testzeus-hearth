@@ -43,6 +43,7 @@ themselves when the farm has no device pools; chaos tests skip without `kubectl`
 | | App by URL | A device session with `appium:app` set to a URL is refused: `upload the app first` |
 | `chaos.test.mjs` | A browser pod killed mid-session | The session fails with `went away`, the team slot comes back, new sessions work |
 | | Redis restarted (state lost) | Sessions work again within 3 minutes |
+| | The gateway restarted mid-session | The session carries on, and the old gateway leaves once it is over |
 | | Operator and gateway restarted | Sessions work again within 3 minutes |
 
 ## Devices end to end (`e2e/run-devices.sh`)
