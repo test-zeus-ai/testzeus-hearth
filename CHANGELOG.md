@@ -6,8 +6,16 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
-Less waiting for a browser. Clients connect as before, and every default stays as it is. To use
-`warmBusyPercent`, apply `charts/hearth/crds` before upgrading, because Helm does not update CRDs.
+## [0.6.0] - 2026-12-29
+
+Less waiting for a browser, and a gateway restart no longer cuts open sessions. Clients connect as
+before, and every default stays as it is.
+
+**Before you upgrade from 0.5.0:**
+- Do it while nothing important runs. The old gateway still cuts its open sessions when it stops, one
+  last time.
+- To use `warmBusyPercent`, apply the new CRD first, because Helm does not update CRDs. The
+  [configuration guide](docs/guide/configuration.md) has the command.
 
 ### Added
 - `POST /api/pools/{name}/prepare` tells the farm that sessions are coming, and it gets browsers ready
@@ -28,8 +36,7 @@ Less waiting for a browser. Clients connect as before, and every default stays a
 ### Fixed
 - A stopping gateway lets its open Playwright and CDP sessions finish, for up to
   `gateway.drainSeconds`, as the docs always said. It used to leave after about 10 seconds and cut
-  them. The upgrade to this version still stops the old gateway, so do it while nothing important
-  runs.
+  them.
 
 ## [0.5.0] - 2026-12-24
 
@@ -353,7 +360,8 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.2.3...v0.3.0
