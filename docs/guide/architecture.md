@@ -42,15 +42,17 @@ control, artifact downloads and `/metrics`, and it is the only way browser pods 
 reach the farm's state and storage. All state is in Redis, so any replica can serve any session
 and replicas can come and go.
 
-**hearth-operator** runs one reconcile loop every 3 seconds. Each pass it:
+**hearth-operator** runs one reconcile loop every 3 seconds. In between it looks at the demand in
+Redis 5 times a second, and sizes a browser pool at once when its demand has grown. Each pass it:
 
 1. Publishes every `Team`'s session limit, the SHA-256 hashes of the API keys in Secrets labelled
    `hearth.testzeus.com/team`, and the hashes of agent tokens in Secrets labelled `hearth.testzeus.com/agent`.
 2. Publishes every `BrowserPool` and `DevicePool` for the gateway.
 3. Sizes each browser pool (and each `DevicePool` with `cluster:` set): deletes finished pods,
-   creates pods to cover the warm count plus the queue, removes idle pods above it after a delay,
-   replaces idle pods made from an older template, and removes pods that never register. Each new
-   browser pod gets its own name and a random token (`HEARTH_POD_TOKEN`), whose hash it records.
+   creates pods to cover the warm count, the queue and announced sessions, removes idle pods above
+   it after a delay, replaces idle pods made from an older template, and removes pods that never
+   register. Each new browser pod gets its own name and a random token (`HEARTH_POD_TOKEN`), whose
+   hash it records.
    See [Pools and scaling](pools-and-scaling.md).
 4. Fails sessions whose browser pod or emulator pod disappeared, and frees their team slots.
 5. Writes `ready`, `busy`, `starting` and `queued` counts into each pool's status.

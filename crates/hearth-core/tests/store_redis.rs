@@ -1,7 +1,7 @@
 //! Runs the Lua scripts against a real Redis. Set `HEARTH_TEST_REDIS=redis://127.0.0.1:6379`.
 
 use hearth_core::auth::random_token;
-use hearth_core::store::{Claim, PodInfo, Store};
+use hearth_core::store::{Claim, Notice, PodInfo, Store};
 
 async fn store() -> Option<Store> {
     let url = std::env::var("HEARTH_TEST_REDIS").ok()?;
@@ -27,9 +27,9 @@ fn pod(name: &str) -> PodInfo {
 #[tokio::test]
 async fn oldest_waiter_gets_the_pod_first() {
     let Some(s) = store().await else { return };
-    s.enqueue("p", "w1").await.unwrap();
+    s.enqueue("p", "t", "w1").await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    s.enqueue("p", "w2").await.unwrap();
+    s.enqueue("p", "t", "w2").await.unwrap();
     assert_eq!(
         s.claim("p", "w2", "s2").await.unwrap(),
         Claim::Waiting { position: 1 }
@@ -62,9 +62,9 @@ async fn oldest_waiter_gets_the_pod_first() {
 #[tokio::test]
 async fn a_waiter_that_stops_polling_loses_its_place() {
     let Some(s) = store().await else { return };
-    s.enqueue("p", "ghost").await.unwrap();
+    s.enqueue("p", "t", "ghost").await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    s.enqueue("p", "here").await.unwrap();
+    s.enqueue("p", "t", "here").await.unwrap();
     // The ghost's liveness key expires, but its queue entry is left behind.
     let url = std::env::var("HEARTH_TEST_REDIS").unwrap();
     let mut c = redis::Client::open(url)
@@ -99,7 +99,7 @@ async fn team_limit_is_enforced_atomically() {
 async fn retiring_a_claimed_pod_fails() {
     let Some(s) = store().await else { return };
     s.register_pod(&pod("c")).await.unwrap();
-    s.enqueue("p", "w").await.unwrap();
+    s.enqueue("p", "t", "w").await.unwrap();
     assert_eq!(
         s.claim("p", "w", "s").await.unwrap(),
         Claim::Pod("c".into())
@@ -151,7 +151,7 @@ async fn a_device_that_lost_its_session_is_given_back() {
     s.record_heartbeat(&heartbeat("mac-2", "mac-2-pix-1"), false)
         .await
         .unwrap();
-    s.enqueue("pix", "w").await.unwrap();
+    s.enqueue("pix", "t", "w").await.unwrap();
     assert_eq!(
         s.claim("pix", "w", "sess").await.unwrap(),
         Claim::Pod("mac-2-pix-1".into())
@@ -226,7 +226,7 @@ async fn a_pod_that_missed_heartbeats_comes_back_when_they_resume() {
         .query_async(&mut c)
         .await
         .unwrap();
-    s.enqueue("q", "w").await.unwrap();
+    s.enqueue("q", "t", "w").await.unwrap();
     assert_eq!(
         s.claim("q", "w", "x").await.unwrap(),
         Claim::Waiting { position: 0 }
@@ -389,7 +389,7 @@ async fn raw() -> redis::aio::MultiplexedConnection {
 /// Queues `w0`, `w1`, ... in that order and registers `pods` pods in pool `p`.
 async fn queue_and_pods(s: &Store, waiters: usize, pods: usize) {
     for i in 0..waiters {
-        s.enqueue("p", &format!("w{i}")).await.unwrap();
+        s.enqueue("p", "t", &format!("w{i}")).await.unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(3)).await;
     }
     for i in 0..pods {
@@ -571,4 +571,99 @@ async fn reading_many_devices_skips_pods_and_missing_records() {
     assert_eq!(s.sweep_silent_devices("pix", 1).await.unwrap(), 1);
     assert_eq!(s.pool_counts("pix").await.unwrap().ready, 0);
     assert_eq!(s.sweep_silent_devices("pix", 1).await.unwrap(), 0);
+}
+
+fn notice<'a>(team: &'a str, id: &'a str, sessions: u64) -> Notice<'a> {
+    Notice {
+        team,
+        id,
+        sessions,
+        ttl_ms: 60_000,
+        team_cap: 10,
+        pool_cap: 10,
+        other_pools: &[],
+    }
+}
+
+async fn expected(s: &Store) -> u64 {
+    s.pool_demands(&["p"]).await.unwrap()[0].expected
+}
+
+#[tokio::test]
+async fn announced_sessions_count_down_as_the_team_arrives() {
+    let Some(s) = store().await else { return };
+    assert_eq!(
+        s.expect_sessions("p", &notice("a", "run", 3))
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(expected(&s).await, 3);
+    // Another team's session is not the one announced.
+    s.enqueue("p", "b", "w").await.unwrap();
+    assert_eq!(expected(&s).await, 3);
+    for (i, left) in [2, 1, 0, 0].into_iter().enumerate() {
+        s.enqueue("p", "a", &format!("w{i}")).await.unwrap();
+        assert_eq!(expected(&s).await, left);
+    }
+    assert_eq!(s.pool_counts("p").await.unwrap().queued, 5);
+}
+
+#[tokio::test]
+async fn a_notice_with_the_same_id_replaces_only_its_teams() {
+    let Some(s) = store().await else { return };
+    for (team, id, n) in [("a", "run", 3), ("a", "run2", 1), ("b", "run", 2)] {
+        s.expect_sessions("p", &notice(team, id, n)).await.unwrap();
+    }
+    assert_eq!(expected(&s).await, 6);
+    s.expect_sessions("p", &notice("a", "run", 1))
+        .await
+        .unwrap();
+    assert_eq!(expected(&s).await, 4);
+    // None: withdrawn.
+    s.expect_sessions("p", &notice("a", "run", 0))
+        .await
+        .unwrap();
+    assert_eq!(expected(&s).await, 3);
+}
+
+#[tokio::test]
+async fn notices_stay_within_the_teams_and_the_pools_limits() {
+    let Some(s) = store().await else { return };
+    let capped = |team, id, sessions, team_cap| Notice {
+        team_cap,
+        ..notice(team, id, sessions)
+    };
+    let ask = async |n: Notice<'_>| s.expect_sessions("p", &n).await.unwrap();
+    assert_eq!(ask(capped("a", "1", 5, 2)).await, 2);
+    // A second notice does not get around the team's limit.
+    assert_eq!(ask(capped("a", "2", 5, 2)).await, 0);
+    assert_eq!(ask(capped("b", "1", 50, 50)).await, 8);
+    assert_eq!(expected(&s).await, 10);
+    // Nor does a notice for another pool.
+    let elsewhere = async |team, team_cap| {
+        let n = Notice {
+            other_pools: &["p"],
+            ..capped(team, "1", 5, team_cap)
+        };
+        s.expect_sessions("q", &n).await.unwrap()
+    };
+    assert_eq!(elsewhere("a", 3).await, 1);
+    assert_eq!(elsewhere("c", 3).await, 3);
+}
+
+#[tokio::test]
+async fn a_notice_runs_out() {
+    let Some(s) = store().await else { return };
+    let short = Notice {
+        ttl_ms: 1000,
+        ..notice("a", "short", 2)
+    };
+    s.expect_sessions("p", &notice("a", "long", 1))
+        .await
+        .unwrap();
+    s.expect_sessions("p", &short).await.unwrap();
+    assert_eq!(expected(&s).await, 3);
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    assert_eq!(expected(&s).await, 1);
 }

@@ -148,4 +148,21 @@ echo "== a pool's node selector and tolerations reach its BrowserPool"
 has 'example.com/browsers: "true"' 'nodeSelector is missing'
 has 'effect: NoSchedule' 'the toleration is missing'
 
+echo "== operator.reactMs reaches the operator, 0 and none included"
+react() {
+  "$HELM" template t "$CHART" -n hearth -s templates/operator.yaml "$@" > "$W/policy"
+}
+react
+has 'HEARTH_REACT_MS, value: "200"' 'the default is missing'
+react --set operator.reactMs=0
+has 'HEARTH_REACT_MS, value: "0"' '0 is lost'
+# What an upgrade with --reuse-values from an older chart gives.
+react --set operator.reactMs=null
+hasnt 'HEARTH_REACT_MS' 'set without a value'
+
+echo "== a stopping gateway gets its drain time, a hanging one does not"
+"$HELM" template t "$CHART" -n hearth -s templates/gateway.yaml --set gateway.drainSeconds=600 > "$W/policy"
+has '^      terminationGracePeriodSeconds: 630$' 'the pod has no time to drain'
+has '^            terminationGracePeriodSeconds: 30$' 'the liveness probe waits for the drain'
+
 echo "chart tests passed"

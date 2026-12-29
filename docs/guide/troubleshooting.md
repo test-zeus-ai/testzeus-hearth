@@ -108,10 +108,16 @@ common first:
 - The cluster cannot schedule more browser pods. `kubectl -n hearth get pods` shows them
   `Pending`; `kubectl describe pod` says why (no CPU or memory, node selector matches nothing).
   Add nodes or let your node autoscaler do it.
-- Pods start slowly because each new node pulls the browser image (over 1 GB). Raise `warm`, or
-  pre-pull the image on your nodes.
+- Pods start slowly because each new node pulls the browser image (over 1 GB). Raise `warm`,
+  pre-pull the image on your nodes, or announce the sessions with a
+  [heads-up](pools-and-scaling.md#a-heads-up-before-the-sessions).
 
 Raise `queueTimeoutSeconds` on the pool if waiting longer is fine for your CI.
+
+### `seconds must be 1 to 900; send the notice again to keep it longer`
+
+`400 bad_prepare`, from `POST /api/pools/{name}/prepare`. The message names the field: `seconds`, `id`
+(1 to 64 letters, digits, `-`, `_` or `.`), or `sessions`, which may be `0` only together with an `id`.
 
 ## Sessions that end early
 

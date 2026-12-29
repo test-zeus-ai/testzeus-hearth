@@ -100,7 +100,28 @@ Browser pools, then device pools:
 ]
 ```
 
-`leased` is the number of browsers or devices serving a session.
+`leased` is the number of browsers or devices serving a session. `expected` is there when sessions
+have been announced (next route) and have not started.
+
+### `POST /api/pools/{name}/prepare` (key)
+
+A [heads-up](pools-and-scaling.md#a-heads-up-before-the-sessions) that sessions are coming, so that
+browsers are ready for them. Browser pools only. Optional: clients connect the same way with or
+without it.
+
+```json
+{"sessions": 4, "seconds": 300, "id": "nightly"}
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `sessions` | (required) | How many sessions are coming; `0` withdraws the notice with this `id` |
+| `seconds` | `300` | How long the notice counts, 1 to 900 |
+| `id` | made up | 1 to 64 letters, digits, `-`, `_` or `.`. The same `id` again replaces the team's notice for this pool |
+
+`202` answers `{"pool", "id", "sessions", "seconds"}`, where `sessions` is what is left after the
+team's and the pool's limits. Refusals: `400 bad_prepare`, `404 not_found` (no browser pool of that
+name). A field that is not in the table, or of the wrong type, is a `bad_prepare` too.
 
 ### `GET /api/sessions` (key)
 

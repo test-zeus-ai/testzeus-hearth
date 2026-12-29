@@ -48,6 +48,7 @@ With TLS in front, clients use `https://` and `wss://` URLs; nothing else change
 
 | Value | Default | Meaning |
 | --- | --- | --- |
+| `operator.reactMs` | `200` | How often, in milliseconds, the operator looks for new demand between its 3-second passes (`HEARTH_REACT_MS`); `0` turns it off |
 | `operator.resources` | requests `50m` CPU, `64Mi`; limit `256Mi` | Operator container resources |
 
 The operator always runs one replica; its loop is idempotent, so a restart just picks up.

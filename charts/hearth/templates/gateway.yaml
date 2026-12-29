@@ -41,6 +41,8 @@ spec:
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
+            # A gateway that hangs is restarted soon: it does not get the time to finish sessions.
+            terminationGracePeriodSeconds: 30
           lifecycle:
             # Let the Service stop sending new connections before the gateway stops accepting.
             preStop:

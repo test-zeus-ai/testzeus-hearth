@@ -27,6 +27,7 @@ else). Each gateway replica counts its own requests, so scrape every pod, not th
 | `hearth_pool_ready` | gauge | `pool`, `kind` | Idle browsers or devices ready for a session |
 | `hearth_pool_busy` | gauge | `pool`, `kind` | Browsers or devices serving a session |
 | `hearth_pool_queued` | gauge | `pool`, `kind` | Session requests waiting |
+| `hearth_pool_expected` | gauge | `pool`, `kind` | Sessions announced with a [heads-up](pools-and-scaling.md#a-heads-up-before-the-sessions) that have not started |
 
 `kind` is `browser` or `device`. The pool gauges are read from Redis at scrape time, so every
 replica reports the same values; aggregate them with `max`, not `sum`.
@@ -135,7 +136,9 @@ What happens:
   one gateway up during node drains. A stopping gateway first waits 10 s so the Service stops sending
   it new connections, then stops accepting and keeps proxying open sessions for up to
   `gateway.drainSeconds` (one hour by default). Lower it if you prefer faster rollouts over
-  letting long sessions finish.
+  letting long sessions finish. It leaves as soon as the last one is over. A load balancer in front
+  may cut connections to a stopping gateway sooner: raise its deregistration (draining) delay too.
+  A gateway that hangs (it fails its liveness probe) is restarted within about 30 s, sessions or not.
 - **Operator**: replaced (one replica). Pools keep running meanwhile; nothing scales for a few
   seconds.
 - **Browser pods**: idle pods from the old template are replaced at once; busy pods finish their

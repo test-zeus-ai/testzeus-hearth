@@ -36,11 +36,14 @@ themselves when the farm has no device pools; chaos tests skip without `kubectl`
 | | Pools | `/api/pools` lists Playwright and WebDriver pools |
 | | Live view, take control, stop | The MJPEG stream has JPEG frames; text typed over the control WebSocket reaches the page; `DELETE` ends the session as `stopped by a user` |
 | | Team isolation | Another team's session id answers `404` |
+| `prepare.test.mjs` | A heads-up before the sessions | Browsers are ready first and every session gets one; the notice is used up, replaced by its `id`, withdrawn, and held to the team's limit |
+| | `warmBusyPercent` | The API server takes 0 to 200 |
 | `limits.test.mjs` | A team limited to one session | The second session gets `429` with `Retry-After` and `limit of 1`; the slot comes back after the first ends |
 | `apps.test.mjs` | App upload | Upload by content gives `hearth:app:<sha256>` and lists it; `.ipa` and empty uploads are `400` |
 | | App by URL | A device session with `appium:app` set to a URL is refused: `upload the app first` |
 | `chaos.test.mjs` | A browser pod killed mid-session | The session fails with `went away`, the team slot comes back, new sessions work |
 | | Redis restarted (state lost) | Sessions work again within 3 minutes |
+| | The gateway restarted mid-session | The session carries on, and the old gateway leaves once it is over |
 | | Operator and gateway restarted | Sessions work again within 3 minutes |
 
 ## Devices end to end (`e2e/run-devices.sh`)

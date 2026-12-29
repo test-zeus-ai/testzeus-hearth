@@ -26,12 +26,13 @@ use axum::http::StatusCode;
 use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
 use axum::routing::{any, get, post, put};
-use axum::serve::ListenerExt;
+use axum::serve::{Listener, ListenerExt};
 use clap::Parser;
 use hearth_core::storage::{StorageConfig, open};
 use hearth_core::store::Store;
 use hearth_core::telemetry;
 use object_store::ObjectStore;
+use tokio_util::task::TaskTracker;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -61,6 +62,9 @@ pub struct AppState {
     pub metrics: metrics::Metrics,
     /// For calls to browser pods, agents and Appium servers.
     pub http: reqwest::Client,
+    /// The WebSockets this gateway carries. The HTTP server forgets a connection once it is a
+    /// WebSocket, so whoever opens one adds it here, before answering the request.
+    pub open: TaskTracker,
 }
 
 #[tokio::main]
@@ -75,7 +79,9 @@ async fn main() -> Result<()> {
             .connect_timeout(Duration::from_secs(10))
             .pool_idle_timeout(Duration::from_secs(60))
             .build()?,
+        open: TaskTracker::new(),
     };
+    let open = state.open.clone();
     tokio::spawn(devices::reaper(state.clone()));
     tokio::spawn(usage::snapshots(state.clone()));
     let app = router(state, &cli.ui_dir);
@@ -86,10 +92,32 @@ async fn main() -> Result<()> {
     let listener = listener.tap_io(|tcp| {
         let _ = tcp.set_nodelay(true);
     });
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal(Duration::from_secs(cli.drain_secs)))
-        .await?;
+    let stop = shutdown_signal(Duration::from_secs(cli.drain_secs));
+    serve(listener, app, open, stop).await?;
     telemetry::shutdown();
+    Ok(())
+}
+
+/// Serves until `stop`, then takes no new connections and returns once the requests under way and
+/// the `open` WebSockets have ended.
+async fn serve<L>(
+    listener: L,
+    app: Router,
+    open: TaskTracker,
+    stop: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()>
+where
+    L: Listener,
+    L::Addr: std::fmt::Debug,
+{
+    axum::serve(listener, app)
+        .with_graceful_shutdown(stop)
+        .await?;
+    open.close();
+    if !open.is_empty() {
+        tracing::info!(open = open.len(), "waiting for open sessions");
+    }
+    open.wait().await;
     Ok(())
 }
 
@@ -116,6 +144,7 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .route("/auth/logout", post(auth::logout))
         .route("/me", get(api::me))
         .route("/pools", get(api::pools))
+        .route("/pools/{name}/prepare", post(api::prepare))
         .route("/sessions", get(api::sessions))
         .route("/sessions/{id}", get(api::session).delete(live::stop))
         .route("/sessions/{id}/live", get(live::live))
@@ -224,8 +253,7 @@ async fn ready(State(s): State<AppState>) -> impl IntoResponse {
     }
 }
 
-/// Stops accepting new connections on SIGTERM. Open WebSockets are spliced in background tasks,
-/// so they keep running; the process lingers up to `drain` for them before exiting.
+/// Resolves on SIGTERM. Whatever is still open `drain` later is cut: the process exits.
 async fn shutdown_signal(drain: Duration) {
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .expect("cannot listen for SIGTERM");
@@ -241,4 +269,94 @@ async fn shutdown_signal(drain: Duration) {
         tokio::time::sleep(drain).await;
         std::process::exit(0);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::extract::Request;
+    use hearth_core::proxy::splice_websocket;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::oneshot;
+    use tokio::time::timeout;
+
+    use super::*;
+
+    /// Reads one HTTP head, up to the empty line.
+    async fn read_head(s: &mut TcpStream) -> String {
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(s.read_u8().await.unwrap());
+        }
+        String::from_utf8(head).unwrap()
+    }
+
+    /// A browser pod that takes one WebSocket and sends back every byte.
+    async fn echo_pod() -> String {
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            read_head(&mut s).await;
+            s.write_all(
+                b"HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\n\
+                  upgrade: websocket\r\nsec-websocket-accept: x\r\n\r\n",
+            )
+            .await
+            .unwrap();
+            let (mut r, mut w) = s.split();
+            let _ = tokio::io::copy(&mut r, &mut w).await;
+        });
+        addr
+    }
+
+    #[tokio::test]
+    async fn a_stopping_gateway_waits_for_open_sessions() {
+        let pod = echo_pod().await;
+        let open = TaskTracker::new();
+        let sessions = open.clone();
+        let app = Router::new().route(
+            "/",
+            get(async move |mut req: Request| {
+                let headers = req.headers().clone();
+                let client = hyper::upgrade::on(&mut req);
+                let spliced = splice_websocket(client, &headers, &pod, "/", Default::default())
+                    .await
+                    .unwrap();
+                sessions.spawn(spliced.done);
+                spliced.response.map(Body::new)
+            }),
+        );
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        let (stop, stopped) = oneshot::channel::<()>();
+        let mut gateway = tokio::spawn(serve(l, app, open, async {
+            let _ = stopped.await;
+        }));
+
+        let mut client = TcpStream::connect(addr).await.unwrap();
+        client
+            .write_all(
+                b"GET / HTTP/1.1\r\nhost: x\r\nconnection: upgrade\r\nupgrade: websocket\r\n\
+                  sec-websocket-version: 13\r\nsec-websocket-key: x\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        assert!(read_head(&mut client).await.starts_with("HTTP/1.1 101"));
+
+        stop.send(()).unwrap();
+        let early = timeout(Duration::from_millis(300), &mut gateway).await;
+        assert!(early.is_err(), "the gateway left an open session behind");
+        assert!(TcpStream::connect(addr).await.is_err(), "takes no new ones");
+        let mut back = [0; 4];
+        client.write_all(b"ping").await.unwrap();
+        client.read_exact(&mut back).await.unwrap();
+        assert_eq!(&back, b"ping");
+
+        // The last session is over: nothing to wait for any more.
+        drop(client);
+        let end = timeout(Duration::from_secs(5), gateway).await;
+        end.expect("the gateway did not stop").unwrap().unwrap();
+    }
 }

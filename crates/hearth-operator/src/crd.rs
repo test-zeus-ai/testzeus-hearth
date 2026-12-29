@@ -40,6 +40,11 @@ pub struct BrowserPoolSpec {
     /// Idle pods kept ready for new sessions.
     #[serde(default = "default_warm")]
     pub warm: u32,
+    /// Idle pods kept for every 100 busy ones, when that is more than `warm`: the next sessions of
+    /// a test run find a browser waiting, and an idle farm keeps none. 0 turns it off.
+    #[serde(default)]
+    #[schemars(range(max = 200))]
+    pub warm_busy_percent: u32,
     /// Most sessions the pool runs at once.
     #[serde(default = "default_max_sessions")]
     pub max_sessions: u32,

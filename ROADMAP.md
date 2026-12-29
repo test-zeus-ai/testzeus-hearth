@@ -34,7 +34,7 @@ Planned features, from the "not built yet" notes in the guides:
 
 - Per-team fairness inside a pool's queue.
 - `GET /api/queue` with queue position and ETA.
-- Growing the warm pool from recent bursts ([Pools and scaling](docs/guide/pools-and-scaling.md)).
+- Growing the warm pool from past bursts ([Pools and scaling](docs/guide/pools-and-scaling.md)).
 
 **Teams and devices**
 

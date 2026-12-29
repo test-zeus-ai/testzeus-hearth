@@ -6,6 +6,31 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+Less waiting for a browser. Clients connect as before, and every default stays as it is. To use
+`warmBusyPercent`, apply `charts/hearth/crds` before upgrading, because Helm does not update CRDs.
+
+### Added
+- `POST /api/pools/{name}/prepare` tells the farm that sessions are coming, and it gets browsers ready
+  for them. It is optional and reserves nothing. See
+  [Pools and scaling](docs/guide/pools-and-scaling.md#a-heads-up-before-the-sessions).
+- `BrowserPool` takes `warmBusyPercent`: spare browsers in step with the busy ones, and none on an
+  idle farm. `0`, the default, turns it off.
+- `expected` in `GET /api/pools` (only when there is something to say) and the
+  `hearth_pool_expected` metric: sessions announced and not started.
+
+### Changed
+- The operator sizes a browser pool within a fraction of a second when its demand grows, instead of
+  at its next 3-second pass. The limit of 10 new pods per pool in 3 seconds stays.
+  `operator.reactMs: 0` turns this off.
+- A browser that is closing after its session no longer counts as one that is starting, so its
+  replacement is made a little earlier.
+
+### Fixed
+- A stopping gateway lets its open Playwright and CDP sessions finish, for up to
+  `gateway.drainSeconds`, as the docs always said. It used to leave after about 10 seconds and cut
+  them. The upgrade to this version still stops the old gateway, so do it while nothing important
+  runs.
+
 ## [0.5.0] - 2026-12-24
 
 This release is for farms whose browsers run on nodes of their own and may reach the web only

@@ -126,7 +126,7 @@ pub async fn allocate(
     };
     store.save_session(&session).await?;
     store.mark_waiting(&id).await?;
-    store.enqueue(pool.pool, &id).await?;
+    store.enqueue(pool.pool, team, &id).await?;
 
     let started = Instant::now();
     let deadline = started + Duration::from_secs(pool.queue_timeout_secs);

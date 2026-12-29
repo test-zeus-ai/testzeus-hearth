@@ -69,6 +69,10 @@ impl Keys {
     pub fn queue(&self, pool: &str) -> String {
         self.k(&format!("pool:{pool}:queue"))
     }
+    /// Sessions announced ahead of time: see [`Store::expect_sessions`].
+    pub fn expected(&self, pool: &str) -> String {
+        self.k(&format!("pool:{pool}:expected"))
+    }
     pub fn waiter(&self, id: &str) -> String {
         self.k(&format!("waiter:{id}"))
     }
@@ -191,6 +195,23 @@ pub struct PoolDemand {
     pub counts: PoolCounts,
     /// When the longest-waiting client joined the queue.
     pub oldest_waiter_ms: Option<u64>,
+    /// Sessions announced with [`Store::expect_sessions`] that have not started yet.
+    pub expected: u64,
+}
+
+/// A team's word that it is about to open sessions.
+#[derive(Debug, Clone, Copy)]
+pub struct Notice<'a> {
+    pub team: &'a str,
+    /// Names the notice within the team; must not contain `|`.
+    pub id: &'a str,
+    pub sessions: u64,
+    pub ttl_ms: u64,
+    /// Most sessions all of the team's notices may count for, in this pool and `other_pools`.
+    pub team_cap: u64,
+    /// Most sessions the notices of all teams may count for in this pool.
+    pub pool_cap: u64,
+    pub other_pools: &'a [&'a str],
 }
 
 /// Counts the operator sizes a pool from.
@@ -265,6 +286,45 @@ while true do
     return {1, pod}
   end
 end
+"#;
+
+// KEYS: expected, the other pools' expected. ARGV: now, ttl ms, sessions, team prefix, notice prefix, team cap, pool cap.
+// Replaces the team's notice of that name. Members are `team|notice|n`, scored by when they run
+// out; the pool cap bounds how many there are, and so the loop.
+const EXPECT: &str = r#"
+local now, ttl, team, notice = tonumber(ARGV[1]), tonumber(ARGV[2]), ARGV[4], ARGV[5]
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+local all, mine = 0, 0
+for _, m in ipairs(redis.call('ZRANGE', KEYS[1], 0, -1)) do
+  if string.sub(m, 1, #notice) == notice then
+    redis.call('ZREM', KEYS[1], m)
+  else
+    all = all + 1
+    if string.sub(m, 1, #team) == team then mine = mine + 1 end
+  end
+end
+for k = 2, #KEYS do
+  for _, m in ipairs(redis.call('ZRANGEBYSCORE', KEYS[k], '(' .. ARGV[1], '+inf')) do
+    if string.sub(m, 1, #team) == team then mine = mine + 1 end
+  end
+end
+local add = math.min(tonumber(ARGV[3]), tonumber(ARGV[6]) - mine, tonumber(ARGV[7]) - all)
+if add <= 0 then return 0 end
+for i = 1, add do redis.call('ZADD', KEYS[1], now + ttl, notice .. i) end
+if redis.call('PTTL', KEYS[1]) < ttl then redis.call('PEXPIRE', KEYS[1], ttl) end
+return add
+"#;
+
+// KEYS: expected. ARGV: now, team prefix. Takes one off the team's notices, the oldest first.
+const ARRIVED: &str = r#"
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+for _, m in ipairs(redis.call('ZRANGE', KEYS[1], 0, -1)) do
+  if string.sub(m, 1, #ARGV[2]) == ARGV[2] then
+    return redis.call('ZREM', KEYS[1], m)
+  end
+end
+return 0
 "#;
 
 // KEYS: session, team active counter. ARGV: state, ended ms, error ('' for none).
@@ -383,18 +443,21 @@ impl Store {
         if pools.is_empty() {
             return Ok(Vec::new());
         }
+        let now = now_ms();
         let mut pipe = redis::pipe();
         for pool in pools {
             pipe.scard(self.keys.ready(pool))
                 .scard(self.keys.leased(pool))
                 .zcard(self.keys.queue(pool))
-                .zrange_withscores(self.keys.queue(pool), 0, 0);
+                .zrange_withscores(self.keys.queue(pool), 0, 0)
+                .zcount(self.keys.expected(pool), now, "+inf");
         }
-        // One flat reply per command; read them back four at a time.
+        // One flat reply per command; read them back five at a time.
         let replies: Vec<redis::Value> = pipe.query_async(&mut self.c()).await?;
         let mut replies = replies.into_iter();
         let mut out = Vec::with_capacity(pools.len());
-        while let (Some(ready), Some(leased), Some(queued), Some(oldest)) = (
+        while let (Some(ready), Some(leased), Some(queued), Some(oldest), Some(expected)) = (
+            replies.next(),
             replies.next(),
             replies.next(),
             replies.next(),
@@ -408,6 +471,7 @@ impl Store {
                     queued: redis::from_redis_value(queued)?,
                 },
                 oldest_waiter_ms: oldest.first().map(|(_, score)| *score as u64),
+                expected: redis::from_redis_value(expected)?,
             });
         }
         Ok(out)
@@ -514,8 +578,11 @@ impl Store {
 
     // ---- queue and claim (gateway) ----
 
-    pub async fn enqueue(&self, pool: &str, waiter: &str) -> Result<()> {
+    /// Puts a session of the team in the queue. If the team announced it, it counts there from now
+    /// on and no longer as expected: both change in one step, so nobody sees it twice.
+    pub async fn enqueue(&self, pool: &str, team: &str, waiter: &str) -> Result<()> {
         let _: () = redis::pipe()
+            .atomic()
             .cmd("ZADD")
             .arg(self.keys.queue(pool))
             .arg("NX")
@@ -528,9 +595,38 @@ impl Store {
             .arg("PX")
             .arg(WAITER_TTL_MS)
             .ignore()
+            .cmd("EVAL")
+            .arg(ARRIVED)
+            .arg(1)
+            .arg(self.keys.expected(pool))
+            .arg(now_ms())
+            .arg(format!("{team}|"))
+            .ignore()
             .query_async(&mut self.c())
             .await?;
         Ok(())
+    }
+
+    /// Keeps a team's notice that sessions are coming, so that the operator can have pods ready.
+    /// It reserves nothing. A notice with the same `id` replaces the earlier one, and one for no
+    /// sessions withdraws it. Returns how many sessions it counts for, after the caps.
+    pub async fn expect_sessions(&self, pool: &str, n: &Notice<'_>) -> Result<u64> {
+        let team = format!("{}|", n.team);
+        let script = Script::new(EXPECT);
+        let mut call = script.key(self.keys.expected(pool));
+        for other in n.other_pools {
+            call.key(self.keys.expected(other));
+        }
+        Ok(call
+            .arg(now_ms())
+            .arg(n.ttl_ms)
+            .arg(n.sessions)
+            .arg(&team)
+            .arg(format!("{team}{}|", n.id))
+            .arg(n.team_cap)
+            .arg(n.pool_cap)
+            .invoke_async(&mut self.c())
+            .await?)
     }
 
     pub async fn leave_queue(&self, pool: &str, waiter: &str) -> Result<()> {

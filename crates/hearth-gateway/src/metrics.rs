@@ -109,6 +109,10 @@ pub async fn pool_gauges(store: &hearth_core::store::Store) -> String {
         ),
         ("hearth_pool_busy", "Browsers or devices serving a session"),
         ("hearth_pool_queued", "Session requests waiting"),
+        (
+            "hearth_pool_expected",
+            "Sessions announced with a heads-up that have not started",
+        ),
     ] {
         out.push_str(&format!("# HELP {metric} {help}.\n# TYPE {metric} gauge\n"));
         for ((name, kind), demand) in names.iter().zip(&demands) {
@@ -116,7 +120,8 @@ pub async fn pool_gauges(store: &hearth_core::store::Store) -> String {
             let v = match metric {
                 "hearth_pool_ready" => c.ready,
                 "hearth_pool_busy" => c.leased,
-                _ => c.queued,
+                "hearth_pool_queued" => c.queued,
+                _ => demand.expected,
             };
             out.push_str(&format!(
                 "{metric}{{pool=\"{name}\",kind=\"{kind}\"}} {v}\n"

@@ -1,16 +1,22 @@
 //! Take control of a device from the UI: taps, swipes, text, buttons and rotation, sent as
 //! Appium W3C actions on the running session.
 
+use std::time::Duration;
+
 use axum::extract::FromRequest;
 use axum::extract::Request;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::{IntoResponse, Response};
-use hearth_core::store::SessionRecord;
+use hearth_core::model::SessionState;
+use hearth_core::store::{SessionRecord, Store};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::error::ApiError;
+
+/// How often an open control socket looks whether its session is over.
+const ENDED_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -204,6 +210,7 @@ pub async fn control(
                 e.to_string(),
             )
         })?;
+    let open = state.open.token();
     let ctx = Ctx {
         base: format!("{}/session/{upstream}", super::appium_base(&device)),
         token: device.agent_token.clone(),
@@ -212,11 +219,30 @@ pub async fn control(
     };
     let id = s.id.clone();
     Ok(ws
-        .on_upgrade(move |socket| run(ctx, id, socket))
+        .on_upgrade(async move |socket| {
+            let store = ctx.state.store.clone();
+            tokio::select! {
+                () = run(ctx, &id, socket) => {}
+                () = ended(&store, &id) => {}
+            }
+            drop(open);
+        })
         .into_response())
 }
 
-async fn run(ctx: Ctx, id: String, mut socket: WebSocket) {
+/// Resolves once the session is over, so that a forgotten tab does not keep its socket open.
+async fn ended(store: &Store, id: &str) {
+    loop {
+        tokio::time::sleep(ENDED_EVERY).await;
+        match store.session(id).await {
+            Ok(Some(s)) if s.state == SessionState::Running.as_str() => {}
+            Ok(_) => return,
+            Err(e) => tracing::debug!(error = %e, "cannot tell if the session is over"),
+        }
+    }
+}
+
+async fn run(ctx: Ctx, id: &str, mut socket: WebSocket) {
     let (mut w, mut h) = ctx.window().await;
     let hello = json!({"type": "hello", "kind": "device", "width": w, "height": h});
     if socket
@@ -234,7 +260,7 @@ async fn run(ctx: Ctx, id: String, mut socket: WebSocket) {
         let Ok(input) = serde_json::from_str::<DeviceInput>(&text) else {
             continue;
         };
-        let _ = ctx.state.store.touch_device_session(&id).await;
+        let _ = ctx.state.store.touch_device_session(id).await;
         let Some((path, body)) = appium_call(&input, &ctx.platform, w, h) else {
             continue;
         };
@@ -243,7 +269,7 @@ async fn run(ctx: Ctx, id: String, mut socket: WebSocket) {
             .http
             .post(format!("{}/{path}", ctx.base))
             .bearer_auth(&ctx.token)
-            .timeout(std::time::Duration::from_secs(60))
+            .timeout(Duration::from_secs(60))
             .json(&body)
             .send()
             .await;

@@ -137,6 +137,7 @@ pub async fn control(
                 "the browser pod did not answer",
             )
         })?;
+    state.open.spawn(spliced.done);
     Ok(spliced.response.map(Body::new))
 }
 
