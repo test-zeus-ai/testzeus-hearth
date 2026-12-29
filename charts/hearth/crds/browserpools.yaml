@@ -219,6 +219,14 @@
                     "format": "uint32",
                     "minimum": 0.0,
                     "type": "integer"
+                  },
+                  "warmBusyPercent": {
+                    "default": 0,
+                    "description": "Idle pods kept for every 100 busy ones, when that is more than `warm`: the next sessions of\na test run find a browser waiting, and an idle farm keeps none. 0 turns it off.",
+                    "format": "uint32",
+                    "maximum": 200.0,
+                    "minimum": 0.0,
+                    "type": "integer"
                   }
                 },
                 "required": [

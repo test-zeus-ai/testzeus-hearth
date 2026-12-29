@@ -1,8 +1,9 @@
 //! hearth-operator: keeps each `BrowserPool` (and each in-cluster `DevicePool`) sized to demand,
 //! and publishes pools, teams, API keys and agent tokens to Redis for the gateway.
 //!
-//! It is one loop, run every few seconds: simple to reason about, and safe to restart at any
-//! point because every decision is made from what Kubernetes and Redis say now.
+//! It is one loop, run every few seconds, and for a browser pool also as soon as its demand grows:
+//! simple to reason about, and safe to restart at any point because every decision is made from
+//! what Kubernetes and Redis say now.
 
 mod crd;
 mod emulator;
@@ -24,6 +25,7 @@ use kube::{Client, CustomResourceExt};
 
 use crate::crd::{BrowserPool, DevicePool, EngineName, Team};
 use crate::pod::PodDefaults;
+use crate::scaling::Demand;
 
 pub const TEAM_LABEL: &str = "hearth.testzeus.com/team";
 pub const AGENT_LABEL: &str = "hearth.testzeus.com/agent";
@@ -81,6 +83,9 @@ struct Cli {
     agent_secret: String,
     #[arg(long, env = "HEARTH_RECONCILE_SECS", default_value_t = 3)]
     reconcile_secs: u64,
+    /// How often to look for new demand between passes, at least 50; 0 waits for the next pass.
+    #[arg(long, env = "HEARTH_REACT_MS", default_value_t = 200)]
+    react_ms: u64,
 }
 
 #[derive(Debug, Subcommand)]
@@ -104,6 +109,12 @@ pub struct Operator {
     pub defaults: PodDefaults,
     /// When each pool started having more idle pods than it needs.
     pub over_since: HashMap<String, u64>,
+    /// The browser pools of the last full pass.
+    pub known: Vec<BrowserPool>,
+    /// Each browser pool's demand when it was last looked at.
+    pub seen: HashMap<String, Demand>,
+    /// How many pods each browser pool may still get before the next full pass.
+    pub left: HashMap<String, u64>,
 }
 
 #[tokio::main]
@@ -146,16 +157,31 @@ async fn main() -> Result<()> {
             telemetry_env,
         },
         over_since: HashMap::new(),
+        known: Vec::new(),
+        seen: HashMap::new(),
+        left: HashMap::new(),
         ns,
     };
     tracing::info!(namespace = %op.ns, "operator running");
     let mut tick = tokio::time::interval(Duration::from_secs(cli.reconcile_secs));
+    let mut react = tokio::time::interval(Duration::from_millis(cli.react_ms.max(50)));
+    react.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    // Looking early waits for a full pass that worked, so an outage is logged once per pass.
+    let mut healthy = false;
     loop {
         tokio::select! {
             _ = tick.tick() => {
-                if let Err(e) = op.reconcile().await {
+                let done = op.reconcile().await;
+                healthy = done.is_ok();
+                if let Err(e) = done {
                     tracing::error!(error = %format!("{e:#}"), "reconcile failed");
+                }
+            }
+            _ = react.tick(), if cli.react_ms > 0 && healthy => {
+                if let Err(e) = op.reconcile_browser_pools(false).await {
+                    healthy = false;
+                    tracing::warn!(error = %format!("{e:#}"), "could not look for new demand");
                 }
             }
             _ = term.recv() => {

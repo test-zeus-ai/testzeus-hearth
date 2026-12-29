@@ -28,6 +28,8 @@ export interface Pool {
   ready: number;
   leased: number;
   queued: number;
+  /** Sessions announced with a heads-up that have not started, when there are any. */
+  expected?: number;
   /** Seconds the oldest queued session has waited, when any are queued. */
   oldestWaitSecs?: number;
 }

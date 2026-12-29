@@ -27,6 +27,7 @@ else). Each gateway replica counts its own requests, so scrape every pod, not th
 | `hearth_pool_ready` | gauge | `pool`, `kind` | Idle browsers or devices ready for a session |
 | `hearth_pool_busy` | gauge | `pool`, `kind` | Browsers or devices serving a session |
 | `hearth_pool_queued` | gauge | `pool`, `kind` | Session requests waiting |
+| `hearth_pool_expected` | gauge | `pool`, `kind` | Sessions announced with a [heads-up](pools-and-scaling.md#a-heads-up-before-the-sessions) that have not started |
 
 `kind` is `browser` or `device`. The pool gauges are read from Redis at scrape time, so every
 replica reports the same values; aggregate them with `max`, not `sum`.

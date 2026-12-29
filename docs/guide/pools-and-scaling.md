@@ -21,6 +21,7 @@ spec:
   protocol: playwright
   playwrightVersion: "1.65"
   warm: 2
+  warmBusyPercent: 0
   maxSessions: 50
   queueTimeoutSeconds: 120
   maxSessionSeconds: 3600
@@ -37,6 +38,7 @@ spec:
 | `playwrightVersion` | `""` | `major.minor` the pool runs, required for `playwright` pools; clients must match it. Ignored for `webdriver` |
 | `image` | operator default | Browser image. Playwright pools default to `<registry>/hearth-browser:{version}`; WebDriver pools to `<registry>/hearth-browser-webdriver:<tag>` |
 | `warm` | `1` | Idle pods kept ready for new sessions |
+| `warmBusyPercent` | `0` | Idle pods kept for every 100 busy ones, when that is more than `warm` (0 to 200; see [Spares that follow usage](#spares-that-follow-usage)) |
 | `maxSessions` | `50` | Most pods (and so sessions) the pool runs at once |
 | `queueTimeoutSeconds` | `120` | How long a request may wait for a free browser before HTTP 429 |
 | `maxSessionSeconds` | `3600` | Longest a Playwright or CDP session may run |
@@ -80,29 +82,34 @@ yourself (see [Development](development.md)).
 
 ## How scaling works
 
-Every 3 seconds the operator counts, per pool:
+Every 3 seconds, and for a browser pool within a fraction of a second when its demand grows, the
+operator counts, per pool:
 
 - **ready**: pods registered and waiting for a session
 - **starting**: pods created but not registered yet
 - **busy**: pods serving a session
 - **queued**: requests waiting for a pod
+- **expected**: sessions announced with a [heads-up](#a-heads-up-before-the-sessions) that have not
+  been asked for yet
 
 Then it decides:
 
 ```text
 idle    = ready + starting
-wanted  = warm + queued
+wanted  = max(warm, busy x warmBusyPercent / 100, rounded up) + queued + expected
 room    = maxSessions - (pods alive)
 
 if idle < wanted:   create min(wanted - idle, room, 10) pods
 if idle > wanted:   once that has lasted scaleDownDelaySeconds, remove the extra ready pods
 ```
 
-- At most 10 pods are created per pool per pass, so a burst of 500 requests ramps up quickly
-  without flooding the API server.
+- At most 10 pods are created per pool every 3 seconds, however fast demand grows, so a burst of 500
+  requests ramps up quickly without flooding the API server.
 - Only **ready** pods are removed, each taken out of the ready set atomically first, so a pod a
   client is claiming at that moment is never deleted. Booting and busy pods are never removed.
 - Any new demand resets the scale-down clock.
+- A pod whose session is over does not count as **starting** while it shuts down, so its replacement
+  does not wait for it. It still counts towards `maxSessions`.
 - A finished browser pod exits; the operator deletes it and the formula above decides whether to
   replace it.
 - A pod that has not registered with the gateway 10 minutes after it was created (it failed to
@@ -125,7 +132,7 @@ does not take a place in line. See [Teams and keys](teams-and-keys.md).
 
 !!! note "Not built yet"
     Per-team fairness inside a pool's queue, a queue endpoint with position and ETA
-    (`GET /api/queue`), and growing the warm pool from recent bursts are planned. Today the queue
+    (`GET /api/queue`), and growing the warm pool from past bursts are planned. Today the queue
     is first come, first served.
 
 ### Choosing `warm`
@@ -135,6 +142,59 @@ idle. With `warm: 0`, every session waits for a pod to boot: a few seconds on a 
 has the image, much longer if a new node must join. Start with the number of sessions your CI
 starts at once in its first second, and watch `hearth_queue_wait_seconds` (see
 [Operations](operations.md)).
+
+### A heads-up before the sessions
+
+A client often knows that it needs browsers before it asks for them: a scheduled run is about to
+start, or someone has just opened the page from which tests are run. It can say so:
+
+```bash
+curl -X POST https://hearth.example.com/api/pools/chromium/prepare \
+  -H "Authorization: Bearer $HEARTH_KEY" -H 'content-type: application/json' \
+  -d '{"sessions": 4, "seconds": 300, "id": "nightly"}'
+```
+
+```json
+{"pool": "chromium", "id": "nightly", "sessions": 4, "seconds": 300}
+```
+
+The operator starts the missing pods at once, the first 10 of them and then 10 more every 3 seconds.
+Clients then connect as they always do.
+
+- **How early:** a few seconds is enough when a node has room and the image. When a node has to join
+  first, send it as long before as that takes on your cluster, often 1 to 2 minutes.
+- **It reserves nothing.** Browsers still go to whoever is first in the queue.
+- Each session that the team opens in the pool takes one off the notice. What is left stops counting
+  after `seconds` (300 if you leave it out, at most 900), and idle pods then go after
+  `scaleDownDelaySeconds`.
+- **`id`** names the notice within your team and the pool. The same `id` again replaces it, so a page
+  that is reloaded does not ask twice; `"sessions": 0` withdraws it. When you switch to another pool,
+  withdraw the first notice: it still counts. Without an `id`, every call adds up.
+- `sessions` in the answer is what the farm will get ready. A team's notices together never count for
+  more than its `maxSessions`, over all pools, and those of all teams never for more than the pool's.
+  Running sessions are not taken off, so a team can have its limit running and as many again ready.
+  A team without a limit can fill a pool, as with sessions.
+
+A client that never calls it works as before. The number of announced sessions is `expected` in
+`GET /api/pools` and `hearth_pool_expected` in the [metrics](operations.md#metrics).
+
+### Spares that follow usage
+
+A test run opens its next browser when the last one closes. `warmBusyPercent` keeps spares for that
+only while there is something running:
+
+```yaml
+pools:
+  - name: chromium
+    engine: chromium
+    playwrightVersion: "1.65"
+    warm: 0
+    warmBusyPercent: 50
+```
+
+With 6 sessions running, 3 idle pods wait. With none, there are none. `warm` is the floor: with
+`warm: 2`, the pool keeps 2 until more than 4 are busy. The first session of a quiet farm still waits
+for a pod, unless it was announced with a heads-up.
 
 ## Node autoscalers
 

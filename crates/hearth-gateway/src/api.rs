@@ -4,11 +4,12 @@ use std::ops::Range;
 
 use axum::Json;
 use axum::body::Body;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use futures::TryStreamExt;
-use hearth_core::store::{PoolCounts, PoolDemand, SessionRecord, now_ms};
+use hearth_core::store::{Notice, PoolCounts, PoolDemand, SessionRecord, now_ms};
 use object_store::path::Path as ObjectPath;
 use object_store::{GetOptions, GetRange, ObjectStore, ObjectStoreExt};
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,9 @@ pub struct PoolView {
     max_sessions: u32,
     #[serde(flatten)]
     counts: PoolCounts,
+    /// Sessions announced with `prepare` that have not started; left out when there are none.
+    #[serde(skip_serializing_if = "is_zero")]
+    expected: u64,
     /// How long the longest-waiting client has waited; a pool short of devices or browsers.
     #[serde(skip_serializing_if = "Option::is_none")]
     oldest_wait_secs: Option<u64>,
@@ -62,6 +66,7 @@ pub async fn pools(
     for (p, d) in browsers.into_iter().zip(for_browsers) {
         out.push(PoolView {
             counts: d.counts,
+            expected: d.expected,
             oldest_wait_secs: wait_secs(d),
             kind: "browser",
             engine: Some(p.engine.to_string()),
@@ -77,6 +82,7 @@ pub async fn pools(
     for (p, d) in devices.into_iter().zip(for_devices) {
         out.push(PoolView {
             counts: d.counts,
+            expected: d.expected,
             oldest_wait_secs: wait_secs(d),
             kind: "device",
             engine: None,
@@ -90,6 +96,121 @@ pub async fn pools(
         });
     }
     Ok(Json(out))
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// Longest that one notice may keep browsers ready.
+const MAX_PREPARE_SECS: u64 = 900;
+
+/// `POST /api/pools/{name}/prepare`: sessions the client is about to open.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Prepare {
+    sessions: u32,
+    /// How long the notice counts.
+    #[serde(default = "default_prepare_secs")]
+    seconds: u64,
+    /// Names the notice, so that sending it again replaces it.
+    id: Option<String>,
+}
+
+fn default_prepare_secs() -> u64 {
+    300
+}
+
+#[derive(Debug, Serialize)]
+pub struct Prepared {
+    pool: String,
+    id: String,
+    /// How many sessions the farm gets browsers ready for, after the pool's and team's limits.
+    sessions: u64,
+    seconds: u64,
+}
+
+fn bad_prepare(why: impl Into<String>) -> ApiError {
+    ApiError::new(StatusCode::BAD_REQUEST, "bad_prepare", why)
+}
+
+impl Prepare {
+    /// The notice's id, made up if the client gave none. Refuses what makes no sense.
+    fn checked_id(&self) -> Result<String, ApiError> {
+        if !(1..=MAX_PREPARE_SECS).contains(&self.seconds) {
+            return Err(bad_prepare(format!(
+                "seconds must be 1 to {MAX_PREPARE_SECS}; send the notice again to keep it longer"
+            )));
+        }
+        match &self.id {
+            Some(id)
+                if !id.is_empty()
+                    && id.len() <= 64
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) =>
+            {
+                Ok(id.clone())
+            }
+            Some(_) => Err(bad_prepare(
+                "id must be 1 to 64 letters, digits, '-', '_' or '.'",
+            )),
+            None if self.sessions == 0 => Err(bad_prepare(
+                "sessions must be at least 1; to withdraw a notice, send its id with 0",
+            )),
+            None => Ok(hearth_core::auth::random_token(8)),
+        }
+    }
+}
+
+/// A heads-up: gets browsers ready for sessions that are about to be opened. It reserves nothing
+/// and is never needed: clients connect as always.
+pub async fn prepare(
+    State(state): State<AppState>,
+    team: Team,
+    Path(name): Path<String>,
+    body: Result<Json<Prepare>, JsonRejection>,
+) -> Result<(StatusCode, Json<Prepared>), ApiError> {
+    let Json(ask) = body.map_err(|e| bad_prepare(e.body_text()))?;
+    let id = ask.checked_id()?;
+    let pools = state.store.pools().await?;
+    let pool = pools
+        .iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| ApiError::not_found("browser pool"))?;
+    let other_pools: Vec<&str> = pools
+        .iter()
+        .map(|p| p.name.as_str())
+        .filter(|n| *n != name)
+        .collect();
+    let team_cap = match state.store.team_limit(&team.0).await? {
+        0 => u32::MAX, // no limit of its own
+        max => max,
+    };
+    let sessions = state
+        .store
+        .expect_sessions(
+            &name,
+            &Notice {
+                team: &team.0,
+                id: &id,
+                sessions: u64::from(ask.sessions),
+                ttl_ms: ask.seconds * 1000,
+                team_cap: u64::from(team_cap),
+                pool_cap: u64::from(pool.max_sessions),
+                other_pools: &other_pools,
+            },
+        )
+        .await?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(Prepared {
+            pool: name,
+            id,
+            sessions,
+            seconds: ask.seconds,
+        }),
+    ))
 }
 
 #[derive(Serialize)]
@@ -330,7 +451,34 @@ fn content_type(name: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    #[test]
+    fn a_heads_up_needs_sensible_values() {
+        let ask = |v: serde_json::Value| serde_json::from_value::<Prepare>(v).unwrap();
+        let id = |v| ask(v).checked_id();
+        assert_eq!(
+            id(json!({"sessions": 4, "id": "run-42"})).unwrap(),
+            "run-42"
+        );
+        assert!(!id(json!({"sessions": 1})).unwrap().is_empty());
+        // Withdrawing needs a name.
+        assert!(id(json!({"sessions": 0, "id": "run-42"})).is_ok());
+        for bad in [
+            json!({"sessions": 0}),
+            json!({"sessions": 1, "seconds": 0}),
+            json!({"sessions": 1, "seconds": 901}),
+            json!({"sessions": 1, "id": ""}),
+            json!({"sessions": 1, "id": "a|b"}),
+            json!({"sessions": 1, "id": "x".repeat(65)}),
+        ] {
+            assert_eq!(id(bad.clone()).unwrap_err().code, "bad_prepare", "{bad}");
+        }
+        // A misspelled field is refused, not ignored.
+        assert!(serde_json::from_value::<Prepare>(json!({"sessions": 1, "second": 5})).is_err());
+    }
 
     #[test]
     fn parses_single_byte_ranges_only() {

@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use hearth_core::store::now_ms;
+use hearth_core::store::{PodInfo, now_ms};
 use k8s_openapi::api::core::v1::Pod;
 use kube::api::{DeleteParams, ListParams, Patch, PatchParams, PostParams};
 
@@ -12,7 +12,7 @@ use crate::Operator;
 use crate::crd::{BrowserPool, DevicePool, PoolStatus};
 use crate::emulator::{device_id, emulator_pod};
 use crate::pod::{POOL_LABEL, browser_pod};
-use crate::scaling::{Action, Limits, Observed, plan};
+use crate::scaling::{Action, Demand, Limits, MAX_CREATE_PER_PASS, Observed, left_after, plan};
 
 /// One group of pods the operator sizes.
 pub struct Group<'a> {
@@ -40,11 +40,8 @@ impl Operator {
             })
             .collect();
         self.store.publish_pools(&infos).await?;
-        for pool in &pools {
-            if let Err(e) = self.reconcile_browser_pool(pool).await {
-                tracing::error!(pool = %pool.pool_name(), error = %format!("{e:#}"), "pool reconcile failed");
-            }
-        }
+        self.known = pools;
+        self.reconcile_browser_pools(true).await?;
         let device_pools = self.device_pools.list(&ListParams::default()).await?.items;
         self.store
             .publish_device_pools(
@@ -62,7 +59,53 @@ impl Operator {
         Ok(())
     }
 
-    async fn reconcile_browser_pool(&mut self, pool: &BrowserPool) -> Result<()> {
+    /// Sizes the browser pools: all of them, or only those that may need more pods since they were
+    /// last looked at. The second asks Redis one question when nothing happened, so it can run
+    /// often. Together with the full pass before them, early passes create no more pods than one
+    /// pass may, and a pool that fails is left alone until the next full pass.
+    pub async fn reconcile_browser_pools(&mut self, all: bool) -> Result<()> {
+        let pools = std::mem::take(&mut self.known);
+        let result = self.reconcile_known(&pools, all).await;
+        self.known = pools;
+        result
+    }
+
+    async fn reconcile_known(&mut self, pools: &[BrowserPool], all: bool) -> Result<()> {
+        let names: Vec<String> = pools.iter().map(BrowserPool::pool_name).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let demands = self.store.pool_demands(&refs).await?;
+        self.seen.retain(|name, _| names.contains(name));
+        self.left.retain(|name, _| names.contains(name));
+        for ((pool, name), d) in pools.iter().zip(&names).zip(demands) {
+            let now = Demand {
+                ready: d.counts.ready,
+                leased: d.counts.leased,
+                queued: d.counts.queued,
+                expected: d.expected,
+            };
+            let before = self.seen.insert(name.clone(), now).unwrap_or_default();
+            let left = if all {
+                MAX_CREATE_PER_PASS
+            } else {
+                self.left.get(name).copied().unwrap_or(0)
+            };
+            if !all && (left == 0 || !now.grew_since(&before)) {
+                continue;
+            }
+            let left = match self.reconcile_browser_pool(pool, left).await {
+                Ok(created) => left_after(left, created),
+                Err(e) => {
+                    tracing::error!(pool = %name, error = %format!("{e:#}"), "pool reconcile failed");
+                    0
+                }
+            };
+            self.left.insert(name.clone(), left);
+        }
+        Ok(())
+    }
+
+    /// Sizes one pool, with at most `max_create` new pods. Returns how many it created.
+    async fn reconcile_browser_pool(&mut self, pool: &BrowserPool, max_create: u64) -> Result<u64> {
         let s = &pool.spec;
         let same = |n: &str| n.to_string();
         let group = Group {
@@ -70,13 +113,15 @@ impl Operator {
             template: browser_pod(pool, &self.defaults),
             limits: Limits {
                 warm: s.warm as u64,
+                warm_busy_percent: s.warm_busy_percent as u64,
                 max_sessions: s.max_sessions as u64,
                 scale_down_delay_ms: s.scale_down_delay_seconds * 1000,
+                max_create,
             },
             registered_as: &same,
             pod_tokens: true,
         };
-        let obs = self.reconcile_group(&group).await?;
+        let (obs, created) = self.reconcile_group(&group).await?;
         let status = status_of(obs);
         if pool.status.as_ref() != Some(&status) {
             let patch = serde_json::json!({ "status": status });
@@ -84,7 +129,7 @@ impl Operator {
                 .patch_status(&group.name, &PatchParams::default(), &Patch::Merge(&patch))
                 .await?;
         }
-        Ok(())
+        Ok(created)
     }
 
     async fn reconcile_device_pool(&mut self, pool: &DevicePool) -> Result<()> {
@@ -98,13 +143,15 @@ impl Operator {
                     template: emulator_pod(pool, cluster, &self.defaults),
                     limits: Limits {
                         warm: cluster.warm as u64,
+                        warm_busy_percent: 0,
                         max_sessions: pool.spec.max_sessions as u64,
                         scale_down_delay_ms: cluster.scale_down_delay_seconds * 1000,
+                        max_create: MAX_CREATE_PER_PASS,
                     },
                     registered_as: &registered,
                     pod_tokens: false,
                 };
-                self.reconcile_group(&group).await?
+                self.reconcile_group(&group).await?.0
             }
             // Devices on hosts: nothing to create, just report.
             None => {
@@ -114,6 +161,7 @@ impl Operator {
                     ready: c.ready,
                     leased: c.leased,
                     queued: c.queued,
+                    ..Default::default()
                 }
             }
         };
@@ -128,12 +176,14 @@ impl Operator {
     }
 
     /// Cleans up finished pods, forgets registrations of gone pods, and creates or retires pods.
-    pub async fn reconcile_group(&mut self, g: &Group<'_>) -> Result<Observed> {
+    /// Returns what it saw and how many pods it created.
+    pub async fn reconcile_group(&mut self, g: &Group<'_>) -> Result<(Observed, u64)> {
         let selector = ListParams::default().labels(&format!("{POOL_LABEL}={}", g.name));
         let hash = template_hash(&g.template);
         let ready: HashSet<String> = self.store.ready_pods(&g.name).await?.into_iter().collect();
         let leased: HashSet<String> = self.store.leased_pods(&g.name).await?.into_iter().collect();
         let mut alive = HashSet::new();
+        let mut finishing = 0;
         for p in self.pods.list(&selector).await?.items {
             let pod_name = p.metadata.name.clone().unwrap_or_default();
             let registered = (g.registered_as)(&pod_name);
@@ -148,6 +198,12 @@ impl Operator {
                 .as_ref()
                 .and_then(|l| l.get(TEMPLATE_LABEL))
                 != Some(&hash);
+            // Neither idle nor serving: booting, resetting or finishing. Its record says which.
+            let record = if ready.contains(&registered) || leased.contains(&registered) {
+                None
+            } else {
+                self.store.pod(&registered).await?
+            };
             if phase == "Succeeded" || phase == "Failed" {
                 self.store.forget_pod(&g.name, &registered).await?;
                 self.delete_pod(&pod_name).await;
@@ -164,7 +220,7 @@ impl Operator {
                 self.delete_pod(&pod_name).await;
             } else if !ready.contains(&registered)
                 && !leased.contains(&registered)
-                && !self.heartbeating(&registered).await
+                && !record.as_ref().is_some_and(heartbeating)
                 && age_secs(&p)
                     > if stale {
                         STALE_BOOT_SECS
@@ -186,6 +242,9 @@ impl Operator {
                         .and_then(|a| a.get(TOKEN_HASH_ANNOTATION))
                 {
                     self.store.set_pod_token(hash, &g.name, &pod_name).await?;
+                }
+                if record.is_some_and(|r| r.state == "done") {
+                    finishing += 1;
                 }
                 alive.insert(registered);
             }
@@ -214,12 +273,15 @@ impl Operator {
                 .collect();
             self.store.sweep_pod_tokens(&g.name, &listed).await?;
         }
-        let c = self.store.pool_counts(&g.name).await?;
+        let d = self.store.pool_demands(&[&g.name]).await?;
+        let d = d.first().copied().unwrap_or_default();
         let obs = Observed {
             alive: alive.len() as u64,
-            ready: c.ready,
-            leased: c.leased,
-            queued: c.queued,
+            ready: d.counts.ready,
+            leased: d.counts.leased,
+            queued: d.counts.queued,
+            expected: d.expected,
+            finishing,
         };
         let (action, over) = plan(
             g.limits,
@@ -231,17 +293,19 @@ impl Operator {
             Some(t) => self.over_since.insert(g.name.clone(), t),
             None => self.over_since.remove(&g.name),
         };
+        let mut created = 0;
         match action {
             Action::Create(n) => {
                 for _ in 0..n {
                     self.create_pod(g, &hash).await?;
                 }
-                tracing::info!(pool = %g.name, created = n, "added pods");
+                created = n;
+                tracing::info!(pool = %g.name, created, "added pods");
             }
             Action::Retire(n) => self.retire(g, n).await?,
             Action::Hold => {}
         }
-        Ok(obs)
+        Ok((obs, created))
     }
 
     /// Creates one pod from the group's template, with its own name and (browser pods) token.
@@ -304,15 +368,6 @@ impl Operator {
         Ok(())
     }
 
-    /// True if the pod or device has reported in within the last minute (it may be resetting or
-    /// finishing, which is neither ready nor leased).
-    async fn heartbeating(&self, registered: &str) -> bool {
-        match self.store.pod(registered).await {
-            Ok(Some(p)) => hearth_core::store::now_ms().saturating_sub(p.heartbeat_ms) < 60_000,
-            _ => false,
-        }
-    }
-
     pub async fn delete_pod(&self, name: &str) {
         let _ = self.store.forget_pod_token(name).await;
         if let Err(e) = self.pods.delete(name, &DeleteParams::default()).await {
@@ -327,6 +382,12 @@ const TOKEN_HASH_ANNOTATION: &str = "hearth.testzeus.com/token-sha256";
 const BOOT_DEADLINE_SECS: i64 = 600;
 /// The same for a pod from an older template, which should be replaced quickly.
 const STALE_BOOT_SECS: i64 = 90;
+
+/// True if the pod or device has reported in within the last minute (it may be resetting or
+/// finishing, which is neither ready nor leased).
+fn heartbeating(p: &PodInfo) -> bool {
+    now_ms().saturating_sub(p.heartbeat_ms) < 60_000
+}
 
 fn age_secs(p: &Pod) -> i64 {
     let created = p

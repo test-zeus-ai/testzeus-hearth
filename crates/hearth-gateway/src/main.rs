@@ -116,6 +116,7 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .route("/auth/logout", post(auth::logout))
         .route("/me", get(api::me))
         .route("/pools", get(api::pools))
+        .route("/pools/{name}/prepare", post(api::prepare))
         .route("/sessions", get(api::sessions))
         .route("/sessions/{id}", get(api::session).delete(live::stop))
         .route("/sessions/{id}/live", get(live::live))

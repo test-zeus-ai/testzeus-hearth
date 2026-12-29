@@ -78,6 +78,9 @@ spec:
             - { name: HEARTH_GATEWAY_URL, value: "http://{{ include "hearth.name" . }}-gateway:{{ .Values.gateway.service.port }}" }
             - { name: HEARTH_AGENT_SECRET, value: {{ include "hearth.name" . }}-agent-cluster }
             - { name: HEARTH_BROWSER_PULL_POLICY, value: {{ .Values.browser.pullPolicy | default .Values.image.pullPolicy | quote }} }
+            {{- if hasKey .Values.operator "reactMs" }}
+            - { name: HEARTH_REACT_MS, value: {{ .Values.operator.reactMs | int | quote }} }
+            {{- end }}
             - name: HEARTH_REDIS_URL
               valueFrom:
                 secretKeyRef: { name: {{ include "hearth.name" . }}-node, key: HEARTH_REDIS_URL }
