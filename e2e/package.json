@@ -12,7 +12,7 @@
     "playwright": "1.65.1",
     "selenium-webdriver": "4.55.0",
     "webdriverio": "10.2.0",
-    "ws": "8.23.2"
+    "ws": "8.23.4"
   },
   "overrides": {
     "readdir-glob": {
