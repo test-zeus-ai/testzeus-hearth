@@ -6,7 +6,7 @@
     "start": "node example.mjs"
   },
   "dependencies": {
-    "webdriverio": "^10.2.0"
+    "webdriverio": "^10.3.0"
   },
   "overrides": {
     "readdir-glob": {
