@@ -40,7 +40,7 @@ Options every `up` accepts:
 | --- | --- |
 | `hearth status` | Your team, running sessions and limit, every pool with ready/busy/queued |
 | `hearth sessions [--state failed] [--limit 50] [--json]` | Recent sessions of your team |
-| `hearth session <id> [--json]` | One session: state, error, duration, artifact links, UI link |
+| `hearth session <id> [--json]` | One session: state, error, lost files, duration, artifact links, UI link |
 | `hearth stop <id>` | Stops a running session (the client is disconnected) |
 | `hearth artifacts <id> [-o dir]` | Downloads a session's artifacts (the video, device logs) |
 | `hearth connect [--framework playwright\|cdp\|selenium\|appium] [--lang js\|python\|java\|dotnet] [--engine firefox]` | A snippet that points a test suite at the farm; the key comes from `$HEARTH_KEY` |

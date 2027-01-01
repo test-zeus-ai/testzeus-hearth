@@ -133,6 +133,8 @@ pub struct SessionRecord {
     pub artifacts: Vec<String>,
     /// Storage prefix of the session's artifacts.
     pub artifact_prefix: Option<String>,
+    /// Why some of the session's files are missing. Says nothing about the session itself.
+    pub artifact_error: Option<String>,
 }
 
 impl SessionRecord {
@@ -157,6 +159,7 @@ impl SessionRecord {
         f.extend(self.video.map(|v| ("video", v.as_str().to_string())));
         f.extend(opt("error", &self.error));
         f.extend(opt("artifactPrefix", &self.artifact_prefix));
+        f.extend(opt("artifactError", &self.artifact_error));
         f.extend(self.started_ms.map(|v| ("startedMs", v.to_string())));
         f.extend(self.ended_ms.map(|v| ("endedMs", v.to_string())));
         f
@@ -185,6 +188,7 @@ impl SessionRecord {
                 .and_then(|v| serde_json::from_str(&v).ok())
                 .unwrap_or_default(),
             artifact_prefix: m.remove("artifactPrefix"),
+            artifact_error: m.remove("artifactError"),
         })
     }
 }
@@ -221,6 +225,13 @@ pub struct PoolCounts {
     pub ready: u64,
     pub leased: u64,
     pub queued: u64,
+}
+
+/// The longest error a session record keeps.
+const MAX_ERROR_CHARS: usize = 500;
+
+fn cut(error: &str) -> String {
+    error.chars().take(MAX_ERROR_CHARS).collect()
 }
 
 // Reserve one of a team's session slots; 0 = unlimited.
@@ -337,6 +348,15 @@ redis.call('HSET', KEYS[1], 'state', ARGV[1], 'endedMs', ARGV[2])
 if ARGV[3] ~= '' then redis.call('HSET', KEYS[1], 'error', ARGV[3]) end
 local n = tonumber(redis.call('GET', KEYS[2]) or '0')
 if n > 0 then redis.call('DECR', KEYS[2]) end
+return 1
+"#;
+
+// KEYS: session. Only a session that waits can start: one that was stopped meanwhile has ended, and
+// its slot is free.
+const START_SESSION: &str = r#"
+if redis.call('HGET', KEYS[1], 'state') ~= 'queued' then return 0 end
+redis.call('HSET', KEYS[1], 'state', ARGV[1], 'startedMs', ARGV[2])
+if ARGV[3] ~= '' then redis.call('HSET', KEYS[1], 'upstream', ARGV[3]) end
 return 1
 "#;
 
@@ -788,6 +808,19 @@ impl Store {
             .await
     }
 
+    /// Marks a queued session as running. `upstream` is a device session's id at Appium. False if
+    /// the session has ended meanwhile.
+    pub async fn start_session(&self, id: &str, upstream: Option<&str>) -> Result<bool> {
+        let n: i64 = Script::new(START_SESSION)
+            .key(self.keys.session(id))
+            .arg(SessionState::Running.as_str())
+            .arg(now_ms())
+            .arg(upstream.unwrap_or_default())
+            .invoke_async(&mut self.c())
+            .await?;
+        Ok(n == 1)
+    }
+
     /// Ends a session and frees its team's slot, once. False if it had already ended.
     pub async fn end_session(
         &self,
@@ -803,16 +836,19 @@ impl Store {
             .key(self.keys.team_active(&team))
             .arg(state.as_str())
             .arg(now_ms())
-            .arg(
-                error
-                    .unwrap_or_default()
-                    .chars()
-                    .take(500)
-                    .collect::<String>(),
-            )
+            .arg(cut(error.unwrap_or_default()))
             .invoke_async(&mut self.c())
             .await?;
         Ok(n == 1)
+    }
+
+    /// Notes on a session, running or ended, that some of its files were lost.
+    pub async fn set_artifact_error(&self, id: &str, error: &str) -> Result<()> {
+        if self.session_team(id).await?.is_none() {
+            return Ok(());
+        }
+        self.update_session(id, &[("artifactError", cut(error))])
+            .await
     }
 
     async fn session_team(&self, id: &str) -> Result<Option<String>> {

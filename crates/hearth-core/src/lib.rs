@@ -9,4 +9,5 @@ pub mod proxy;
 pub mod storage;
 pub mod store;
 pub mod telemetry;
+pub mod upload;
 pub mod w3c;

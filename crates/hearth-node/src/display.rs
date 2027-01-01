@@ -56,6 +56,8 @@ pub struct Recorder {
 
 /// Shorter recordings may hold no complete frame.
 const MIN_RECORDING: Duration = Duration::from_millis(1500);
+/// Long enough to copy hours of recording; a copy that hangs must not keep the session open.
+const FINALIZE: Duration = Duration::from_secs(300);
 
 impl Recorder {
     pub fn start(cfg: &DisplayConfig, out_dir: &Path) -> Result<Self> {
@@ -93,8 +95,9 @@ impl Recorder {
         })
     }
 
-    /// Asks ffmpeg to finish the file, killing it if it takes too long.
-    pub async fn stop(mut self) -> PathBuf {
+    /// Asks ffmpeg to finish the file, killing it if it takes too long. False if nothing was
+    /// recorded.
+    pub async fn stop(mut self) -> bool {
         if let Some(rest) = MIN_RECORDING.checked_sub(self.started.elapsed()) {
             tokio::time::sleep(rest).await;
         }
@@ -120,8 +123,13 @@ impl Recorder {
             tracing::warn!("ffmpeg did not stop in time; killing it");
             let _ = self.child.kill().await;
         }
-        finalize(&self.path).await;
-        self.path
+        let recorded = tokio::fs::metadata(&self.path)
+            .await
+            .is_ok_and(|m| m.len() > 0);
+        if recorded {
+            finalize(&self.path).await;
+        }
+        recorded
     }
 }
 
@@ -131,7 +139,7 @@ impl Recorder {
 /// fails.
 async fn finalize(path: &Path) {
     let tmp = path.with_extension("final.mp4");
-    let ok = Command::new("ffmpeg")
+    let copy = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
         .arg(path)
         .args(["-c", "copy", "-movflags", "+faststart"])
@@ -139,9 +147,11 @@ async fn finalize(path: &Path) {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit())
-        .status()
+        .kill_on_drop(true)
+        .status();
+    let ok = tokio::time::timeout(FINALIZE, copy)
         .await
-        .is_ok_and(|s| s.success());
+        .is_ok_and(|s| s.is_ok_and(|s| s.success()));
     if ok && tokio::fs::rename(&tmp, path).await.is_ok() {
         return;
     }

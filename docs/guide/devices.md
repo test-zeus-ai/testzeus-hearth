@@ -229,7 +229,8 @@ Other `mobile:` commands (for example `mobile: pressKey`) work.
   Appium on its host. The session id you see is the farm's.
 - `driver.quit()` (W3C `DELETE /session/{id}`) ends the session. The gateway tells the agent to
   release the device; the agent stops recording, uploads `video.mp4` and `device.log`, and resets
-  the device. The artifacts appear on the session a little after it ends.
+  the device. The artifacts appear on the session a little after it ends. If one is lost, the
+  session's `artifactError` says so, and the file stays on the host for a day.
 - A session with no command for `idleTimeoutSeconds` (5 minutes by default) is ended and marked
   failed: `ended after no command for too long`.
 - If the agent restarts mid-session and reports the device free, the session is marked failed:

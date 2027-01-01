@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use futures::StreamExt;
 use serde_json::{Map, Value, json};
@@ -230,7 +230,10 @@ impl Device for IosDevice {
             .await
             .map(|m| m.len())
             .unwrap_or(0);
-        Ok((size > 0).then_some(rec.path))
+        if size == 0 {
+            bail!("nothing was recorded");
+        }
+        Ok(Some(rec.path))
     }
 
     async fn collect_log(&self, dir: &Path) -> Result<Option<PathBuf>> {

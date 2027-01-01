@@ -11,7 +11,9 @@ use futures::TryStreamExt;
 use hearth_core::auth::hash_key;
 use hearth_core::devices::Heartbeat;
 use hearth_core::model::SessionState;
+use hearth_core::store::SessionRecord;
 use object_store::ObjectStoreExt;
+use serde::Deserialize;
 use serde_json::json;
 
 use crate::AppState;
@@ -246,9 +248,20 @@ pub async fn upload_artifact(
             "artifact names are letters, digits, '.', '-' and '_'",
         ));
     }
+    let s = hosted_session(&state, &host, &session).await?;
+    crate::apps::store_artifact(&state, &s, &name, req.into_body()).await?;
+    Ok(StatusCode::CREATED.into_response())
+}
+
+/// A session on one of the host's devices, running or ended.
+async fn hosted_session(
+    state: &AppState,
+    host: &str,
+    session: &str,
+) -> Result<SessionRecord, ApiError> {
     let s = state
         .store
-        .session(&session)
+        .session(session)
         .await?
         .ok_or_else(|| ApiError::not_found("session"))?;
     let device = state
@@ -258,8 +271,25 @@ pub async fn upload_artifact(
     if device.is_none_or(|d| d.host != host) {
         return Err(ApiError::not_found("session"));
     }
-    crate::apps::store_artifact(&state, &s, &name, req.into_body()).await?;
-    Ok(StatusCode::CREATED.into_response())
+    Ok(s)
+}
+
+#[derive(Deserialize)]
+pub struct Lost {
+    error: String,
+}
+
+/// `POST /internal/agent/sessions/{session}/artifact-error`: some of the session's files were
+/// lost. The session has ended by now, so this cannot be part of how it ended.
+pub async fn artifact_error(
+    State(state): State<AppState>,
+    Agent(host): Agent,
+    Path(session): Path<String>,
+    Json(body): Json<Lost>,
+) -> Result<Response, ApiError> {
+    let s = hosted_session(&state, &host, &session).await?;
+    state.store.set_artifact_error(&s.id, &body.error).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 #[cfg(test)]

@@ -146,13 +146,17 @@ The team's sessions, newest first. Query: `limit` (1 to 500, default 100), `stat
     "endedMs": 1796000031000,
     "error": null,
     "artifacts": ["video.mp4"],
-    "artifactPrefix": "checkout/2026-11-30/0193c1d2e3f4..."
+    "artifactPrefix": "checkout/2026-11-30/0193c1d2e3f4...",
+    "artifactError": null
   }
 ]
 ```
 
 - `engine` holds the platform (`android`, `ios`) for device sessions; `pod` holds the device id.
 - `video` is `off` when the client turned the recording off.
+- `error` says why a session ended as `failed`. `artifactError` says which of its files were lost,
+  such as `video.mp4 was not saved: ...`. It says nothing about the session: one that ran well is
+  `done` even if its video was lost.
 - `protocol` is `playwright`, `cdp`, `webdriver` or `appium`.
 - Session records are kept for 7 days.
 
@@ -247,6 +251,7 @@ Used by `hearth-agent`; authenticated with `Authorization: Bearer <agent token>`
 | `POST /internal/agent/heartbeat` | Reports the host's devices. `{"ok": true}` |
 | `GET /internal/agent/apps/{sha256}` | Downloads an uploaded app |
 | `PUT /internal/agent/sessions/{session}/artifacts/{name}` | Uploads a session artifact (up to 8 GiB). `201` |
+| `POST /internal/agent/sessions/{session}/artifact-error` | `{"error": string}`: some of the session's files were lost; sets its `artifactError`. `204` |
 
 Heartbeat refusals: `403 wrong_host`, `403 wrong_device`, `403 unknown_pool`,
 `400 bad_agent_url`.
@@ -262,9 +267,9 @@ session it was given; another session id answers `404`.
 | `POST /internal/node/register` | `{"addr": "host:port", "token": "<secret for the gateway, 32+ chars>"}`. `204`; `409 used` if the pod already served a session, `409 busy` if it is not idle, `400 bad_registration` |
 | `POST /internal/node/heartbeat` | `{"known": bool, "state": "ready" \| "leased" \| ..., "session": id \| null}` |
 | `POST /internal/node/retire` | An idle pod is shutting down. `204` |
-| `POST /internal/node/sessions/{id}/running` | The session started. `204` |
+| `POST /internal/node/sessions/{id}/running` | The session started. `204`; `409 session_ended` if it was stopped meanwhile |
 | `PUT /internal/node/sessions/{id}/artifacts/{name}` | Uploads an artifact (up to 8 GiB). `201` |
-| `POST /internal/node/sessions/{id}/finish` | `{"error": string \| null}`: records the outcome and frees the team slot. `204` |
+| `POST /internal/node/sessions/{id}/finish` | `{"error": string \| null, "artifactError"?: string}`: records the outcome and frees the team slot. `204` |
 
 ## The web UI
 

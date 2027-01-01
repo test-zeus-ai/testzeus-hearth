@@ -5,7 +5,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use futures::StreamExt;
+use futures::{StreamExt, TryStreamExt};
+use hearth_core::upload::{Answer, Policy, Progress, Uploaded, upload};
 use reqwest::{Body, Client, StatusCode};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
@@ -94,12 +95,39 @@ impl Gateway {
         Ok(())
     }
 
-    /// Streams a file to the session's artifacts.
-    pub async fn upload_artifact(&self, session: &str, name: &str, file: &Path) -> Result<()> {
+    /// Streams a file to the session's artifacts, trying a few times. The error is one sentence for
+    /// the session's user.
+    pub async fn upload_artifact(
+        &self,
+        session: &str,
+        name: &str,
+        file: &Path,
+    ) -> Result<Uploaded, String> {
+        let len = match tokio::fs::metadata(file).await {
+            Ok(meta) => meta.len(),
+            Err(e) => {
+                tracing::warn!(session, name, error = %e, "cannot read the file");
+                return Err(format!("{name} was not saved: the file could not be read"));
+            }
+        };
+        upload(Policy::default(), name, len, |progress| {
+            self.send_file(session, name, file, len, progress)
+        })
+        .await
+    }
+
+    async fn send_file(
+        &self,
+        session: &str,
+        name: &str,
+        file: &Path,
+        len: u64,
+        progress: Progress,
+    ) -> Result<Answer> {
         let f = tokio::fs::File::open(file)
             .await
             .with_context(|| format!("opening {}", file.display()))?;
-        let len = f.metadata().await?.len();
+        let body = ReaderStream::new(f).inspect_ok(move |chunk| progress.sent(chunk.len()));
         let resp = self
             .http
             .put(format!(
@@ -109,12 +137,30 @@ impl Gateway {
             .bearer_auth(&self.token)
             .header(reqwest::header::CONTENT_LENGTH, len)
             .header(reqwest::header::CONTENT_TYPE, content_type(name))
-            .timeout(Duration::from_secs(1800))
-            .body(Body::wrap_stream(ReaderStream::new(f)))
+            .body(Body::wrap_stream(body))
             .send()
-            .await
-            .with_context(|| format!("uploading {name}"))?;
-        check(resp.status(), "artifact upload")
+            .await?;
+        Ok(Answer {
+            status: resp.status().as_u16(),
+            body: resp.text().await.unwrap_or_default(),
+        })
+    }
+
+    /// Tells the farm that some of a session's files were lost. A gateway before 0.7.0 does not
+    /// know this call and refuses it.
+    pub async fn report_lost(&self, session: &str, error: &str) -> Result<()> {
+        let resp = self
+            .http
+            .post(format!(
+                "{}/internal/agent/sessions/{session}/artifact-error",
+                self.base
+            ))
+            .bearer_auth(&self.token)
+            .timeout(Duration::from_secs(30))
+            .json(&serde_json::json!({ "error": error }))
+            .send()
+            .await?;
+        check(resp.status(), "reporting lost files")
     }
 }
 

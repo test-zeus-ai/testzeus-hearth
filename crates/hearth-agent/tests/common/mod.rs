@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -33,6 +33,10 @@ pub struct GatewayState {
     pub unauthorized: AtomicU32,
     /// Sessions the fake gateway tells the agent to give back in its heartbeat reply.
     pub release: Mutex<Vec<Value>>,
+    /// Artifact names whose next uploads fail, and how often.
+    pub failing_uploads: Mutex<HashMap<String, u32>>,
+    /// Lost files the agent reported, by session.
+    pub lost: Mutex<Vec<(String, Value)>>,
 }
 
 pub fn app_sha() -> String {
@@ -58,6 +62,10 @@ pub async fn start_gateway(state: Arc<GatewayState>) -> String {
         .route(
             "/internal/agent/sessions/{session}/artifacts/{name}",
             put(artifact),
+        )
+        .route(
+            "/internal/agent/sessions/{session}/artifact-error",
+            post(artifact_error),
         )
         .with_state(state);
     serve(app).await
@@ -114,11 +122,30 @@ async fn artifact(
     if !authorized(&s, &headers) {
         return StatusCode::UNAUTHORIZED;
     }
+    if let Some(left) = s.failing_uploads.lock().expect("lock").get_mut(&name)
+        && *left > 0
+    {
+        *left -= 1;
+        return StatusCode::INTERNAL_SERVER_ERROR;
+    }
     s.artifacts
         .lock()
         .expect("lock")
         .insert(format!("{session}/{name}"), body.to_vec());
     StatusCode::CREATED
+}
+
+async fn artifact_error(
+    State(s): State<Arc<GatewayState>>,
+    headers: HeaderMap,
+    Path(session): Path<String>,
+    Json(body): Json<Value>,
+) -> StatusCode {
+    if !authorized(&s, &headers) {
+        return StatusCode::UNAUTHORIZED;
+    }
+    s.lost.lock().expect("lock").push((session, body));
+    StatusCode::NO_CONTENT
 }
 
 /// A device that only records what was asked of it.
@@ -128,6 +155,8 @@ pub struct FakeDevice {
     pub calls: Mutex<Vec<String>>,
     /// Resets fail while this is above zero.
     pub failing_resets: AtomicU32,
+    /// The device's log cannot be read.
+    pub no_log: AtomicBool,
     recording_dir: Mutex<Option<PathBuf>>,
 }
 
@@ -142,6 +171,7 @@ impl FakeDevice {
             pool: pool.into(),
             calls: Mutex::new(Vec::new()),
             failing_resets: AtomicU32::new(0),
+            no_log: AtomicBool::new(false),
             recording_dir: Mutex::new(None),
         })
     }
@@ -206,6 +236,9 @@ impl Device for FakeDevice {
         Ok(Some(path))
     }
     async fn collect_log(&self, dir: &FsPath) -> Result<Option<PathBuf>> {
+        if self.no_log.load(Ordering::SeqCst) {
+            bail!("the device is offline");
+        }
         let path = dir.join("device.log");
         tokio::fs::write(&path, b"fake log").await?;
         Ok(Some(path))
@@ -238,7 +271,7 @@ pub struct Harness {
     pub agent_url: String,
     pub device: Arc<FakeDevice>,
     pub http: reqwest::Client,
-    _work: tempfile::TempDir,
+    pub work: tempfile::TempDir,
 }
 
 pub async fn harness() -> Harness {
@@ -264,14 +297,14 @@ pub async fn harness() -> Harness {
         agent_url,
         device,
         http: reqwest::Client::new(),
-        _work: work,
+        work,
     }
 }
 
 impl Harness {
     /// Waits for a heartbeat whose first device is in `state`.
     pub async fn wait_state(&self, state: &str) -> Heartbeat {
-        for _ in 0..100 {
+        for _ in 0..200 {
             let last = self
                 .gateway
                 .heartbeats

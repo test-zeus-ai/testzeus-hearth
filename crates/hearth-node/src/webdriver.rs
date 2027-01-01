@@ -4,6 +4,7 @@
 
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::body::{Body, Bytes};
@@ -17,11 +18,16 @@ use hearth_core::w3c::{
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::process::{Child, Command};
+use tokio_util::sync::CancellationToken;
 
-use crate::playwright::wait_for_port;
+use crate::process::wait_for_port;
 use crate::{Cli, Node, forbidden, session};
 
 const MAX_BODY: usize = 64 * 1024 * 1024;
+/// How long a driver may take to start a browser. Drivers give up by themselves well before.
+const START: Duration = Duration::from_secs(180);
+/// How long a driver may take to close its browser before the node goes on without it.
+const CLOSE: Duration = Duration::from_secs(10);
 
 /// Starts the engine's WebDriver on localhost.
 pub async fn start_driver(cfg: &Cli) -> Result<Child> {
@@ -40,8 +46,9 @@ pub async fn start_driver(cfg: &Cli) -> Result<Child> {
         }
         Engine::Webkit => anyhow::bail!("WebDriver pools support chromium and firefox"),
     };
-    let log = std::fs::File::create(cfg.work_dir.join("driver.log"))?;
-    let child = cmd
+    let log_path = cfg.work_dir.join("driver.log");
+    let log = std::fs::File::create(&log_path)?;
+    let mut child = cmd
         .env("DISPLAY", &cfg.display.display)
         .stdout(log.try_clone()?)
         .stderr(log)
@@ -49,7 +56,7 @@ pub async fn start_driver(cfg: &Cli) -> Result<Child> {
         .kill_on_drop(true)
         .spawn()
         .context("cannot start the WebDriver")?;
-    wait_for_port(cfg.backend_port, "the WebDriver").await?;
+    wait_for_port(&mut child, cfg.backend_port, "the WebDriver", &log_path).await?;
     Ok(child)
 }
 
@@ -154,31 +161,39 @@ pub async fn new_session(
     if !node.authorized(&headers) {
         return forbidden();
     }
-    if let Err(e) = session::begin(&node, &id, true).await {
-        return w3c_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "session not created",
-            &e.to_string(),
-        );
-    }
-    match start(&node, &id, q.video, &body).await {
-        Ok(resp) => resp,
-        Err(e) => {
-            let msg = format!("{e:#}");
-            tracing::warn!(session = %id, error = %msg, "webdriver session did not start");
-            let n = node.clone();
-            let m = msg.clone();
-            tokio::spawn(async move { session::finish(&n, Some(m)).await });
-            w3c_error(
+    session::outlive_client(|gone| async move {
+        if let Err(e) = session::begin(&node, &id, true).await {
+            return w3c_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "session not created",
-                &msg,
-            )
+                &e.to_string(),
+            );
         }
-    }
+        match start(&node, &id, q.video, &body, &gone).await {
+            Ok(resp) => resp,
+            Err(e) => {
+                let msg = format!("{e:#}");
+                tracing::warn!(session = %id, error = %msg, "webdriver session did not start");
+                let answer = w3c_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "session not created",
+                    &msg,
+                );
+                tokio::spawn(async move { session::end(&node, &msg).await });
+                answer
+            }
+        }
+    })
+    .await
 }
 
-async fn start(node: &Arc<Node>, id: &str, video: Option<Video>, body: &[u8]) -> Result<Response> {
+async fn start(
+    node: &Arc<Node>,
+    id: &str,
+    video: Option<Video>,
+    body: &[u8],
+    gone: &CancellationToken,
+) -> Result<Response> {
     let request: Value =
         serde_json::from_slice(body).context("the new-session body is not JSON")?;
     let (caps, headed) = prepare_capabilities(
@@ -191,6 +206,7 @@ async fn start(node: &Arc<Node>, id: &str, video: Option<Video>, body: &[u8]) ->
     let resp = reqwest::Client::new()
         .post(driver_url(node, "/session"))
         .json(&new_session_body(caps))
+        .timeout(START)
         .send()
         .await
         .context("the WebDriver did not answer")?;
@@ -213,17 +229,19 @@ async fn start(node: &Arc<Node>, id: &str, video: Option<Video>, body: &[u8]) ->
     if let Some(a) = node.active.lock().await.as_mut() {
         a.driver_session = Some(driver_id);
     }
+    if gone.is_cancelled() {
+        anyhow::bail!(session::NEVER_CONNECTED);
+    }
     value["value"]["sessionId"] = json!(id);
     session::mark_running(node, id).await?;
     // WebDriver clients keep a session alive with commands; still, no session outlives the
     // pool's maximum duration.
     let (n, sid) = (node.clone(), id.to_string());
     tokio::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_secs(n.cfg.max_session_secs)).await;
+        tokio::time::sleep(Duration::from_secs(n.cfg.max_session_secs)).await;
         if *n.phase.lock().await == session::Phase::Serving(sid.clone()) {
             tracing::info!(session = %sid, "max duration reached; ending the session");
-            end_driver_session(&n).await;
-            session::finish(&n, Some("max duration reached".into())).await;
+            session::end(&n, session::MAX_DURATION).await;
         }
     });
     tracing::info!(session = %id, headed, recording, "webdriver session started");
@@ -279,11 +297,26 @@ pub async fn command(
             );
         }
     };
-    let resp = forward(&node, method, &path, body).await;
     if ends {
-        let n = node.clone();
-        tokio::spawn(async move { session::finish(&n, None).await });
+        return session::outlive_client(|_| async move { quit(&node, &path, body).await }).await;
     }
+    forward(&node, method, &path, body).await
+}
+
+/// The client's own end of the session. A driver that does not close its browser in time is no
+/// concern of the client: the pod, and everything in it, goes away.
+async fn quit(node: &Arc<Node>, path: &str, body: Bytes) -> Response {
+    session::settle(node, None).await;
+    let closing = forward(node, Method::DELETE, path, body);
+    let resp = match tokio::time::timeout(CLOSE, closing).await {
+        Ok(resp) => resp,
+        Err(_) => {
+            tracing::warn!("the WebDriver did not close its session in time; going on without it");
+            axum::Json(json!({"value": null})).into_response()
+        }
+    };
+    let n = node.clone();
+    tokio::spawn(async move { session::finish(&n, None).await });
     resp
 }
 
@@ -312,7 +345,8 @@ async fn forward(node: &Node, method: Method, path: &str, body: Bytes) -> Respon
     }
 }
 
-/// Deletes the driver's session (so the browser closes cleanly) if there is one.
+/// Deletes the driver's session (so the browser closes cleanly) if there is one. Does not wait for
+/// long: a driver that hangs must not keep the session open.
 pub async fn end_driver_session(node: &Arc<Node>) {
     let driver = node
         .active
@@ -321,10 +355,14 @@ pub async fn end_driver_session(node: &Arc<Node>) {
         .as_ref()
         .and_then(|a| a.driver_session.clone());
     if let Some(d) = driver {
-        let _ = reqwest::Client::new()
+        let closed = reqwest::Client::new()
             .delete(driver_url(node, &format!("/session/{d}")))
+            .timeout(CLOSE)
             .send()
             .await;
+        if let Err(e) = closed {
+            tracing::warn!(error = %e, "the WebDriver did not close its session; going on without it");
+        }
     }
 }
 

@@ -54,6 +54,8 @@ export interface Session {
   error?: string | null;
   artifacts: string[];
   artifactPrefix?: string;
+  /** Why some of the session's files are missing. The session itself may be fine. */
+  artifactError?: string | null;
 }
 
 export interface App {

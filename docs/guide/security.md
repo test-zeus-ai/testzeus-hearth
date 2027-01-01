@@ -191,7 +191,8 @@ trail you can rely on.
 
 Recordings show everything on the screen, including what tests type into forms; device logs may
 hold what apps log. Only the gateway holds storage credentials, and it serves an artifact only to
-the team that owns the session. Set a lifecycle rule on the bucket; see
+the team that owns the session. A device's agent deletes its copies after the upload; only files the
+farm did not take stay on the host, for up to 24 hours. Set a lifecycle rule on the bucket; see
 [Artifacts](artifacts.md#retention).
 
 ## Session ids

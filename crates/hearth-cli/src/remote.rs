@@ -316,6 +316,7 @@ pub fn session(farm: &Farm, id: &str, json: bool) -> Result<()> {
         ("Name", "name"),
         ("Client", "client"),
         ("Error", "error"),
+        ("Files lost", "artifactError"),
     ] {
         if let Some(v) = s[key].as_str() {
             println!("{label:<10} {v}");
@@ -354,6 +355,9 @@ pub fn artifacts(farm: &Farm, id: &str, dir: &Path) -> Result<()> {
         .flatten()
         .filter_map(|v| v.as_str().map(String::from))
         .collect();
+    if let Some(lost) = s["artifactError"].as_str() {
+        eprintln!("some files of session {id} were lost: {lost}");
+    }
     if names.is_empty() {
         println!("session {id} has no artifacts (yet)");
         return Ok(());

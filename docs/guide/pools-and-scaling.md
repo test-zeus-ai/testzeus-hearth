@@ -41,7 +41,7 @@ spec:
 | `warmBusyPercent` | `0` | Idle pods kept for every 100 busy ones, when that is more than `warm` (0 to 200; see [Spares that follow usage](#spares-that-follow-usage)) |
 | `maxSessions` | `50` | Most pods (and so sessions) the pool runs at once |
 | `queueTimeoutSeconds` | `120` | How long a request may wait for a free browser before HTTP 429 |
-| `maxSessionSeconds` | `3600` | Longest a Playwright or CDP session may run |
+| `maxSessionSeconds` | `3600` | Longest a browser session may run |
 | `scaleDownDelaySeconds` | `300` | Idle pods above `warm` are removed after this long |
 | `resources.cpu` | `"1"` | CPU request per pod |
 | `resources.memory` | `2Gi` | Memory request and limit per pod |

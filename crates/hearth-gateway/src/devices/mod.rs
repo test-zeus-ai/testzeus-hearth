@@ -365,17 +365,9 @@ async fn start(
             msg,
         ));
     };
-    state
-        .store
-        .update_session(
-            id,
-            &[
-                ("upstream", upstream),
-                ("state", SessionState::Running.as_str().into()),
-                ("startedMs", now_ms().to_string()),
-            ],
-        )
-        .await?;
+    if !state.store.start_session(id, Some(&upstream)).await? {
+        return Err(ApiError::session_ended());
+    }
     state.store.touch_device_session(id).await?;
     value["value"]["sessionId"] = json!(id);
     Ok((StatusCode::OK, Json(value)).into_response())

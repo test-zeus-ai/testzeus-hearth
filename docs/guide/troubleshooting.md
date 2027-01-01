@@ -125,9 +125,11 @@ The session's `error` field (in the UI, or `GET /api/sessions/{id}`) says why:
 
 | `error` | Meaning | Fix |
 | --- | --- | --- |
-| `max duration reached` | A Playwright or CDP session ran past the pool's `maxSessionSeconds` | Raise it, or split the test run |
+| `max duration reached` | A browser session ran past the pool's `maxSessionSeconds` | Raise it, or split the test run |
 | `ended after no command for too long` | A Selenium or Appium session sent no command for 5 minutes (devices: the pool's `idleTimeoutSeconds`) | Send commands, or `quit()` when done |
 | `stopped by a user` | Someone pressed Stop in the UI (or called `DELETE /api/sessions/{id}`) | |
+| `browser exited unexpectedly (signal 11)` | The Chromium of a CDP session crashed or was killed. The signal or exit code follows, and Chromium's own fatal error if it logged one | Signal 9 usually means out of memory: raise the pool's `resources.memory`. Signal 5, 6 or 11 is a browser crash |
+| `Chromium did not start (...)` | The Chromium of a CDP session ended before it was ready; its last error follows | A missing library or display points at a custom browser image |
 | `the client never connected` | The gateway claimed a pod but the client went away before the session started | Usually a client that timed out while queued |
 | `never got a browser` | The request never got a browser or device: the queue timed out, or the client gave up while queued | See `pool_busy` above; raise the client's connect timeout above the queue timeout |
 | `the device restarted during the session` | The device's agent restarted and reported the device free | Check the agent's host |
@@ -153,9 +155,10 @@ Raise the pool's `resources.memory` and `resources.shm`. Chromium needs a large 
 - The client turned the recording off with `x-hearth-video: off`; the session page says so, and
   `GET /api/sessions` shows `"video": "off"`.
 - No bucket is configured: the gateway's Secret has an empty `HEARTH_S3_BUCKET`.
-- The upload failed. The browser pod logs `artifact upload failed`; since the pod is deleted right
-  after, look in your log store. Pods upload through the gateway, so check the gateway's storage
-  settings and its log.
+- The upload failed three times. The session's `artifactError` says so (the session page shows it),
+  for example `video.mp4 was not saved: something went wrong on the farm (500)`. Pods upload through
+  the gateway, so check the gateway's storage settings and its log. The files of a device session
+  stay on its host for a day; see [Artifacts](artifacts.md#where-it-is-stored).
 
 ### Browser pods stay `Running` but never become ready
 

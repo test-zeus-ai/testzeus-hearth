@@ -2,10 +2,11 @@
 //! pod holds no Redis or storage credentials, so a tenant who gets code running in it can reach
 //! nothing beyond its own session.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use hearth_core::model::NO_VIDEO;
+use futures::TryStreamExt;
+use hearth_core::upload::{Answer, Policy, Progress, Uploaded, upload};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -25,15 +26,12 @@ pub struct Beat {
     pub session: Option<String>,
 }
 
-/// What the gateway answers when it refuses: `{"error": {"code", "message"}}`.
-#[derive(Debug, Deserialize, Default)]
-struct Refusal {
-    error: RefusalReason,
-}
-
-#[derive(Debug, Deserialize, Default)]
-struct RefusalReason {
-    code: String,
+/// What became of a session's files.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Uploads {
+    pub stored: Vec<String>,
+    /// One sentence for each file that was lost.
+    pub lost: Vec<String>,
 }
 
 impl Farm {
@@ -88,10 +86,21 @@ impl Farm {
             .map(|_| ())
     }
 
-    pub async fn finish(&self, session: &str, error: Option<&str>) -> Result<()> {
+    /// Records how the session ended. `artifact_error` says which of its files were lost; a
+    /// gateway older than this pod ignores it.
+    pub async fn finish(
+        &self,
+        session: &str,
+        error: Option<&str>,
+        artifact_error: Option<&str>,
+    ) -> Result<()> {
+        let mut body = json!({"error": error});
+        if let Some(lost) = artifact_error {
+            body["artifactError"] = json!(lost);
+        }
         let resp = self
             .post(&format!("/sessions/{session}/finish"))
-            .json(&json!({"error": error}))
+            .json(&body)
             .send()
             .await?;
         Self::check(resp, "finishing the session").await.map(|_| ())
@@ -103,57 +112,73 @@ impl Farm {
     }
 
     /// Streams every non-empty regular file in `dir` to the session's artifacts. A file that fails
-    /// does not keep the others back; the first failure is returned once all were tried.
-    pub async fn upload_dir(&self, session: &str, dir: &Path) -> Result<Vec<String>> {
-        let mut uploaded = Vec::new();
-        let mut failed = None;
-        let mut entries = tokio::fs::read_dir(dir).await?;
-        while let Some(entry) = entries.next_entry().await? {
-            let meta = entry.metadata().await?;
-            if !meta.is_file() || meta.len() == 0 {
-                continue;
+    /// does not keep the others back.
+    pub async fn upload_dir(&self, session: &str, dir: &Path) -> Uploads {
+        let mut uploads = Uploads::default();
+        let files = match files_in(dir).await {
+            Ok(files) => files,
+            Err(e) => {
+                tracing::error!(%session, error = %format!("{e:#}"), "cannot read the session's files");
+                uploads
+                    .lost
+                    .push("the session's files could not be read".into());
+                return uploads;
             }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            match self.upload(session, &name, &entry.path(), meta.len()).await {
-                Ok(true) => uploaded.push(name),
-                Ok(false) => {
-                    tracing::debug!(%session, name, "the client wants no recording; not kept")
+        };
+        for (name, path, len) in files {
+            let sent = upload(Policy::default(), &name, len, |progress| {
+                self.send_file(session, &name, &path, len, progress)
+            });
+            match sent.await {
+                Ok(Uploaded::Stored) => uploads.stored.push(name),
+                Ok(Uploaded::NotKept) => {
+                    tracing::info!(%session, name, "the farm keeps no such file")
                 }
-                Err(e) => {
-                    failed.get_or_insert(e);
-                }
+                Err(lost) => uploads.lost.push(lost),
             }
         }
-        uploaded.sort();
-        failed.map_or(Ok(uploaded), Err)
+        uploads
     }
 
-    /// Uploads one file. `false`: the farm does not want it, because the client turned the
-    /// recording off.
-    async fn upload(&self, session: &str, name: &str, path: &Path, len: u64) -> Result<bool> {
+    async fn send_file(
+        &self,
+        session: &str,
+        name: &str,
+        path: &Path,
+        len: u64,
+        progress: Progress,
+    ) -> Result<Answer> {
         let file = tokio::fs::File::open(path).await?;
+        let body = tokio_util::io::ReaderStream::new(file)
+            .inspect_ok(move |chunk| progress.sent(chunk.len()));
         let resp = self
             .http
             .put(format!("{}/sessions/{session}/artifacts/{name}", self.base))
             .bearer_auth(&self.token)
             .header("content-length", len)
-            .body(reqwest::Body::wrap_stream(
-                tokio_util::io::ReaderStream::new(file),
-            ))
+            .body(reqwest::Body::wrap_stream(body))
             .send()
-            .await
-            .with_context(|| format!("uploading {name}"))?;
-        let status = resp.status();
-        if status.is_success() {
-            return Ok(true);
-        }
-        let body = resp.text().await.unwrap_or_default();
-        let refused: Refusal = serde_json::from_str(&body).unwrap_or_default();
-        if status == reqwest::StatusCode::CONFLICT && refused.error.code == NO_VIDEO {
-            return Ok(false);
-        }
-        bail!("uploading {name} failed ({status}): {body}")
+            .await?;
+        Ok(Answer {
+            status: resp.status().as_u16(),
+            body: resp.text().await.unwrap_or_default(),
+        })
     }
+}
+
+/// The non-empty regular files in `dir`, by name: name, path and size.
+async fn files_in(dir: &Path) -> Result<Vec<(String, PathBuf, u64)>> {
+    let mut files = Vec::new();
+    let mut entries = tokio::fs::read_dir(dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        let meta = entry.metadata().await?;
+        if meta.is_file() && meta.len() > 0 {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            files.push((name, entry.path(), meta.len()));
+        }
+    }
+    files.sort();
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -187,15 +212,10 @@ mod tests {
         Farm::new(&url, "token").unwrap()
     }
 
-    fn dir_with(names: &[&str]) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "hearth-upload-{}-{}",
-            std::process::id(),
-            names.len()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
+    fn dir_with(names: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
         for name in names {
-            std::fs::write(dir.join(name), "x").unwrap();
+            std::fs::write(dir.path().join(name), "x").unwrap();
         }
         dir
     }
@@ -203,16 +223,25 @@ mod tests {
     #[tokio::test]
     async fn an_unwanted_video_is_no_failure() {
         let dir = dir_with(&["video.mp4", "driver.log"]);
-        let names = gateway().await.upload_dir("s1", &dir).await.unwrap();
-        assert_eq!(names, ["driver.log"]);
-        std::fs::remove_dir_all(dir).unwrap();
+        let got = gateway().await.upload_dir("s1", dir.path()).await;
+        assert_eq!(got.stored, ["driver.log"]);
+        assert!(got.lost.is_empty(), "{got:?}");
     }
 
     #[tokio::test]
-    async fn a_failed_upload_is_reported() {
-        let dir = dir_with(&["video.mp4", "busy.log", "driver.log"]);
-        let err = gateway().await.upload_dir("s1", &dir).await.unwrap_err();
-        assert!(err.to_string().contains("busy.log"), "{err}");
-        std::fs::remove_dir_all(dir).unwrap();
+    async fn a_failed_upload_is_reported_and_the_others_are_kept() {
+        let dir = dir_with(&["busy.log", "driver.log", "empty.log"]);
+        std::fs::write(dir.path().join("empty.log"), "").unwrap();
+        let got = gateway().await.upload_dir("s1", dir.path()).await;
+        assert_eq!(got.stored, ["driver.log"]);
+        assert_eq!(got.lost, ["busy.log was not saved: busy (409)"]);
+    }
+
+    #[tokio::test]
+    async fn files_that_cannot_be_read_are_reported() {
+        let dir = dir_with(&[]);
+        let gone = dir.path().join("gone");
+        let got = gateway().await.upload_dir("s1", &gone).await;
+        assert_eq!(got.lost, ["the session's files could not be read"]);
     }
 }
