@@ -1,8 +1,9 @@
 //! The one session a pod serves: starting it, stopping it on request, and finishing it.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use axum::extract::State;
@@ -10,10 +11,16 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use hearth_core::model::Video;
 use hearth_core::store::now_ms;
-use tokio::process::Child;
 use tokio::task::AbortHandle;
+use tokio_util::sync::CancellationToken;
 
-use crate::{Node, display, forbidden};
+use crate::process::Browser;
+use crate::{Node, display, forbidden, webdriver};
+
+/// The error of a session whose client was gone before it began.
+pub const NEVER_CONNECTED: &str = "the client never connected";
+/// The error of a session that ran into the pool's time limit.
+pub const MAX_DURATION: &str = "max duration reached";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Phase {
@@ -28,12 +35,15 @@ pub struct Active {
     pub out_dir: PathBuf,
     pub recorder: Option<display::Recorder>,
     /// A browser the node launched itself (CDP sessions).
-    pub browser: Option<Child>,
+    pub browser: Option<Browser>,
     /// Cuts a spliced WebSocket.
     pub abort: Option<AbortHandle>,
     /// The WebDriver's own session id.
     pub driver_session: Option<String>,
     pub last_activity: Arc<AtomicU64>,
+    /// The error the session ends with, or none if it went well. Set by what ended it first:
+    /// closing the browser takes a while, and can look like another end meanwhile.
+    outcome: OnceLock<Option<String>>,
 }
 
 /// Claims the pod for session `id`. `check_claim` makes sure the gateway leased it for this id.
@@ -61,8 +71,26 @@ pub async fn begin(node: &Arc<Node>, id: &str, check_claim: bool) -> Result<Path
         abort: None,
         driver_session: None,
         last_activity: Arc::new(AtomicU64::new(now_ms())),
+        outcome: OnceLock::new(),
     });
     Ok(out_dir)
+}
+
+/// Runs `work` to its end even if the client goes away meanwhile. A request's handler is dropped
+/// with its connection, and a session dropped half-way would never end. `work` is told when that
+/// happens.
+pub async fn outlive_client<Fut>(work: impl FnOnce(CancellationToken) -> Fut) -> Response
+where
+    Fut: Future<Output = Response> + Send + 'static,
+{
+    let gone = CancellationToken::new();
+    let guard = gone.clone().drop_guard();
+    let response = tokio::spawn(work(gone)).await;
+    guard.disarm();
+    response.unwrap_or_else(|e| {
+        tracing::error!(error = %e, "a request failed");
+        StatusCode::INTERNAL_SERVER_ERROR.into_response()
+    })
 }
 
 /// Only a headed browser has something to record, and only if the client did not turn it off.
@@ -82,7 +110,12 @@ pub async fn record(node: &Arc<Node>, headed: bool, video: Option<Video>) -> Res
     Ok(true)
 }
 
+/// Tells the farm that the client has its browser. Fails if the session was stopped while that
+/// browser started.
 pub async fn mark_running(node: &Arc<Node>, id: &str) -> Result<()> {
+    if *node.phase.lock().await != Phase::Serving(id.to_string()) {
+        bail!("this session has ended");
+    }
     node.farm.running(id).await
 }
 
@@ -101,10 +134,15 @@ pub async fn idle_for(node: &Arc<Node>) -> u64 {
 }
 
 /// Records the outcome, retrying while the gateway is briefly away (a restart, a rollout).
-async fn finish_with_retries(node: &Node, id: &str, error: Option<&str>) -> Result<()> {
-    let mut delay = std::time::Duration::from_secs(1);
+async fn finish_with_retries(
+    node: &Node,
+    id: &str,
+    error: Option<&str>,
+    artifact_error: Option<&str>,
+) -> Result<()> {
+    let mut delay = Duration::from_secs(1);
     for attempt in 1..=6 {
-        match node.farm.finish(id, error).await {
+        match node.farm.finish(id, error, artifact_error).await {
             Ok(()) => return Ok(()),
             Err(e) if attempt == 6 => return Err(e),
             Err(e) => {
@@ -125,13 +163,28 @@ pub async fn stop(State(node): State<Arc<Node>>, headers: HeaderMap) -> Response
     if !matches!(*node.phase.lock().await, Phase::Serving(_)) {
         return StatusCode::CONFLICT.into_response();
     }
-    crate::webdriver::end_driver_session(&node).await;
-    tokio::spawn(async move { finish(&node, Some("stopped by a user".into())).await });
+    tokio::spawn(async move { end(&node, "stopped by a user").await });
     StatusCode::ACCEPTED.into_response()
 }
 
+/// Decides how the session ends, unless something else ended it before.
+pub async fn settle(node: &Node, error: Option<String>) {
+    if let Some(a) = node.active.lock().await.as_ref() {
+        a.outcome.get_or_init(|| error);
+    }
+}
+
+/// Ends the session from the farm's side: closes the driver's session if there is one, so that the
+/// browser closes cleanly, and finishes.
+pub async fn end(node: &Arc<Node>, error: &str) {
+    settle(node, Some(error.to_string())).await;
+    webdriver::end_driver_session(node).await;
+    finish(node, Some(error.to_string())).await;
+}
+
 /// Ends the session: stops the browser and recording, uploads artifacts, records the outcome and
-/// tells the node to exit. Safe to call more than once; only the first call does anything.
+/// tells the node to exit. Safe to call more than once; only the first call does anything. `error`
+/// counts unless the outcome was settled before.
 pub async fn finish(node: &Arc<Node>, error: Option<String>) {
     {
         let mut phase = node.phase.lock().await;
@@ -141,30 +194,37 @@ pub async fn finish(node: &Arc<Node>, error: Option<String>) {
         *phase = Phase::Finished;
     }
     let Some(mut active) = node.active.lock().await.take() else {
-        node.exit.notify_one();
+        node.exit.cancel();
         return;
     };
     let id = active.id.clone();
+    let error = active.outcome.take().unwrap_or(error);
     if let Some(abort) = active.abort.take() {
         abort.abort();
     }
-    if let Some(r) = active.recorder.take() {
-        r.stop().await;
+    let mut lost = Vec::new();
+    if let Some(r) = active.recorder.take()
+        && !r.stop().await
+    {
+        lost.push("video.mp4 was not saved: nothing was recorded".to_string());
     }
     if let Some(mut b) = active.browser.take() {
-        let _ = b.kill().await;
+        let _ = b.child.kill().await;
     }
-    match node.farm.upload_dir(&id, &active.out_dir).await {
-        Ok(names) => tracing::info!(session = %id, artifacts = ?names, "artifacts uploaded"),
-        Err(e) => {
-            tracing::error!(session = %id, error = %format!("{e:#}"), "artifact upload failed")
-        }
+    let uploads = node.farm.upload_dir(&id, &active.out_dir).await;
+    lost.extend(uploads.lost);
+    let artifact_error = (!lost.is_empty()).then(|| lost.join("; "));
+    match &artifact_error {
+        None => tracing::info!(session = %id, artifacts = ?uploads.stored, "artifacts uploaded"),
+        Some(e) => tracing::error!(session = %id, error = %e, "artifact upload failed"),
     }
-    if let Err(e) = finish_with_retries(node, &id, error.as_deref()).await {
+    let recorded =
+        finish_with_retries(node, &id, error.as_deref(), artifact_error.as_deref()).await;
+    if let Err(e) = recorded {
         tracing::error!(session = %id, error = %format!("{e:#}"), "cannot record the session outcome");
     }
     tracing::info!(session = %id, failed = error.is_some(), "session finished");
-    node.exit.notify_one();
+    node.exit.cancel();
 }
 
 #[cfg(test)]

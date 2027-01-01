@@ -31,7 +31,8 @@ impl HearthServer {
     #[tool(
         title = "List sessions",
         description = "List your team's sessions, newest first: id, pool, protocol, state, \
-                       name, error, artifacts and webUi (the session's page, to link people to). \
+                       name, error, artifacts, artifactError (files that were lost; the session \
+                       itself may be fine) and webUi (the session's page, to link people to). \
                        Use it to find a past test run.",
         annotations(
             title = "List sessions",

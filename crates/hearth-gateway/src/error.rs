@@ -28,6 +28,15 @@ impl ApiError {
         self
     }
 
+    /// Something was done for a session that is over.
+    pub fn session_ended() -> Self {
+        Self::new(
+            StatusCode::CONFLICT,
+            "session_ended",
+            "this session has ended",
+        )
+    }
+
     pub fn not_found(what: &str) -> Self {
         Self::new(
             StatusCode::NOT_FOUND,

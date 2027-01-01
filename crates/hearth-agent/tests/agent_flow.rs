@@ -155,6 +155,72 @@ async fn prepare_release_cycle_uploads_and_resets() {
     assert_eq!(h.gateway.downloads.load(Ordering::SeqCst), 1);
 }
 
+/// Runs one session and waits until its device is free again.
+async fn one_session(h: &common::Harness, session: &str) {
+    h.wait_state("ready").await;
+    let token = h.agent.token.clone();
+    for (call, status) in [("prepare", 200), ("release", 202)] {
+        let path = format!("/devices/host1-fake-pool-1/{call}");
+        let r = h.post(&path, &token, json!({"session": session})).await;
+        assert_eq!(r.status(), status);
+        h.wait_state(if call == "prepare" { "busy" } else { "ready" })
+            .await;
+    }
+}
+
+fn fail_uploads(h: &common::Harness, name: &str, times: u32) {
+    let mut failing = h.gateway.failing_uploads.lock().expect("lock");
+    failing.insert(name.into(), times);
+}
+
+#[tokio::test]
+async fn a_lost_video_is_reported_and_kept_and_the_log_still_arrives() {
+    let h = harness().await;
+    fail_uploads(&h, "video.mp4", 99);
+    one_session(&h, "sess-1").await;
+    assert_eq!(
+        *h.gateway.lost.lock().expect("lock"),
+        [(
+            "sess-1".to_string(),
+            json!({"error": "video.mp4 was not saved: the farm answered 500"})
+        )]
+    );
+    let stored: Vec<_> = {
+        let artifacts = h.gateway.artifacts.lock().expect("lock");
+        artifacts.keys().cloned().collect()
+    };
+    assert_eq!(stored, ["sess-1/device.log"]);
+    let kept = h.work.path().join("unsent/sess-1/video.mp4");
+    assert_eq!(std::fs::read(kept).expect("kept"), b"fake video");
+    let uploaded = h.work.path().join("unsent/sess-1/device.log");
+    assert!(!uploaded.exists(), "only what the farm did not take stays");
+    assert!(!h.work.path().join("sessions/sess-1").exists());
+}
+
+#[tokio::test]
+async fn a_log_the_device_does_not_give_is_reported() {
+    let h = harness().await;
+    h.device.no_log.store(true, Ordering::SeqCst);
+    one_session(&h, "sess-1").await;
+    assert_eq!(
+        h.gateway.lost.lock().expect("lock")[0].1,
+        json!({"error": "device.log was not saved: the device did not give it"})
+    );
+    let artifacts = h.gateway.artifacts.lock().expect("lock");
+    assert!(artifacts.contains_key("sess-1/video.mp4"));
+}
+
+#[tokio::test]
+async fn an_upload_that_fails_once_is_tried_again() {
+    let h = harness().await;
+    fail_uploads(&h, "video.mp4", 1);
+    fail_uploads(&h, "device.log", 1);
+    one_session(&h, "sess-1").await;
+    assert_eq!(h.gateway.artifacts.lock().expect("lock").len(), 2);
+    assert!(h.gateway.lost.lock().expect("lock").is_empty());
+    assert!(!h.work.path().join("unsent").exists());
+}
+
 /// The gateway ended the session but its release call never reached the agent (a network blip,
 /// a gateway restart). The next heartbeat reply tells the agent, which uploads and resets.
 #[tokio::test]

@@ -61,6 +61,7 @@ fn session_row(base: &str, s: &Value) -> Value {
         "createdMs",
         "error",
         "artifacts",
+        "artifactError",
     ] {
         if let Some(v) = s.get(key).filter(|v| !v.is_null()) {
             row.insert(key.into(), v.clone());
@@ -160,6 +161,16 @@ mod tests {
         assert_eq!(row["durationSecs"], 12.5);
         assert_eq!(row["webUi"], "http://farm/sessions/a");
         assert!(row.get("pod").is_none() && row.get("error").is_none());
+        assert!(row.get("artifactError").is_none());
+    }
+
+    #[test]
+    fn lost_files_are_shown() {
+        let lost = "video.mp4 was not saved: the farm answered 500";
+        let s = json!({"id": "a", "state": "done", "artifacts": [], "artifactError": lost});
+        let out = session_list("http://farm", &json!([s]));
+        assert_eq!(out["sessions"][0]["artifactError"], lost);
+        assert_eq!(session_detail("http://farm", &s)["artifactError"], lost);
     }
 
     #[test]

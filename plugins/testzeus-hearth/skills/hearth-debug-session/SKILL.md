@@ -44,8 +44,8 @@ One session:
 hearth session <id>            # --json for every field
 ```
 
-Read `state`, `error`, `pool`, `pod` (the device id for device sessions), `startedMs`, `endedMs`
-and `artifacts`.
+Read `state`, `error`, `pool`, `pod` (the device id for device sessions), `startedMs`, `endedMs`,
+`artifacts` and `artifactError` (files that were lost; the session itself may be fine).
 
 ## 3. Look at what happened
 
@@ -131,6 +131,8 @@ Session `error` values (the session started, then ended early):
 | `max duration reached` | Raise the pool's `maxSessionSeconds`, or split the run |
 | `ended after no command for too long` | Selenium/Appium idle 5 minutes (devices: `idleTimeoutSeconds`); `quit()` when done |
 | `stopped by a user` | Someone pressed Stop or ran `hearth stop` |
+| `browser exited unexpectedly (signal 9)` | CDP: Chromium crashed or was killed; 9 usually means out of memory, so raise the pool's `resources.memory` |
+| `Chromium did not start (...)` | CDP: Chromium's own error follows; check a custom browser image |
 | `the client never connected` | Client went away after a pod was claimed, usually a client timeout while queued |
 | `never got a browser` | Queue timed out or the client gave up; make the client's connect timeout longer than the queue timeout |
 | `the device restarted during the session` | The agent restarted; check the device host |

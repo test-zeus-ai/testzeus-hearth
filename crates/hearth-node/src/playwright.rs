@@ -6,22 +6,32 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use hearth_core::model::{Engine, Video};
-use hearth_core::proxy::{Refused, header_value, pick_headers, splice_websocket};
+use hearth_core::proxy::{Refused, SpliceEnd, header_value, pick_headers, splice_websocket};
 use serde::Deserialize;
 use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 
+use crate::process::{Browser, Ended, Output, wait_for_port};
 use crate::{Cli, Node, forbidden, launch, session};
+
+/// A browser that died closes its connection first, and shows as ended a moment later.
+const EXIT_SHOWS: Duration = Duration::from_millis(300);
+/// How long the client has to read what a browser sent before it ended.
+const LAST_WORDS: Duration = Duration::from_secs(5);
+const NOT_STARTED: &str = "Chromium did not start";
 
 /// Starts `playwright run-server` on localhost and waits for it to accept connections.
 pub async fn start_server(cfg: &Cli) -> Result<Child> {
-    let log = std::fs::File::create(cfg.work_dir.join("playwright-server.log"))?;
-    let child = Command::new("playwright")
+    let log_path = cfg.work_dir.join("playwright-server.log");
+    let log = std::fs::File::create(&log_path)?;
+    let mut child = Command::new("playwright")
         .args(["run-server", "--host", "127.0.0.1", "--port"])
         .arg(cfg.backend_port.to_string())
         .env("DISPLAY", &cfg.display.display)
@@ -30,21 +40,14 @@ pub async fn start_server(cfg: &Cli) -> Result<Child> {
         .kill_on_drop(true)
         .spawn()
         .context("cannot start `playwright run-server`; is Playwright installed in the image?")?;
-    wait_for_port(cfg.backend_port, "Playwright's server").await?;
+    wait_for_port(
+        &mut child,
+        cfg.backend_port,
+        "Playwright's server",
+        &log_path,
+    )
+    .await?;
     Ok(child)
-}
-
-pub async fn wait_for_port(port: u16, what: &str) -> Result<()> {
-    for _ in 0..300 {
-        if tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_ok()
-        {
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    bail!("{what} did not start on port {port}")
 }
 
 #[derive(Deserialize)]
@@ -66,22 +69,24 @@ pub async fn connect(
         return forbidden();
     }
     let cdp = q.protocol.as_deref() == Some("cdp");
-    if let Err(e) = session::begin(&node, &id, true).await {
-        return (StatusCode::CONFLICT, e.to_string()).into_response();
-    }
-    match run(&node, &id, cdp, q.video, req).await {
-        Ok(resp) => resp,
-        Err(e) => {
-            tracing::warn!(session = %id, error = %format!("{e:#}"), "session did not start");
-            let status = e
-                .downcast_ref::<Refused>()
-                .map_or(StatusCode::BAD_GATEWAY, |r| r.status);
-            let msg = format!("{e:#}");
-            let n = node.clone();
-            tokio::spawn(async move { session::finish(&n, Some(msg)).await });
-            (status, e.to_string()).into_response()
+    session::outlive_client(|gone| async move {
+        if let Err(e) = session::begin(&node, &id, true).await {
+            return (StatusCode::CONFLICT, e.to_string()).into_response();
         }
-    }
+        match run(&node, &id, cdp, q.video, req, &gone).await {
+            Ok(resp) => resp,
+            Err(e) => {
+                tracing::warn!(session = %id, error = %format!("{e:#}"), "session did not start");
+                let status = e
+                    .downcast_ref::<Refused>()
+                    .map_or(StatusCode::BAD_GATEWAY, |r| r.status);
+                let msg = format!("{e:#}");
+                tokio::spawn(async move { session::finish(&node, Some(msg)).await });
+                (status, e.to_string()).into_response()
+            }
+        }
+    })
+    .await
 }
 
 async fn run(
@@ -90,6 +95,7 @@ async fn run(
     cdp: bool,
     video: Option<Video>,
     mut req: Request,
+    gone: &CancellationToken,
 ) -> Result<Response> {
     let headers = req.headers().clone();
     let (upstream, path, forward, headed) = if cdp {
@@ -115,32 +121,94 @@ async fn run(
     };
     let recording = session::record(node, headed, video).await?;
     let upgrade = hyper::upgrade::on(&mut req);
-    let spliced = splice_websocket(upgrade, &headers, &upstream, &path, forward).await?;
+    let spliced = match splice_websocket(upgrade, &headers, &upstream, &path, forward).await {
+        Ok(spliced) => spliced,
+        Err(e) if cdp => return Err(unreachable(node, e).await),
+        Err(e) => return Err(e),
+    };
     if let Some(a) = node.active.lock().await.as_mut() {
         a.abort = Some(spliced.abort.clone());
+    }
+    if gone.is_cancelled() {
+        bail!(session::NEVER_CONNECTED);
     }
     session::mark_running(node, id).await?;
     tracing::info!(session = %id, cdp, headed, recording, "session started");
 
-    let (node2, id2) = (node.clone(), id.to_string());
+    let (node, id) = (node.clone(), id.to_string());
     let done = spliced.done;
     tokio::spawn(async move {
-        let limit = Duration::from_secs(node2.cfg.max_session_secs);
-        let reason = tokio::select! {
-            end = done => match end { Ok(e) if !e.error => "client closed", _ => "connection ended" },
-            _ = tokio::time::sleep(limit) => "max duration reached",
-        };
-        tracing::info!(session = %id2, reason, "session ended");
-        let error = (reason == "max duration reached").then(|| reason.to_string());
-        session::finish(&node2, error).await;
+        let error = until_over(&node, &id, cdp, done).await;
+        session::finish(&node, error).await;
     });
     Ok(spliced.response.map(Body::new))
 }
 
+/// Why the client could not be connected to the browser: one that is gone says more than `e`.
+async fn unreachable(node: &Node, e: anyhow::Error) -> anyhow::Error {
+    match tokio::time::timeout(EXIT_SHOWS, browser_exit(node)).await {
+        Ok(ended) => anyhow!(ended.while_starting(NOT_STARTED).await),
+        Err(_) => e,
+    }
+}
+
+/// Waits until the session is over, and says what went wrong, if anything did.
+async fn until_over(
+    node: &Node,
+    id: &str,
+    cdp: bool,
+    mut done: oneshot::Receiver<SpliceEnd>,
+) -> Option<String> {
+    let limit = Duration::from_secs(node.cfg.max_session_secs);
+    let exit = browser_exit(node);
+    tokio::pin!(exit);
+    let (reason, exited) = tokio::select! {
+        end = &mut done => {
+            let reason = match end { Ok(e) if !e.error => "client closed", _ => "connection ended" };
+            let exited = match cdp {
+                true => tokio::time::timeout(EXIT_SHOWS, &mut exit).await.ok(),
+                false => None,
+            };
+            (reason, exited)
+        }
+        exited = &mut exit => {
+            let _ = tokio::time::timeout(LAST_WORDS, &mut done).await;
+            ("browser exited", Some(exited))
+        }
+        () = tokio::time::sleep(limit) => (session::MAX_DURATION, None),
+    };
+    tracing::info!(session = %id, reason, "session ended");
+    match exited {
+        // A browser the client closed, with `Browser.close`, ends with 0.
+        Some(e) if !e.status.success() => {
+            Some(e.while_serving("browser exited unexpectedly").await)
+        }
+        _ => (reason == session::MAX_DURATION).then(|| reason.to_string()),
+    }
+}
+
+/// Resolves when the browser the node started for this session has ended by itself. Never does in
+/// sessions without one, or once the session is being finished.
+async fn browser_exit(node: &Node) -> Ended {
+    loop {
+        let ended = node
+            .active
+            .lock()
+            .await
+            .as_mut()
+            .and_then(|a| a.browser.as_mut())
+            .and_then(Browser::ended);
+        if let Some(ended) = ended {
+            return ended;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 /// Finds Playwright's Chromium in the image.
-fn chromium_binary() -> Result<PathBuf> {
-    if let Ok(p) = std::env::var("HEARTH_CHROMIUM_PATH") {
-        return Ok(PathBuf::from(p));
+fn chromium_binary(cfg: &Cli) -> Result<PathBuf> {
+    if let Some(p) = &cfg.chromium_path {
+        return Ok(p.clone());
     }
     let root =
         std::env::var("PLAYWRIGHT_BROWSERS_PATH").unwrap_or_else(|_| "/ms-playwright".into());
@@ -183,7 +251,7 @@ async fn launch_chromium(node: &Arc<Node>) -> Result<(u16, String)> {
     };
     let profile = dir.join("profile");
     let (w, h) = (node.cfg.display.width, node.cfg.display.height);
-    let child = Command::new(chromium_binary()?)
+    let mut child = Command::new(chromium_binary(&node.cfg)?)
         .args([
             "--remote-debugging-port=0",
             "--no-first-run",
@@ -199,16 +267,18 @@ async fn launch_chromium(node: &Arc<Node>) -> Result<(u16, String)> {
         .arg("about:blank")
         .env("DISPLAY", &node.cfg.display.display)
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
         .context("cannot start Chromium")?;
+    let output = child.stderr.take().map(Output::follow).unwrap_or_default();
     if let Some(a) = node.active.lock().await.as_mut() {
-        a.browser = Some(child);
+        a.browser = Some(Browser { child, output });
     }
-    let found = read_devtools_port(&profile).await?;
-    // The profile is not an artifact.
-    Ok(found)
+    tokio::select! {
+        found = read_devtools_port(&profile) => found,
+        ended = browser_exit(node) => bail!(ended.while_starting(NOT_STARTED).await),
+    }
 }
 
 /// Chromium writes `DevToolsActivePort`: the port, then the browser WebSocket path.
@@ -235,7 +305,7 @@ fn parse_devtools_port(text: &str) -> Option<(u16, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_devtools_port;
+    use super::*;
 
     #[test]
     fn parses_devtools_active_port() {

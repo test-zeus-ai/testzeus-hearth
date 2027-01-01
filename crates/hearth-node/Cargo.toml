@@ -5,6 +5,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "hearth-node"
+path = "src/main.rs"
+
 [dependencies]
 hearth-core.workspace = true
 anyhow.workspace = true
@@ -22,3 +29,6 @@ time.workspace = true
 reqwest.workspace = true
 tokio-util.workspace = true
 futures.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

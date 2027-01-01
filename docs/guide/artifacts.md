@@ -44,6 +44,15 @@ curl -s -H "Authorization: Bearer $HEARTH_KEY" "$HEARTH_URL/api/sessions/<id>"
 {"id": "...", "state": "done", "artifacts": ["video.mp4"], "artifactPrefix": "checkout/2026-11-30/...", "...": "..."}
 ```
 
+An upload that fails is tried three times, and given up when nothing moves for a minute (longer for
+large files). If a file is still lost, the session's `artifactError` says which and why. Its `state`
+stays what it was: the test ran, only the file is missing. A farm without a bucket keeps no files,
+and that is not an error.
+
+A device's agent keeps the files of a failed upload on its own host, in `unsent/<session id>` under
+its work directory, for 24 hours and up to 1 GiB (the newest session's files stay whatever their
+size). A browser pod's files go away with the pod.
+
 Download through the gateway, which checks the team and streams the object:
 
 ```bash

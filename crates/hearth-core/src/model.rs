@@ -291,6 +291,9 @@ pub const VIDEO_NAMES: [&str; 2] = ["video.mp4", "video.webm"];
 /// The error code of an upload the gateway turned away because the client wants no recording.
 pub const NO_VIDEO: &str = "no_video";
 
+/// The error code of an upload to a farm that has no artifact storage.
+pub const NO_STORAGE: &str = "no_storage";
+
 /// A video setting that is neither `on` nor `off`, cut to 40 characters.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[error("unknown video setting {0:?}; use on or off")]

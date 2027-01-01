@@ -110,8 +110,10 @@ other than `on` or `off` is refused with `400 invalid argument`.
 - If no browser is free, `POST /session` waits up to the pool's `queueTimeoutSeconds` (120 s by
   default), then answers HTTP 429 with `Retry-After`. Raise your client's HTTP read timeout above
   that if your pools are often full.
-- `maxSessionSeconds` is not applied to WebDriver sessions yet; the idle timeout is what ends a
-  forgotten session.
+- A session that runs past the pool's `maxSessionSeconds` is ended and marked failed with
+  `max duration reached`.
+- `quit()` always ends the session. If the driver hangs, the farm gives it 10 seconds and then ends
+  the session without it.
 
 ## Status
 

@@ -6,6 +6,41 @@ All notable changes to Hearth are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+A session now says how it really ended, and nothing can keep one from ending. Clients connect as
+before, and nothing was removed or renamed. Gateways and browser pods of 0.6.0 and 0.7.0 work
+together, so an upgrade can go in any order.
+
+One thing to know: a CDP session whose Chromium crashed is now `failed`. It used to be `done`.
+
+### Added
+- `artifactError` on a session says which of its files were lost and why, in the API, the web UI,
+  `hearth session`, `hearth artifacts` and the MCP server. The session's `state` does not change: a
+  test that ran well is still `done`.
+- A device's agent keeps the files of a failed upload on its host for 24 hours, up to 1 GiB.
+
+### Changed
+- An upload that fails is tried three times, and given up when it stands still. It used to be tried
+  once, and a browser pod could wait for it without end.
+- A Chromium or WebDriver that ends while it starts is noticed at once, with its own error in the
+  message. It used to take 20 to 30 seconds and say only that a port did not open.
+
+### Fixed
+- A CDP session fails with `browser exited unexpectedly (signal 11)` when its Chromium crashes. One
+  that the client closed is still `done`.
+- A WebDriver that hangs no longer keeps its session, its pod and the team's slot. This goes for
+  `quit()`, Stop, the time limit and the idle timeout. An idle session with such a driver also
+  stopped the pod's heartbeat.
+- A session that is stopped while its browser or device starts stays stopped. It could come back as
+  `running`, end a second time with another error, and free a slot its team still used.
+- A session that hit the time limit or the idle timeout is no longer `done` because the client
+  called `quit()` while its browser was closing.
+- A client that leaves while its browser starts no longer leaves a pod behind that never ends.
+- A lost video of a device session no longer takes the device log with it.
+- The gateway answers properly when its storage fails during an upload. It used to drop the
+  connection.
+
 ## [0.6.0] - 2026-12-29
 
 Less waiting for a browser, and a gateway restart no longer cuts open sessions. Clients connect as
@@ -360,7 +395,8 @@ What the first release includes:
 - Documentation site on GitHub Pages and runnable examples for Playwright (Node, Python, Java,
   .NET), Selenium (Python, Java, Node) and Appium (Python, WebdriverIO).
 
-[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/test-zeus-ai/testzeus-hearth/compare/v0.3.0...v0.4.0

@@ -1,6 +1,7 @@
 //! Runs the Lua scripts against a real Redis. Set `HEARTH_TEST_REDIS=redis://127.0.0.1:6379`.
 
 use hearth_core::auth::random_token;
+use hearth_core::model::SessionState;
 use hearth_core::store::{Claim, Notice, PodInfo, Store};
 
 async fn store() -> Option<Store> {
@@ -196,7 +197,6 @@ async fn a_session_ends_once_and_frees_its_slot_once() {
         ..Default::default()
     };
     s.save_session(&rec).await.unwrap();
-    use hearth_core::model::SessionState;
     assert!(s.end_session("e1", SessionState::Done, None).await.unwrap());
     assert!(
         !s.end_session("e1", SessionState::Failed, Some("again"))
@@ -205,6 +205,74 @@ async fn a_session_ends_once_and_frees_its_slot_once() {
     );
     assert_eq!(s.team_active("t2").await.unwrap(), 1);
     assert_eq!(s.session("e1").await.unwrap().unwrap().state, "done");
+}
+
+#[tokio::test]
+async fn a_session_that_ended_while_it_started_stays_ended() {
+    let Some(s) = store().await else { return };
+    for id in ["q1", "q2"] {
+        let rec = hearth_core::store::SessionRecord {
+            id: id.into(),
+            team: "t".into(),
+            state: SessionState::Queued.as_str().into(),
+            ..Default::default()
+        };
+        s.save_session(&rec).await.unwrap();
+    }
+    assert!(s.start_session("q1", Some("appium-1")).await.unwrap());
+    let q1 = s.session("q1").await.unwrap().unwrap();
+    assert_eq!(q1.state, "running");
+    assert!(q1.started_ms.is_some());
+    let upstream = s.session_field("q1", "upstream").await.unwrap();
+    assert_eq!(upstream.as_deref(), Some("appium-1"));
+
+    let stopped = Some("stopped by a user");
+    s.end_session("q2", SessionState::Failed, stopped)
+        .await
+        .unwrap();
+    assert!(!s.start_session("q2", None).await.unwrap());
+    let q2 = s.session("q2").await.unwrap().unwrap();
+    assert_eq!(
+        (q2.state.as_str(), q2.error.as_deref()),
+        ("failed", stopped)
+    );
+    assert!(!s.start_session("gone", None).await.unwrap());
+    assert_eq!(s.session("gone").await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn lost_files_are_noted_without_changing_the_outcome() {
+    let Some(s) = store().await else { return };
+    let rec = hearth_core::store::SessionRecord {
+        id: "f1".into(),
+        team: "t".into(),
+        state: SessionState::Running.as_str().into(),
+        ..Default::default()
+    };
+    s.save_session(&rec).await.unwrap();
+    s.set_artifact_error("f1", &"x".repeat(900)).await.unwrap();
+    s.end_session("f1", SessionState::Done, None).await.unwrap();
+    // A device's files come after the session ended.
+    s.set_artifact_error("f1", "video.mp4 was not saved")
+        .await
+        .unwrap();
+    let got = s.session("f1").await.unwrap().unwrap();
+    assert_eq!(got.state, "done");
+    assert_eq!(got.error, None);
+    assert_eq!(
+        got.artifact_error.as_deref(),
+        Some("video.mp4 was not saved")
+    );
+
+    // A record that expired is not brought back.
+    s.set_artifact_error("gone", "lost").await.unwrap();
+    assert_eq!(s.session("gone").await.unwrap(), None);
+    let left: bool = redis::cmd("EXISTS")
+        .arg(s.keys().session("gone"))
+        .query_async(&mut raw().await)
+        .await
+        .unwrap();
+    assert!(!left);
 }
 
 #[tokio::test]

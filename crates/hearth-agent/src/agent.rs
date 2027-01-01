@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use hearth_core::hosts::{HostFacts, PlanGroup};
+use hearth_core::upload::Uploaded;
 use serde_json::{Map, Value};
 use tokio::sync::{Mutex, Notify};
 
@@ -18,6 +19,7 @@ use crate::gateway::{Gateway, HeartbeatError};
 use crate::model::{
     DeviceReport, DeviceState, Event, Heartbeat, Platform, PrepareRequest, merge_caps,
 };
+use crate::unsent::Unsent;
 
 /// Builds devices for a plan the farm sends (hosts added from the farm).
 #[async_trait]
@@ -82,6 +84,7 @@ pub struct Agent {
     pub token: String,
     gateway: Gateway,
     apps: AppCache,
+    unsent: Unsent,
     slots: std::sync::Mutex<Vec<Arc<Slot>>>,
     changed: Notify,
     factory: Option<Arc<dyn DeviceFactory>>,
@@ -119,6 +122,7 @@ impl Agent {
         Arc::new(Self {
             token: hearth_core::auth::random_token(32),
             apps: AppCache::new(opts.work_dir.join("apps"), opts.app_cache_entries),
+            unsent: Unsent::new(opts.work_dir.join("unsent")),
             opts,
             gateway,
             slots: std::sync::Mutex::new(slots),
@@ -264,39 +268,74 @@ impl Agent {
     async fn finish(&self, slot: &Slot, session: &str, upload: bool) {
         let id = slot.device.id().to_string();
         let dir = self.session_dir(session);
-        if upload && let Err(e) = self.upload_artifacts(slot, session, &dir).await {
-            tracing::warn!(device = %id, session, error = format!("{e:#}"), "artifacts");
+        let lost = match upload {
+            true => self.upload_artifacts(slot, session, &dir).await,
+            false => Vec::new(),
+        };
+        if !lost.is_empty() {
+            let error = lost.join("; ");
+            tracing::error!(device = %id, session, error, "artifact upload failed");
+            if let Err(e) = self.gateway.report_lost(session, &error).await {
+                tracing::warn!(
+                    session,
+                    error = format!("{e:#}"),
+                    "cannot report the lost files"
+                );
+            }
+            self.unsent.keep(&dir, session).await;
         }
         let _ = tokio::fs::remove_dir_all(&dir).await;
         self.reset_until_done(slot).await;
     }
 
+    /// Uploads the recording and the device's log. Each is tried even if the other fails; what
+    /// was lost comes back as one sentence each.
     async fn upload_artifacts(
         &self,
         slot: &Slot,
         session: &str,
         dir: &std::path::Path,
-    ) -> Result<()> {
-        tokio::fs::create_dir_all(dir).await?;
-        if let Some(video) = slot.device.stop_recording().await? {
-            let name = match video.extension().and_then(|e| e.to_str()) {
-                Some("webm") => "video.webm",
-                _ => "video.mp4",
-            };
-            self.gateway.upload_artifact(session, name, &video).await?;
-            tracing::info!(session, name, "uploaded");
+    ) -> Vec<String> {
+        let mut lost = Vec::new();
+        if let Err(e) = tokio::fs::create_dir_all(dir).await {
+            tracing::warn!(session, error = %e, "cannot make the session's directory");
         }
-        match slot.device.collect_log(dir).await {
-            Ok(Some(log)) => {
-                self.gateway
-                    .upload_artifact(session, "device.log", &log)
-                    .await?;
-                tracing::info!(session, name = "device.log", "uploaded");
+        match slot.device.stop_recording().await {
+            Ok(Some(video)) => {
+                let name = match video.extension().and_then(|e| e.to_str()) {
+                    Some("webm") => "video.webm",
+                    _ => "video.mp4",
+                };
+                lost.extend(self.upload(session, name, &video).await);
             }
             Ok(None) => {}
-            Err(e) => tracing::warn!(session, error = format!("{e:#}"), "no device log"),
+            Err(e) => {
+                tracing::warn!(session, error = format!("{e:#}"), "no recording");
+                lost.push("the video was not saved: the recording failed".to_string());
+            }
         }
-        Ok(())
+        match slot.device.collect_log(dir).await {
+            Ok(Some(log)) => lost.extend(self.upload(session, "device.log", &log).await),
+            Ok(None) => {}
+            Err(e) => {
+                tracing::warn!(session, error = format!("{e:#}"), "no device log");
+                lost.push("device.log was not saved: the device did not give it".to_string());
+            }
+        }
+        lost
+    }
+
+    /// Uploads one file and deletes it, unless it was lost; then it returns what went wrong.
+    async fn upload(&self, session: &str, name: &str, file: &std::path::Path) -> Option<String> {
+        match self.gateway.upload_artifact(session, name, file).await {
+            Ok(Uploaded::Stored) => tracing::info!(session, name, "uploaded"),
+            Ok(Uploaded::NotKept) => tracing::info!(session, name, "the farm keeps no such file"),
+            Err(lost) => return Some(lost),
+        }
+        if let Err(e) = tokio::fs::remove_file(file).await {
+            tracing::warn!(session, name, error = %e, "cannot delete the uploaded file");
+        }
+        None
     }
 
     async fn reset_until_done(&self, slot: &Slot) {
@@ -443,6 +482,7 @@ impl Agent {
 
     async fn recover_loop(self: Arc<Self>) {
         loop {
+            self.unsent.prune().await;
             tokio::time::sleep(self.opts.recover_every).await;
             for slot in &self.slots() {
                 if self.apply(slot, Event::Recover).await.is_none() {

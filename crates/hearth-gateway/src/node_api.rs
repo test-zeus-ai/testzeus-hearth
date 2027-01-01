@@ -143,16 +143,9 @@ pub async fn running(
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     own_session(&state, &pod, &id).await?;
-    state
-        .store
-        .update_session(
-            &id,
-            &[
-                ("state", SessionState::Running.as_str().into()),
-                ("startedMs", now_ms().to_string()),
-            ],
-        )
-        .await?;
+    if !state.store.start_session(&id, None).await? {
+        return Err(ApiError::session_ended());
+    }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -164,7 +157,9 @@ pub async fn artifact(
     req: Request,
 ) -> Result<Response, ApiError> {
     let s = own_session(&state, &pod, &id).await?;
-    check_wanted(&s, &name)?;
+    if let Err(e) = check_wanted(&s, &name) {
+        return Err(crate::apps::refuse(req.into_body(), e).await);
+    }
     crate::apps::store_artifact(&state, &s, &name, req.into_body()).await?;
     Ok(StatusCode::CREATED.into_response())
 }
@@ -183,9 +178,11 @@ fn check_wanted(s: &SessionRecord, name: &str) -> Result<(), ApiError> {
 }
 
 #[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Finish {
-    #[serde(default)]
     error: Option<String>,
+    /// Which of the session's files were lost. Absent if none, and from pods before 0.7.0.
+    artifact_error: Option<String>,
 }
 
 /// `POST /internal/node/sessions/{id}/finish`: records the outcome and frees the team's slot.
@@ -201,6 +198,10 @@ pub async fn finish(
     } else {
         SessionState::Done
     };
+    // First, so that whoever waits for the session to end sees both.
+    if let Some(lost) = &body.artifact_error {
+        state.store.set_artifact_error(&id, lost).await?;
+    }
     state
         .store
         .end_session(&id, st, body.error.as_deref())
@@ -220,6 +221,20 @@ pub async fn retire(State(state): State<AppState>, pod: NodePod) -> Result<Respo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finish_calls_of_old_and_new_pods_are_read() {
+        let read = |body| serde_json::from_value::<Finish>(body).unwrap();
+        let old = read(json!({"error": null}));
+        assert_eq!((old.error, old.artifact_error), (None, None));
+        let new =
+            read(json!({"error": "x", "artifactError": "video.mp4 was not saved", "later": 1}));
+        assert_eq!(new.error.as_deref(), Some("x"));
+        assert_eq!(
+            new.artifact_error.as_deref(),
+            Some("video.mp4 was not saved")
+        );
+    }
 
     #[test]
     fn a_video_nobody_wanted_is_not_stored() {

@@ -169,6 +169,10 @@ fn router(state: AppState, ui_dir: &std::path::Path) -> Router {
         .route(
             "/sessions/{session}/artifacts/{name}",
             put(devices::agent_api::upload_artifact).layer(DefaultBodyLimit::disable()),
+        )
+        .route(
+            "/sessions/{session}/artifact-error",
+            post(devices::agent_api::artifact_error),
         );
     let node = Router::new()
         .route("/register", post(node_api::register))

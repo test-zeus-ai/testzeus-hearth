@@ -1,8 +1,12 @@
 import { useState } from "react";
+import { Notice } from "../../components/bits";
 import { artifactUrl } from "../../lib/api";
 import type { Session } from "../../lib/types";
 
 const VIDEO_NAMES = ["video.mp4", "video.webm"];
+
+/** How `artifactError` starts an entry about the recording, or says that no file could be read. */
+const VIDEO_LOST = /(^|; )((video\.(mp4|webm)|the video) was not saved|the session's files could not be read)/;
 
 const ARTIFACT_HINTS: Record<string, string> = {
   "video.mp4": "Screen recording",
@@ -24,6 +28,11 @@ function noVideoMessage(session: Session, video: string | undefined): string {
   if (video) return "The recording could not be played here. Download it from the list below.";
   if (session.video === "off") return "The client turned the recording of this session off.";
   if (session.state === "finishing") return "The recording is being uploaded. It will appear here in a moment.";
+  if (VIDEO_LOST.test(session.artifactError ?? "")) {
+    return session.state === "failed"
+      ? "The recording was lost."
+      : "The recording was lost; the session itself is not affected.";
+  }
   return "No recording was kept for this session.";
 }
 
@@ -60,8 +69,9 @@ export function Artifacts({ session }: { session: Session }) {
       <h2 id="artifacts-heading" className="section-title">
         Artifacts <span className="faint">{session.artifacts.length}</span>
       </h2>
+      {session.artifactError ? <Notice tone="info">{session.artifactError}</Notice> : null}
       {session.artifacts.length === 0 ? (
-        <p className="faint">Nothing stored yet.</p>
+        session.artifactError ? null : <p className="faint">Nothing stored yet.</p>
       ) : (
         <ul className="artifacts">
           {session.artifacts.map((name) => (

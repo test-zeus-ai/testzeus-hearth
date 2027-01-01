@@ -28,6 +28,8 @@ themselves when the farm has no device pools; chaos tests skip without `kubectl`
 | | Unknown key or engine | `401` for a bad key, `404` for `/playwright/edge` |
 | | Video download | `GET /api/sessions/{id}/artifacts/video.mp4` is a real MP4; a missing artifact is `404` |
 | `cdp.test.mjs` | `connectOverCDP` on Chromium | A page loads, a CDP session answers `Browser.getVersion`, video recorded |
+| | The client closes the browser (`Browser.close`) | The session is `done` |
+| | Chromium crashes | The session fails with `browser exited unexpectedly` |
 | | CDP on Firefox | Refused (`404`) |
 | `selenium.test.mjs` | Selenium Chrome and Firefox through `/wd/hub` with basic auth | Find, type, screenshot, quit; session `done` with video |
 | | Errors | W3C `session not created` for `browserName: safari`; `invalid session id` for an unknown session |
@@ -42,6 +44,8 @@ themselves when the farm has no device pools; chaos tests skip without `kubectl`
 | `apps.test.mjs` | App upload | Upload by content gives `hearth:app:<sha256>` and lists it; `.ipa` and empty uploads are `400` |
 | | App by URL | A device session with `appium:app` set to a URL is refused: `upload the app first` |
 | `chaos.test.mjs` | A browser pod killed mid-session | The session fails with `went away`, the team slot comes back, new sessions work |
+| | A WebDriver that hangs | `quit()` still works, and the session ends within half a minute |
+| | The artifact store is down | The session is `done` with an `artifactError`; later sessions keep their video |
 | | Redis restarted (state lost) | Sessions work again within 3 minutes |
 | | The gateway restarted mid-session | The session carries on, and the old gateway leaves once it is over |
 | | Operator and gateway restarted | Sessions work again within 3 minutes |
@@ -60,6 +64,18 @@ built with Xcode) and Appium's settings app as a small APK.
 | Host-reaching capabilities and commands | `appium:app` pointing at a metadata URL is refused; a session with `appium:chromedriverExecutable` still starts (the key is dropped); `mobile: shell` and `mobile: installApp` are refused as `not allowed` |
 | Idle device session | A session with no commands ends as failed with `no command for too long`, and the emulator is ready again (skipped with `HEARTH_SKIP_SLOW`) |
 
+## Browser pod fault tests
+
+`crates/hearth-node/tests/faults.rs` runs the browser pod's program between a fake gateway and a
+fake browser or WebDriver that misbehaves:
+
+- a driver that never answers does not keep the session open, whether the client quits, someone
+  presses Stop, or the session runs out of time or goes idle; the pod keeps its heartbeat and exits;
+- a Chromium that crashes fails the session; one the client closed does not;
+- a Chromium that does not start is noticed at once, and the session says why;
+- a client that leaves while its browser starts does not keep the pod;
+- an upload that fails is tried again, and a lost file is reported.
+
 ## Agent flow tests
 
 `crates/hearth-agent/tests/agent_flow.rs` drives the agent against a fake gateway and fake
@@ -68,6 +84,7 @@ devices:
 - heartbeats report devices with ids under the host's prefix;
 - calls without the agent token are refused;
 - a prepare and release cycle downloads the app, uploads the artifacts and resets the device;
+- a file the farm does not take is tried again, reported, and kept on the host;
 - an app whose checksum does not match fails `prepare` and frees the device;
 - unknown device ids and bad session ids are refused;
 - two failed resets mark a device `failed`, and it recovers;
